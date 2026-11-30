@@ -79,6 +79,7 @@ export interface DerivativeOperations<Value, Gradient> {
   add(left: Gradient, right: Gradient): Gradient;
   mul(left: Gradient, right: Gradient): Gradient;
   selectMask?(mask: Gradient, incoming: Gradient, whenTrue: boolean): Gradient;
+  indexSelectionGradient?(incoming: Gradient, indices: Gradient, shape: readonly number[], axis: number): Gradient;
   matmul(left: Gradient, right: Gradient, transpose: "left" | "right"): Gradient;
   view(value: Gradient, shape: readonly number[]): Gradient;
   pass?(value: Gradient, shape: readonly number[]): Gradient;

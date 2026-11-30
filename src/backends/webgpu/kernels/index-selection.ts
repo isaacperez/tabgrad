@@ -4,10 +4,19 @@ export const INDEX_SELECTION_WORKGROUP_SIZE = 64;
 export const INDEX_SELECTION_PARAMETERS_BYTES = 32;
 export const INDEX_SELECTION_VALID = 0xffff_ffff;
 
-export function indexSelectionSource(dataWords: 1 | 2, indexWords: 1 | 2, layout: LinearDispatchLayout): string {
-  const entry = invocationEntry(layout, INDEX_SELECTION_WORKGROUP_SIZE);
+export function readSignedIndex(indexWords: 1 | 2): string {
   const readHigh = indexWords === 1 ? "select(0u, 0xffffffffu, (low & 0x80000000u) != 0u)"
     : "indices[index_position * 2u + 1u]";
+  return `
+  let low = indices[index_position * ${indexWords}u];
+  let high = ${readHigh};
+  let valid = (high & 0x80000000u) == 0u && (high < parameters.bound_high
+    || (high == parameters.bound_high && low < parameters.bound_low));
+  `;
+}
+
+export function indexSelectionSource(dataWords: 1 | 2, indexWords: 1 | 2, layout: LinearDispatchLayout): string {
+  const entry = invocationEntry(layout, INDEX_SELECTION_WORKGROUP_SIZE);
   const copy = dataWords === 1 ? "output[element] = source[address];" : `
   output[element * 2u] = source[address * 2u];
   output[element * 2u + 1u] = source[address * 2u + 1u];`;
@@ -29,10 +38,8 @@ ${entry.signature}
   if element >= select(parameters.elements, parameters.count, bounds_only) { return; }
   var index_position = element;
   if !bounds_only { index_position = (element / parameters.inner) % parameters.count; }
-  let low = indices[index_position * ${indexWords}u];
-  let high = ${readHigh};
-  if (high & 0x80000000u) != 0u || high > parameters.bound_high
-    || (high == parameters.bound_high && low >= parameters.bound_low) {
+  ${readSignedIndex(indexWords)}
+  if !valid {
     if bounds_only || (element / parameters.inner < parameters.count && element % parameters.inner == 0u) {
       atomicMin(&status, parameters.computation);
     }

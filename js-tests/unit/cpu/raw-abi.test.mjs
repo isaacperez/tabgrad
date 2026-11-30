@@ -70,7 +70,7 @@ test("SIMD inspection distinguishes code prefixes from constants and custom-sect
 for (const variant of ["scalar", "simd128"]) {
   test(`the matched CPU import permits smaller session limits and rejects a larger maximum (${variant})`, async () => {
     const manifest = JSON.parse(await readFile(join(distributionRoot, "manifest.json"), "utf8"));
-    assert.equal(manifest.moduleVersion, 16);
+    assert.equal(manifest.moduleVersion, 17);
     assert.deepEqual(manifest.memory, { initialPages: 32, maximumPages: 4096, alignment: 16 });
     const module = await WebAssembly.compile(await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`)));
     for (const maximum of [32, 2048, 4096]) {
@@ -112,5 +112,21 @@ for (const variant of ["scalar", "simd128"]) {
     requested[1] = 0n;
     assert.equal(select(source, indices, out, 2, 0, 2, 2, 4), 0);
     assert.deepEqual(output, BigInt64Array.of(...stored.subarray(2), ...stored.subarray(0, 2)));
+
+    const gradient = api.tabgrad_index_select_grad_i64;
+    const seed = new Float32Array(memory.buffer, source, 4);
+    const received = new Float32Array(memory.buffer, out, 4);
+    seed.set([1, 2, 3, 4]);
+    received.fill(-1);
+    requested[1] = 4294967297n;
+    assert.equal(gradient(source, indices, out, 2, 0, 2, 2, 4) >>> 0, 0x8000_0001);
+    assert.equal(gradient(source, indices, source, 2, 0, 2, 2, 4), 3);
+    assert.equal(gradient(source, indices, indices, 2, 0, 2, 2, 4), 3);
+    assert.equal(gradient(memory.buffer.byteLength - 8, indices, out, 2, 0, 2, 2, 4), 2);
+    assert.equal(gradient(source, indices, out, 2, 0, 2, 2, 3), 4);
+    assert.deepEqual([...received], [-1, -1, -1, -1]);
+    requested[1] = 1n;
+    assert.equal(gradient(source, indices, out, 2, 0, 2, 2, 4), 0);
+    assert.deepEqual([...received], [0, 0, 4, 6]);
   });
 }

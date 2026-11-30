@@ -254,11 +254,9 @@ and call-overhead requirements with simpler total maintenance.
 
 The raw ABI profile gives the general boundary above an exact,
 small instance. The generated JSON manifest has schema version 1 and module
-version 12. It declares ABI version 1, 32-bit addresses, non-shared memory, the
-`add-f32`, `sum-f32`, `mul-f32`, `expand-f32`, `add-alpha-f32`, `matmul-f32`,
-`broadcast-f32`, `reduce-f32`, `pointwise-f16`, `sum-f16`, `matmul-f16`,
-`pointwise-bf16`, `sum-bf16` and `matmul-bf16` capabilities,
-one `env.memory` import, an initial 32-page memory, a
+version 17. It declares ABI version 1, 32-bit addresses, non-shared memory, the
+capabilities listed in the export table below, one `env.memory` import, an
+initial 32-page memory, a
 maximum 4096-page memory, and 16-byte host-arena alignment. The actual imported
 memory uses the session's independently resolved maximum, 1024 pages by default.
 Each scalar or
@@ -278,10 +276,11 @@ memory, instantiates the compiled module, and validates these exports:
 | Export | Signature | Meaning |
 | --- | --- | --- |
 | `tabgrad_abi_version` | `() -> u32` | Returns `1` for this ABI profile. |
-| `tabgrad_capabilities` | `() -> u32` | Returns required capability bits: `add-f32` is 1, `sum-f32` is 2, `mul-f32` is 4, `expand-f32` is 8, `add-alpha-f32` is 16, `matmul-f32` is 32, `broadcast-f32` is 64, `reduce-f32` is 128, `pointwise-f16` is 256, `sum-f16` is 512, `matmul-f16` is 1024, `pointwise-bf16` is 2048, `sum-bf16` is 4096, `matmul-bf16` is 8192, `gt-f32` is 16384, `where-f32` is 32768, `argmax` is 65536 and `index-selection` is 131072. |
+| `tabgrad_capabilities` | `() -> u32` | Returns required capability bits: `add-f32` is 1, `sum-f32` is 2, `mul-f32` is 4, `expand-f32` is 8, `add-alpha-f32` is 16, `matmul-f32` is 32, `broadcast-f32` is 64, `reduce-f32` is 128, `pointwise-f16` is 256, `sum-f16` is 512, `matmul-f16` is 1024, `pointwise-bf16` is 2048, `sum-bf16` is 4096, `matmul-bf16` is 8192, `gt-f32` is 16384, `where-f32` is 32768, `argmax` is 65536, `index-selection` is 131072 and `index-selection-gradient` is 262144. |
 | `tabgrad_arena_base` | `() -> u32` | Returns the first byte available to the host allocator. |
 | `tabgrad_argmax_f32` / `tabgrad_argmax_i32` / `tabgrad_argmax_i64` | `(input_offset, output_offset, groups, terms, inner) -> u32` | Reduces contiguous or strided groups within a whole contiguous span. Writes the first maximum's original index as signed int64 for each group. |
 | `tabgrad_index_select_u32_i32`, `tabgrad_index_select_u32_i64`, `tabgrad_index_select_u64_i32`, `tabgrad_index_select_u64_i64` | `(input_offset, index_offset, output_offset, bound_low, bound_high, count, inner, output_elements) -> u32` | Checks the full signed index range before copying contiguous slices. The high bit of an index failure status identifies it as a payload error. The remaining bits give the position. |
+| `tabgrad_index_select_grad_i32` / `tabgrad_index_select_grad_i64` | `(seed_offset, index_offset, output_offset, bound_low, bound_high, count, inner, output_elements) -> u32` | Validates indices with the same status convention, clears the distinct float32 result and accumulates the seed in index order. Here `output_elements` describes the source-shaped gradient. |
 | `tabgrad_add_f32` | `(left_offset, right_offset, output_offset, length) -> u32` | Adds two contiguous `float32` input ranges into a distinct output range. |
 | `tabgrad_sum_f32` / `tabgrad_sum_f16` / `tabgrad_sum_bf16` | `(input_offset, output_offset, input_length) -> u32` | Reduces the contiguous input to a distinct scalar of its dtype. |
 | `tabgrad_mul_f32` | `(left_offset, right_offset, output_offset, length) -> u32` | Multiplies two contiguous `float32` input ranges into a distinct output range. |

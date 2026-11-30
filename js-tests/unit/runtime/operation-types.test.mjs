@@ -58,6 +58,7 @@ function capturedProgram(kind) {
   const shapes = family.geometry === "scalar" ? [[3], []]
     : family.geometry === "axis-reduction" ? [[2, 2], [2]]
       : family.geometry === "index-selection" ? [[2, 2], [3], [2, 3]]
+      : family.geometry === "index-selection-gradient" ? [[2, 3], [3], [2, 2]]
       : kind === "expand-f32" ? [[], [3]]
       : kind === "reduce-f32" ? [[2, 3], [1, 3]]
         : Array.from({ length: family.arity + 1 }, () => [2, 2]);
@@ -70,7 +71,7 @@ function capturedProgram(kind) {
       ...(kind === "add-alpha-f32" ? { alphaBits: 0x3f800000 } : {}),
       ...(family.geometry === "matrix" ? { matrixFlags: 0 } : {}),
       ...(family.geometry === "axis-reduction" ? { reduction: { axis: 1, keepDim: false } } : {}),
-      ...(family.geometry === "index-selection" ? { selectionAxis: 1 } : {}) }],
+      ...(family.parameters === "selection-axis" ? { selectionAxis: 1 } : {}) }],
     result: output,
   };
 }
@@ -97,6 +98,10 @@ test("index selection reconstructs its source, index rank and distinct result sh
   const shape = structuredClone(original);
   shape.values[shape.result].shape = [3, 2];
   assert.throws(() => reconstruct(shape), /Index selection output/);
+  const gradient = capturedProgram("index-select-gradient-i64");
+  assert.deepEqual(reconstruct(gradient).values[gradient.result].shape, [2, 2]);
+  gradient.values[0].shape = [3, 2];
+  assert.throws(() => reconstruct(gradient), /Index selection/);
   const indices = structuredClone(original);
   indices.values[1].shape = [1, 3];
   assert.throws(() => reconstruct(indices), /one-dimensional index/);

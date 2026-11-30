@@ -122,21 +122,25 @@ function assertAxisReduction(family: Extract<OperationFamily, { geometry: "axis-
   }
 }
 
-function assertIndexSelection(family: Extract<OperationFamily, { geometry: "index-selection" }>,
+function assertIndexSelection(family: Extract<OperationFamily, { geometry: "index-selection" | "index-selection-gradient" }>,
   values: readonly ProgramValue[], computation: LoweredComputation): void {
   const [source, indices] = computation.inputs.map(slot => values[slot]!);
   const output = values[computation.output]!;
-  const axis = normalizeAxis(computation.selectionAxis!, source!.shape.length);
-  const { shape } = family.plan(source!.shape, indices!.shape, axis);
+  const inverse = family.geometry === "index-selection-gradient";
+  const [primal, selected] = inverse ? [output, source!] : [source!, output];
+  const axis = normalizeAxis(computation.selectionAxis!, primal.shape.length);
+  const { shape } = family.plan(primal.shape, indices!.shape, axis);
   if (output.source !== "computed" || output.storageSlot !== output.slot
     || output.storageSlot === source!.storageSlot || output.storageSlot === indices!.storageSlot
-    || output.shape.length !== shape.length || output.shape.some((size, dimension) => size !== shape[dimension])) {
-    throw new TypeError("Index selection output must own distinct storage with its captured shape and device.");
+    || selected.shape.length !== shape.length || selected.shape.some((size, dimension) => size !== shape[dimension])) {
+    throw new TypeError(inverse
+      ? "Index selection gradient must own distinct storage and receive a seed with the selected shape."
+      : "Index selection output must own distinct storage with its captured shape and device.");
   }
 }
 
 export class ExecutableProgram {
-  readonly formatVersion = 10;
+  readonly formatVersion = 11;
   readonly domain: "webassembly-cpu" | "webgpu";
   readonly values: readonly ProgramValue[];
   readonly computations: readonly LoweredComputation[];
@@ -186,7 +190,7 @@ export class ExecutableProgram {
           assertMatrixComputation(family, this.values, captured);
         } else if (family.geometry === "axis-reduction") {
           assertAxisReduction(family, this.values, captured);
-        } else if (family.geometry === "index-selection") {
+        } else if (family.geometry === "index-selection" || family.geometry === "index-selection-gradient") {
           assertIndexSelection(family, this.values, captured);
         } else if (family.geometry !== "produced") {
           assertShapedComputation(family, this.values, captured);

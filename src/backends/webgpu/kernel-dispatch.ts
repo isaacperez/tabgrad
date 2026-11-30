@@ -8,6 +8,7 @@ import { reductionStages, type ReductionStage } from "./reduction-stages.js";
 import { webGpuKernel, type PhysicalKernel, type PipelineSelection, type UniformParameters } from "./kernel-catalogue.js";
 import { indexSelectionGeometry } from "../../execution/index-selection.js";
 import { axisReductionGeometry } from "../../execution/axis-geometry.js";
+import { gpuStorageCapacityBytes } from "./webgpu-capacity.js";
 import { ARGMAX_GROUP_TERMS, ARGMAX_PARTIAL_BYTES } from "./kernels/argmax.js";
 
 export type { PipelineKey, PipelineSelection } from "./kernel-catalogue.js";
@@ -29,7 +30,22 @@ interface SumStage extends ReductionStage {
   readonly pipeline: PipelineSelection;
 }
 
+interface InvocationStage {
+  readonly dispatch: LinearDispatch;
+  readonly pipeline: PipelineSelection;
+}
+
+interface IndexGradientPlan {
+  readonly path: "index-selection-gradient";
+  readonly bounds: ReturnType<typeof indexSelectionGeometry>;
+  readonly scratchBytes: number;
+  readonly keys?: InvocationStage;
+  readonly merges: readonly (InvocationStage & { readonly width: number })[];
+  readonly fold?: InvocationStage;
+}
+
 export type KernelDispatchPlan =
+  | IndexGradientPlan
   | { readonly path: "dense"; readonly dispatch: LinearDispatch; readonly pipeline: PipelineSelection;
       readonly uniform: UniformParameters | undefined }
   | { readonly path: "pointwise"; readonly dispatch: LinearDispatch; readonly pipeline: PipelineSelection; readonly words: Uint32Array }
@@ -104,6 +120,28 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       const dispatch = planLinearDispatch(bounds.outputElements || bounds.count, kernel.indexSpace, axis);
       return { path: "index-selection", dispatch, bounds, pipeline: selectPipeline(kernel, dispatch.layout) };
     }
+    case "index-selection-gradient": {
+      const bounds = indexSelectionGeometry(output.shape, program.values[computation.inputs[1]!]!.shape,
+        computation.selectionAxis!);
+      const { count, outputElements } = bounds;
+      const scratchBytes = outputElements === 0 ? 4 : count * Uint32Array.BYTES_PER_ELEMENT;
+      if (count === 0) return { path: "index-selection-gradient", bounds, scratchBytes, merges: [] };
+      if (scratchBytes > gpuStorageCapacityBytes(limits)) {
+        throw new TabgradError("RESOURCE_EXHAUSTED", "Index selection gradient scratch exceeds the selected GPU limits.");
+      }
+      const stage = (kernel: PhysicalKernel<typeof registration.direct.indexSpace>, elements: number): InvocationStage => {
+        const dispatch = planLinearDispatch(elements, kernel.indexSpace, axis);
+        return { dispatch, pipeline: selectPipeline(kernel, dispatch.layout) };
+      };
+      const keys = stage(registration.direct, count);
+      const merges: (InvocationStage & { readonly width: number })[] = [];
+      if (outputElements === 0) return { path: "index-selection-gradient", bounds, scratchBytes, keys, merges };
+      if (count > 1) {
+        const merge = stage(registration.merge, count);
+        for (let width = 1; width < count; width *= 2) merges.push({ ...merge, width });
+      }
+      return { path: "index-selection-gradient", bounds, scratchBytes, keys, merges, fold: stage(registration.fold, outputElements) };
+    }
     case "receiving": {
       const projection = receivingGeometry(pointwiseGeometry([program.values[computation.inputs[0]!]!.shape, output.shape]), 1);
       return { path: "receiving", stages: receivingStages(projection, limits), words: receivingParameters(projection, limits),
@@ -114,5 +152,11 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
 
 export function requestedPipelines(plan: KernelDispatchPlan): readonly PipelineSelection[] {
   if (plan.path === "sum" || plan.path === "argmax") return plan.stages.map(stage => stage.pipeline);
+  if (plan.path === "index-selection-gradient") {
+    if (plan.keys === undefined) return [];
+    if (plan.fold === undefined) return [plan.keys.pipeline];
+    const merge = plan.merges[0];
+    return merge === undefined ? [plan.keys.pipeline, plan.fold.pipeline] : [plan.keys.pipeline, merge.pipeline, plan.fold.pipeline];
+  }
   return plan.path === "index-selection" && plan.dispatch.workgroups === 0 ? [] : [plan.pipeline];
 }

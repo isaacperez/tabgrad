@@ -213,10 +213,21 @@ successful `index_select` call. This also applies when a different axis makes
 the output empty. The pinned PyTorch CPU exceptions determine whether an
 out-of-range value raises `IndexError` or `RuntimeError`.
 
-The operation supports forward computation. If the input tracks gradients,
-use `torch.no_grad()` to select from it. An int64 result from
-[`argmax`](#find-the-index-of-a-maximum) can feed selection on the same device
-without reading the indices into the host.
+A float32 source supports first-order gradients on CPU and GPU. If you select
+the same position more than once, its gradient adds each contribution in the
+order the indices were supplied. Positions you did not select receive zero.
+Integer sources and indices do not receive gradients. An int64 result from
+[`argmax`](#find-the-index-of-a-maximum) can feed selection on the same device.
+
+```python
+values = torch.tensor([10.0, 20.0, 30.0], dtype=torch.float32, requires_grad=True)
+positions = torch.tensor([2, 0, 2], dtype=torch.int64)
+values.index_select(0, positions).sum().backward()
+assert values.grad.tolist() == [1.0, 0.0, 2.0]
+```
+
+The gradient also checks index values. An out-of-range index can therefore
+raise when you read the gradient, even if you never read the selection.
 
 ## Create and read signed integer tensors
 

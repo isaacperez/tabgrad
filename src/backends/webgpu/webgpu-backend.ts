@@ -7,6 +7,8 @@ import { assertResidentTensor, assertTensorPayload, hostTensorPayload, type Host
 import { alignedByteLength, checkedElementBytes, TENSOR_STORAGE_ENCODINGS, tensorDType, type TensorDType, type TensorDTypeDescriptor } from "../../shared/tensor-dtype.js";
 import { TabgradError } from "../../shared/errors.js";
 import { assertBackendProgram } from "../../execution/backend.js";
+import { COMPUTATION_SIGNATURES } from "../../execution/operation-contracts.js";
+import type { LinearDispatch } from "./linear-dispatch.js";
 import type { ExecutableProgram, LoweredComputation, ProgramSlot, ProgramValue } from "../../execution/executable-program.js";
 import { WEBGPU_COEFFICIENT_UNIFORM_BYTES } from "./kernels/coefficient-addition.js";
 import { WEBGPU_MATRIX_UNIFORM_BYTES } from "./kernels/matrix-product.js";
@@ -45,10 +47,17 @@ class GpuAllocation {
   constructor(readonly buffer: GPUBuffer, readonly byteLength: number) {}
 }
 
+interface IndexGradientScratch {
+  readonly keys: GpuAllocation;
+  readonly order: GpuAllocation;
+  readonly other: GpuAllocation | undefined;
+}
+
 interface GpuInvocationStorage {
   readonly allocations: Map<ProgramSlot, GpuAllocation>;
   readonly created: Set<GpuAllocation>;
   indexStatus?: GpuAllocation;
+  indexGradientScratch: IndexGradientScratch | undefined;
   indexValidation?: Promise<void>;
   drained?: Promise<void>;
   success: boolean;
@@ -227,7 +236,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
 
   execute(program: ExecutableProgram, bindings: ReadonlyMap<ProgramSlot, ProgramBinding>, retainedSlots: readonly boolean[]): ExecutionTicket<ReadonlyMap<ProgramSlot, ResidentAllocation>> {
     this.assertAvailable();
-    const storage: GpuInvocationStorage = { allocations: new Map(), created: new Set(), success: false, queuedWrites: false };
+    const storage: GpuInvocationStorage = { allocations: new Map(), created: new Set(), success: false, queuedWrites: false, indexGradientScratch: undefined };
     const result = this.#checked("execution", () => this.#encodeExecution(program, bindings, retainedSlots, storage))
       .then(() => {
         this.assertAvailable();
@@ -283,7 +292,12 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
         output.format = format;
         created.add(output); allocations.set(computation.output, output);
         const plan = plans[index]!;
-        if (plan.path === "index-selection" ? plan.dispatch.workgroups !== 0 : byteLength !== 0) {
+        const needsEncoding = plan.path === "index-selection" ? plan.dispatch.workgroups !== 0
+          : byteLength !== 0 || (plan.path === "index-selection-gradient" && plan.keys !== undefined);
+        if (needsEncoding) {
+          if (plan.path === "index-selection-gradient" && plan.keys !== undefined && storage.indexGradientScratch === undefined) {
+            storage.indexGradientScratch = this.#createIndexGradientScratch(plans, storage);
+          }
           const inputs = computation.inputs.map((slot) => allocations.get(program.values[slot]!.storageSlot)!);
           this.#encodeComputation(encoder, computation, program, inputs, output, storage, plan, index);
         }
@@ -325,6 +339,10 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
       }
       if (plan.path === "index-selection") {
         this.#encodeIndexSelection(encoder, inputs, output, storage, plan, ordinal);
+        return;
+      }
+      if (plan.path === "index-selection-gradient") {
+        this.#encodeIndexGradient(encoder, inputs, output, storage, plan, ordinal);
         return;
       }
       if (plan.path === "receiving") {
@@ -373,22 +391,67 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
 
   #encodeIndexSelection(encoder: GPUCommandEncoder, inputs: readonly GpuAllocation[], output: GpuAllocation,
     storage: GpuInvocationStorage, plan: Extract<KernelDispatchPlan, { path: "index-selection" }>, ordinal: number): void {
-    const pipeline = this.#pipelines.get(plan.pipeline.key);
-    if (pipeline === undefined) throw new Error("WebGPU index selection was not prepared.");
-    // One word records the first invalid operation across the entire invocation.
-    const status = storage.indexStatus ??= this.#uploadParameters(Uint32Array.of(INDEX_SELECTION_VALID),
-      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, storage);
+    const status = this.#indexStatus(storage);
     const { boundLow, boundHigh, count, inner, outputElements } = plan.bounds;
-    const parameters = this.#uploadParameters(Uint32Array.of(boundLow, boundHigh, count, inner, outputElements, ordinal, 0, 0),
-      GPUBufferUsage.UNIFORM, storage);
-    const entries = [...inputs, output, status, parameters].map((allocation, binding) => ({
+    this.#encodeIndexStage(encoder, plan, [...inputs, output, status],
+      Uint32Array.of(boundLow, boundHigh, count, inner, outputElements, ordinal, 0, 0), storage);
+  }
+
+  #indexStatus(storage: GpuInvocationStorage): GpuAllocation {
+    // One word records the first invalid index operation across the invocation.
+    return storage.indexStatus ??= this.#uploadParameters(Uint32Array.of(INDEX_SELECTION_VALID),
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC, storage);
+  }
+
+  #createIndexGradientScratch(plans: readonly KernelDispatchPlan[], storage: GpuInvocationStorage): IndexGradientScratch | undefined {
+    let bytes = 0;
+    let mergeBytes = 0;
+    for (const plan of plans) {
+      if (plan.path !== "index-selection-gradient" || plan.keys === undefined) continue;
+      bytes = Math.max(bytes, plan.scratchBytes);
+      if (plan.merges.length !== 0) mergeBytes = Math.max(mergeBytes, plan.scratchBytes);
+    }
+    if (bytes === 0) return undefined;
+    const scratch = (size: number) => {
+      const allocation = this.#allocate(size, GPUBufferUsage.STORAGE);
+      storage.created.add(allocation);
+      return allocation;
+    };
+    return { keys: scratch(bytes), order: scratch(bytes), other: mergeBytes === 0 ? undefined : scratch(mergeBytes) };
+  }
+
+  #encodeIndexGradient(encoder: GPUCommandEncoder, inputs: readonly GpuAllocation[], output: GpuAllocation,
+    storage: GpuInvocationStorage, plan: Extract<KernelDispatchPlan, { path: "index-selection-gradient" }>, ordinal: number): void {
+    if (output.byteLength !== 0) encoder.clearBuffer(output.buffer);
+    if (plan.keys === undefined) return;
+    const { keys, order, other } = storage.indexGradientScratch!;
+    const { boundLow, boundHigh, count, inner, outputElements } = plan.bounds;
+    this.#encodeIndexStage(encoder, plan.keys, [inputs[1]!, keys, order, this.#indexStatus(storage)],
+      Uint32Array.of(boundLow, boundHigh, count, Number(plan.fold === undefined), ordinal, 0, 0, 0), storage);
+    if (plan.fold === undefined) return;
+    let current = order;
+    let next = other!;
+    for (const stage of plan.merges) {
+      this.#encodeIndexStage(encoder, stage, [keys, current, next], Uint32Array.of(count, stage.width, 0, 0), storage);
+      [current, next] = [next, current];
+    }
+    this.#encodeIndexStage(encoder, plan.fold, [keys, current, inputs[0]!, output],
+      Uint32Array.of(boundLow, count, inner, outputElements), storage);
+  }
+
+  #encodeIndexStage(encoder: GPUCommandEncoder, stage: { readonly pipeline: PipelineSelection; readonly dispatch: LinearDispatch },
+    bindings: readonly GpuAllocation[], words: Uint32Array, storage: GpuInvocationStorage): void {
+    const pipeline = this.#pipelines.get(stage.pipeline.key);
+    if (pipeline === undefined) throw new Error("WebGPU index selection was not prepared.");
+    const parameters = this.#uploadParameters(words, GPUBufferUsage.UNIFORM, storage);
+    const entries = [...bindings, parameters].map((allocation, binding) => ({
       binding, resource: { buffer: allocation.buffer },
     }));
     const bindGroup = this.#device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
     const pass = encoder.beginComputePass();
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindGroup);
-    pass.dispatchWorkgroups(plan.dispatch.x, plan.dispatch.y, plan.dispatch.z);
+    pass.dispatchWorkgroups(stage.dispatch.x, stage.dispatch.y, stage.dispatch.z);
     pass.end();
     this.#kernelCalls++;
   }
@@ -405,7 +468,9 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
           backend: "webgpu", phase: "execution",
         });
       }
-      throw indexSelectionBoundsError(program.values[computation.inputs[0]!]!.shape, computation.selectionAxis, {
+      const source = COMPUTATION_SIGNATURES[computation.kind].family.geometry === "index-selection-gradient"
+        ? computation.output : computation.inputs[0]!;
+      throw indexSelectionBoundsError(program.values[source]!.shape, computation.selectionAxis, {
         backend: "webgpu", device: "webgpu", phase: "execution", programValueSlot: computation.output,
       });
     } finally { staging.unmap(); }

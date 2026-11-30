@@ -127,6 +127,27 @@ export const REBASED_VIEW_DERIVATIVE: DerivativeRecipe = Object.freeze({
   },
 });
 
+export class IndexSelectionDerivative implements DerivativeRecipe {
+  readonly resources = BINARY_VALUE_RESOURCES;
+  readonly #axis: number;
+
+  constructor(axis: number) { this.#axis = axis; Object.freeze(this); }
+
+  savedOperands(): readonly number[] { return [1]; }
+
+  apply<Value, Gradient>(incoming: Gradient, saved: readonly Value[], shape: readonly number[],
+    operations: DerivativeOperations<Value, Gradient>): Gradient {
+    if (saved.length !== 1) throw new TabgradError("CONSUMED_HISTORY", "Index selection requires its saved indices.");
+    const indexSelectionGradient = operations.indexSelectionGradient;
+    if (indexSelectionGradient === undefined) {
+      throw new TabgradError("UNSUPPORTED_GRADIENT", "Index selection requires an ordered gradient.");
+    }
+    return withBorrowedOperand(saved[0]!, operations,
+      indices => indexSelectionGradient(incoming, indices, shape, this.#axis),
+      "Index selection derivative construction and cleanup failed.");
+  }
+}
+
 const CANONICAL_CONTROL_RECIPES = Object.freeze([
   IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, WHERE_DERIVATIVE, MATMUL_DERIVATIVE,
   SUM_DERIVATIVE, COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE,
@@ -134,5 +155,5 @@ const CANONICAL_CONTROL_RECIPES = Object.freeze([
 
 /** Resource numbers alone do not establish isolation of newly created writers. */
 export function hasCanonicalDerivativeControls(recipe: DerivativeRecipe | null): boolean {
-  return recipe === null || CANONICAL_CONTROL_RECIPES.includes(recipe);
+  return recipe === null || recipe instanceof IndexSelectionDerivative || CANONICAL_CONTROL_RECIPES.includes(recipe);
 }

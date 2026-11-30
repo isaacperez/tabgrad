@@ -21,7 +21,10 @@ import { createMaskGradientSource, createSelectionSource } from "./kernels/selec
 import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource } from "./kernels/index-selection.js";
 import { ARGMAX_PARAMETERS_BYTES, ARGMAX_PARTIAL_BYTES, ARGMAX_WORKGROUP_SIZE, argmaxSource } from "./kernels/argmax.js";
 
-export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`;
+import { indexGradientFoldSource, indexGradientKeysSource, indexGradientMergeSource } from "./kernels/index-selection-gradient.js";
+
+export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
+  | "index-gradient-merge" | "index-gradient-fold";
 type ShaderSource = (layout: LinearDispatchLayout) => string;
 export type PipelineKey = `${KernelKind}/${LinearDispatchLayout}`;
 
@@ -59,6 +62,8 @@ type Registration = (
   | { readonly strategy: "sum"; readonly direct: PhysicalKernel<CooperativeIndexSpace>; readonly partialBytes: number }
   | { readonly strategy: "argmax"; readonly direct: PhysicalKernel<CooperativeIndexSpace> }
   | { readonly strategy: "index-selection"; readonly direct: PhysicalKernel<InvocationIndexSpace> }
+  | { readonly strategy: "index-selection-gradient"; readonly direct: PhysicalKernel<InvocationIndexSpace>;
+      readonly merge: PhysicalKernel<InvocationIndexSpace>; readonly fold: PhysicalKernel<InvocationIndexSpace> }
   | { readonly strategy: "receiving"; readonly direct: PhysicalKernel<{ readonly kind: "window" }> }
 ) & { readonly supported?: (limits: GPUSupportedLimits) => boolean };
 
@@ -159,11 +164,27 @@ function indexSelectionKernel(kind: ComputationKind, dataWords: 1 | 2, indexWord
     strategy: "index-selection",
     direct: invocation(kind, INDEX_SELECTION_WORKGROUP_SIZE, 1,
       layout => indexSelectionSource(dataWords, indexWords, layout), 4),
-    supported: (limits: GPUSupportedLimits) =>
-      sumSupported(limits, INDEX_SELECTION_WORKGROUP_SIZE, 0)
-      && limits.maxBufferSize >= INDEX_SELECTION_PARAMETERS_BYTES
-      && limits.maxUniformBufferBindingSize >= INDEX_SELECTION_PARAMETERS_BYTES
-      && limits.maxStorageBuffersPerShaderStage >= 4,
+    supported: indexSelectionSupported,
+  });
+}
+
+function indexSelectionSupported(limits: GPUSupportedLimits): boolean {
+  return sumSupported(limits, INDEX_SELECTION_WORKGROUP_SIZE, 0)
+    && limits.maxBufferSize >= INDEX_SELECTION_PARAMETERS_BYTES
+    && limits.maxUniformBufferBindingSize >= INDEX_SELECTION_PARAMETERS_BYTES
+    && limits.maxStorageBuffersPerShaderStage >= 4;
+}
+
+const mergeIndices = invocation("index-gradient-merge", INDEX_SELECTION_WORKGROUP_SIZE, 1, indexGradientMergeSource, 3);
+const foldIndices = invocation("index-gradient-fold", INDEX_SELECTION_WORKGROUP_SIZE, 1, indexGradientFoldSource, 4);
+
+function indexGradientKernel(indexWords: 1 | 2): (kind: ComputationKind) => Registration {
+  return kind => Object.freeze({
+    strategy: "index-selection-gradient",
+    direct: invocation(kind, INDEX_SELECTION_WORKGROUP_SIZE, 1, layout => indexGradientKeysSource(indexWords, layout), 4),
+    merge: mergeIndices,
+    fold: foldIndices,
+    supported: indexSelectionSupported,
   });
 }
 
@@ -221,6 +242,8 @@ const factories: KernelFactories = Object.freeze({
   "index-select-i32-i64": () => selectU32I64,
   "index-select-i64-i32": () => selectU64I32,
   "index-select-i64-i64": () => selectU64I64,
+  "index-select-gradient-i32": indexGradientKernel(1),
+  "index-select-gradient-i64": indexGradientKernel(2),
 } satisfies KernelFactories);
 
 const kinds = Object.keys(factories) as ComputationKind[];
