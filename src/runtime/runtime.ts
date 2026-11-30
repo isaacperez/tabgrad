@@ -26,7 +26,7 @@ import { resolveTensorType, GRADIENT_STATE_TYPES,
 import { WebGpuBackend, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "../backends/webgpu/webgpu-backend.js";
 export type { TensorDevice } from "../execution/backend.js";
 import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type DerivativeRecipe } from "./autograd/derivative-history.js";
-import { COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE, IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, MATMUL_DERIVATIVE, SUM_DERIVATIVE, WHERE_DERIVATIVE, hasCanonicalDerivativeControls } from "./autograd/derivative-recipes.js";
+import { COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE, IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, MATMUL_DERIVATIVE, SUM_DERIVATIVE, WHERE_DERIVATIVE, IndexSelectionDerivative, hasCanonicalDerivativeControls } from "./autograd/derivative-recipes.js";
 import { MatrixShapeError } from "../execution/matrix-geometry.js";
 import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry.js";
 import { indexSelectionGeometry } from "../execution/index-selection.js";
@@ -820,6 +820,17 @@ for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
   if (byIndex.has(index)) throw new TypeError("Ambiguous index_select signature.");
   byIndex.set(index, Object.freeze({ name: operation, provenanceSource: "Tensor.indexSelect", loweredKind: kind, pure: true }));
   indexSelectionSpecializations.set(source, byIndex);
+}
+
+const indexSelectionGradientSpecializations = new Map<TensorDType, NumericalOperationDefinition>();
+for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
+  const { operation, types } = COMPUTATION_SIGNATURES[kind];
+  if (operation !== "index-selection-gradient") continue;
+  const index = types.inputs[1]!;
+  if (indexSelectionGradientSpecializations.has(index)) throw new TypeError("Ambiguous index selection derivative signature.");
+  indexSelectionGradientSpecializations.set(index, Object.freeze({
+    name: operation, provenanceSource: "DerivativeHistory.indexSelect", loweredKind: kind, pure: true,
+  }));
 }
 
 const RECEIVE_OPERATION: NumericalOperationDefinition = Object.freeze({
@@ -1676,6 +1687,8 @@ export class RuntimeSession {
         whenTrue ? WHERE_GRADIENT_OPERATIONS.then : WHERE_GRADIENT_OPERATIONS.else,
         [requireTensorState(mask).value, requireTensorState(incoming).value],
       )),
+      indexSelectionGradient: (incoming: Tensor, indices: Tensor, shape: readonly number[], axis: number) =>
+        this.#indexSelectionGradient(incoming, indices, shape, axis),
       matmul: (left: Tensor, right: Tensor, transpose: "left" | "right") => this.noGrad(() => this.#binary(
         transpose === "left" ? MATMUL_LEFT_TRANSPOSED_OPERATION : MATMUL_RIGHT_TRANSPOSED_OPERATION,
         requireTensorState(left), right,
@@ -2150,12 +2163,26 @@ export class RuntimeSession {
       throw new TabgradError("UNSUPPORTED_DTYPE", "index_select requires its declared data and index dtypes.");
     }
     const { shape } = indexSelectionGeometry(value.shape, indicesValue.shape, axis);
-    if (this.#recording && source.requiresGrad) {
-      throw new TabgradError("UNSUPPORTED_GRADIENT", "index_select on tracked input requires no_grad.");
-    }
     const inputs = [value, indicesValue];
     const dtype = this.#requireComputation(inputs, definition);
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
+    this.#checkOutputCapacity(definition, outputMetadata);
+    this.#checkCapturedAdmission(inputs, shape, 0, dtype);
+    const history = this.#recording && source.requiresGrad
+      ? this.#history.record(shape, new IndexSelectionDerivative(axis), [source.history, null], inputs) : null;
+    return this.#recordOperation({
+      record: new OperationRecord(definition, inputs, undefined, undefined, undefined, axis), outputMetadata,
+    }, history);
+  }
+
+  #indexSelectionGradient(incoming: Tensor, indices: Tensor, shape: readonly number[], axis: number): Tensor {
+    const seed = requireTensorState(incoming).value;
+    const index = requireTensorState(indices).value;
+    const definition = indexSelectionGradientSpecializations.get(index.dtype);
+    if (definition === undefined) throw new TabgradError("UNSUPPORTED_GRADIENT", "Index selection requires signed integer indices.");
+    const inputs = [seed, index];
+    const dtype = this.#requireComputation(inputs, definition);
+    const outputMetadata = { shape, dtype, device: seed.device, layout: seed.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
     this.#checkCapturedAdmission(inputs, shape, 0, dtype);
     return this.#recordOperation({

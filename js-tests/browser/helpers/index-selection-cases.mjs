@@ -1,5 +1,6 @@
 export async function checkJavaScriptIndexSelection(session, device) {
   const options = { device };
+  await checkIndexSelectionGradient(session, options);
   const cells = Float32Array.from({ length: 1204 }, (_, index) => index);
   const data = session.tensor(cells, { ...options, shape: [602, 2] });
   const index = session.tensor(Int32Array.from({ length: 602 }, (_, index) => 601 - index), { ...options, dtype: "int32" });
@@ -55,6 +56,69 @@ export async function checkJavaScriptIndexSelection(session, device) {
     floatWithInt64, narrowWithInt64, narrow, signedWithInt32, rankZeroIndex, picked, argmax, signed, scores, selected, index, data]) tensor.close();
 }
 
+async function checkIndexSelectionGradient(session, options) {
+  const count = 1117, width = 17;
+  const source = session.tensor(new Float32Array(2 * width * 2), { ...options, shape: [2, width, 2], requiresGrad: true });
+  const seed = new Float32Array(4 * count);
+  const positions = Int32Array.from({ length: count }, (_, i) => (count - i) % (width - 1));
+  const indices = session.tensor(positions, { ...options, dtype: "int32" });
+  const selected = source.indexSelect(-2, indices);
+  indices.close();
+  const expected = new Float32Array(2 * width * 2);
+  for (let block = 0; block < 2; block++) {
+    for (let i = 0; i < count; i++) {
+      for (let lane = 0; lane < 2; lane++) {
+        const offset = (block * count + i) * 2 + lane;
+        const dst = (block * width + positions[i]) * 2 + lane;
+        seed[offset] = [1e20, 1, -1e20, 1, -0][(Math.floor(i / (width - 1)) + lane) % 5];
+        expected[dst] = Math.fround(expected[dst] + seed[offset]);
+      }
+    }
+  }
+  const seedTensor = session.tensor(seed, { ...options, shape: [2, count, 2] });
+  const before = session.diagnostics().webgpu;
+  const [gradient] = session.grad(selected, [source], seedTensor);
+  const result = await gradient.toArray();
+  if (result.some((value, i) => !Object.is(value, expected[i]))) throw Error("Index gradient order or geometry differs");
+  if (options.device === "webgpu") {
+    const after = session.diagnostics().webgpu;
+    if (after.uploadBytes - before.uploadBytes !== seed.byteLength + positions.byteLength
+      || after.readbackBytes - before.readbackBytes !== expected.byteLength
+      || after.kernelCalls - before.kernelCalls !== 13) throw Error("Unexpected index gradient transfer or forward dispatch");
+  }
+  const emptyIndex = session.tensor([], { ...options, dtype: "int32" });
+  const empty = source.indexSelect(1, emptyIndex);
+  const emptySeed = session.tensor([], { ...options, shape: [2, 0, 2] });
+  const [zeros] = session.grad(empty, [source], emptySeed);
+  if ((await zeros.toArray()).some(value => !Object.is(value, 0))) throw Error("Empty indices failed to clear the gradient");
+  const invalidIndex = session.tensor([1n, -1n, 4294967297n], { ...options, dtype: "int64" });
+  const invalid = source.indexSelect(1, invalidIndex);
+  const invalidSeed = session.tensor(new Float32Array(12), { ...options, shape: [2, 3, 2] });
+  const [rejected] = session.grad(invalid, [source], invalidSeed);
+  if ((await requireBoundsError(rejected.toArray())).details.reason !== "runtime") {
+    throw Error("Index gradient failure lost its source exception category");
+  }
+  if ((await gradient.toArray()).some((value, i) => !Object.is(value, expected[i]))) throw Error("Failed gradient changed a resident result");
+
+  const scores = session.tensor([1, 2, 9], options);
+  const formerMaximum = scores.argmax();
+  const values = session.tensor([10, 20, 30], { ...options, requiresGrad: true });
+  const first = values.indexSelect(0, formerMaximum);
+  const newScores = session.tensor([9, 2, 1], options);
+  scores.copy_(newScores);
+  const latestMaximum = scores.argmax();
+  const second = values.indexSelect(0, latestMaximum);
+  const thirdIndices = session.tensor([2, 1, 1], { ...options, dtype: "int32" });
+  const third = values.indexSelect(0, thirdIndices);
+  const pair = first.add(second);
+  const pairTotal = pair.sum(), thirdTotal = third.sum();
+  const combined = pairTotal.add(thirdTotal);
+  const [collected] = session.grad(combined, [values]);
+  if (String(await collected.toArray()) !== "1,2,2") throw Error("Captured indices or shared gradient scratch differ");
+  for (const tensor of [collected, combined, thirdTotal, pairTotal, pair, third, thirdIndices, second, latestMaximum, newScores, first, values, formerMaximum, scores]) tensor.close();
+  for (const tensor of [rejected, invalidSeed, invalid, invalidIndex, zeros, emptySeed, empty, emptyIndex, gradient, seedTensor, selected, source]) tensor.close();
+}
+
 async function requireBoundsError(observation) {
   try { await observation; }
   catch (error) {
@@ -69,6 +133,8 @@ export function pythonIndexSelectionSource(device) {
 import torch
 
 def check_index_selection():
+    from math import copysign
+
     options = dict(device=${JSON.stringify(device)})
     data = torch.tensor([[10.0, -0.0], [20.0, 42.0]], dtype=torch.float32, **options)
     idx = torch.tensor([1, 0, 1], dtype=torch.int32, **options)
@@ -106,14 +172,32 @@ def check_index_selection():
         else:
             raise AssertionError("Invalid device index did not raise the pinned exception category")
     tracked = torch.tensor([4.0, 3.0], dtype=torch.float32, requires_grad=True, **options)
+    repeated = torch.tensor([1, 0, 1, 1, 1], dtype=torch.long, **options)
+    picked = torch.index_select(tracked, 0, repeated)
+    assert picked.requires_grad
+    with torch.no_grad():
+        tracked.copy_(torch.tensor([5.0, 6.0], dtype=torch.float32, **options))
+        assert not tracked.index_select(0, one).requires_grad
+    seed = torch.tensor([1e20, 5.0, 1.0, -1e20, 1.0], dtype=torch.float32, **options)
+    assert torch.autograd.grad(picked, (tracked,), seed)[0].tolist() == [5.0, 1.0]
+    tracked.index_select(0, scores.argmax()).sum().backward()
+    assert tracked.grad.tolist() == [0.0, 1.0]
+    scalar_source = torch.tensor(5.0, dtype=torch.float32, requires_grad=True, **options)
+    negative_zero = torch.tensor(-0.0, dtype=torch.float32, **options)
+    scalar_grad = torch.autograd.grad(scalar_source.index_select(-1, zero), (scalar_source,), negative_zero)[0]
+    assert scalar_grad.shape == () and scalar_grad.tolist() == 0.0 and copysign(1, scalar_grad.tolist()) == 1
+
+    wide_tracked = torch.tensor([], dtype=torch.float32, requires_grad=True, **options).view(0, 2**32 + 2)
+    empty_seed = torch.tensor([], dtype=torch.float32, **options).view(0, 1)
+    valid = torch.autograd.grad(wide_tracked.index_select(1, good), (wide_tracked,), empty_seed)[0]
+    assert valid.shape == (0, 2**32 + 2) and valid.tolist() == []
+    invalid = torch.autograd.grad(wide_tracked.index_select(1, bad), (wide_tracked,), empty_seed)[0]
     try:
-        tracked.index_select(0, one)
+        invalid.tolist()
     except RuntimeError:
         pass
     else:
-        raise AssertionError("Forward-only index selection retained gradient recording")
-    with torch.no_grad():
-        assert tracked.index_select(0, one).tolist() == [3.0]
+        raise AssertionError("The VJP skipped bounds validation on an empty source")
     assert data.tolist() == [[10.0, -0.0], [20.0, 42.0]]
 check_index_selection()
 del check_index_selection

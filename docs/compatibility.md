@@ -178,10 +178,10 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "select-values-along-an-axis",
-      "limits": "Selects slices in index order, including duplicates. Indices are int32 or int64. Payload bounds errors are deferred to execution. Tracked input requires no_grad.",
+      "limits": "Selects slices in index order, including duplicates. Indices are int32 or int64. Float32 sources support first-order gradients with duplicate contributions added in index order. Payload bounds errors are deferred to execution.",
       "variants": [
-        {"inputs": ["float32", "int32"], "result": "float32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
-        {"inputs": ["float32", "int64"], "result": "float32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
+        {"inputs": ["float32", "int32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["float32", "int64"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
         {"inputs": ["int32", "int32"], "result": "int32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": ["int32", "int64"], "result": "int32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": ["int64", "int32"], "result": "int64", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},

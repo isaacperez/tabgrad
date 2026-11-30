@@ -1,7 +1,7 @@
 import type { ComputationKind } from "../../execution/operation-contracts.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 16;
+export const CPU_MODULE_VERSION = 17;
 
 interface Capability {
   readonly name: string;
@@ -15,7 +15,7 @@ interface KernelSymbol<Name extends string = string, Arity extends number = numb
 }
 
 const ABI_ARITY = Object.freeze({ pointwise: 4, broadcast: 5, ternaryPointwise: 5, ternaryBroadcast: 6, inputLength: 3, outputLength: 3,
-  coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8 } as const);
+  coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8 } as const);
 type PointwiseLayout = "pointwise" | "ternaryPointwise";
 type SingleLayout = Exclude<keyof typeof ABI_ARITY, PointwiseLayout | "broadcast" | "ternaryBroadcast">;
 
@@ -47,6 +47,7 @@ const POINTWISE_GT = capability("gt-f32", 16384);
 const POINTWISE_WHERE = capability("where-f32", 32768);
 const ARGMAX = capability("argmax", 65536);
 const INDEX_SELECTION = capability("index-selection", 131072);
+const INDEX_SELECTION_GRADIENT = capability("index-selection-gradient", 262144);
 const selectU32I32 = kernel("indexSelection", "tabgrad_index_select_u32_i32", INDEX_SELECTION);
 const selectU32I64 = kernel("indexSelection", "tabgrad_index_select_u32_i64", INDEX_SELECTION);
 const selectU64I32 = kernel("indexSelection", "tabgrad_index_select_u64_i32", INDEX_SELECTION);
@@ -85,6 +86,8 @@ const declarations = Object.freeze({
   "index-select-i32-i64": selectU32I64,
   "index-select-i64-i32": selectU64I32,
   "index-select-i64-i64": selectU64I64,
+  "index-select-gradient-i32": kernel("indexSelectionGradient", "tabgrad_index_select_grad_i32", INDEX_SELECTION_GRADIENT),
+  "index-select-gradient-i64": kernel("indexSelectionGradient", "tabgrad_index_select_grad_i64", INDEX_SELECTION_GRADIENT),
 } satisfies Partial<Record<ComputationKind, CpuKernelDeclaration>>);
 
 export const CPU_COMPUTATIONS: readonly (keyof typeof declarations)[] = Object.freeze(

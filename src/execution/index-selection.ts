@@ -45,3 +45,9 @@ export function indexSelectionGeometry(source: readonly number[], indices: reado
   return { shape, count, outputElements, inner: outputElements === 0 ? 0 : physicalElements(source.slice(axis + 1)),
     boundLow: bound % WORD, boundHigh: Math.floor(bound / WORD) };
 }
+
+/** The VJP seed has the selected shape and its result has the original source shape. */
+export function indexSelectionGradientGeometry(source: readonly number[], indices: readonly number[], axis: number) {
+  const selection = indexSelectionGeometry(source, indices, axis);
+  return { ...selection, gradientElements: physicalElements(source) };
+}

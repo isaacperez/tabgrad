@@ -1,7 +1,7 @@
 import { pointwiseGeometry } from "./broadcast-geometry.js";
 import { assertMatrixOrientation, matrixGeometry } from "./matrix-geometry.js";
 import { axisReductionGeometry, type AxisReduction } from "./axis-geometry.js";
-import { indexSelectionGeometry } from "./index-selection.js";
+import { indexSelectionGeometry, indexSelectionGradientGeometry } from "./index-selection.js";
 import { BINARY_FLOAT32, fixedTensorTypePolicy, UNARY_FLOAT32, type TensorTypePolicy } from "./operation-types.js";
 
 const POINTWISE = Object.freeze({ arity: 2, parameters: "none", geometry: "pointwise", plan: pointwiseGeometry } as const);
@@ -11,13 +11,15 @@ const RECEIVING = Object.freeze({ arity: 1, parameters: "none", geometry: "recei
 const SCALAR = Object.freeze({ arity: 1, parameters: "none", geometry: "scalar", shape: Object.freeze([]) } as const);
 const AXIS_REDUCTION = Object.freeze({ arity: 1, parameters: "axis-reduction", geometry: "axis-reduction", plan: axisReductionGeometry } as const);
 const INDEX_SELECTION = Object.freeze({ arity: 2, parameters: "selection-axis", geometry: "index-selection", plan: indexSelectionGeometry } as const);
+const INDEX_SELECTION_GRADIENT = Object.freeze({ arity: 2, parameters: "selection-axis", geometry: "index-selection-gradient",
+  plan: indexSelectionGradientGeometry } as const);
 // For these records the producer owns the output shape.
 const UNARY_PRODUCED = Object.freeze({ arity: 1, parameters: "none", geometry: "produced" } as const);
 const COEFFICIENT_ADD = Object.freeze({ arity: 2, parameters: "coefficient", geometry: "produced" } as const);
 
 type PointwiseFamily = typeof POINTWISE | typeof TERNARY_POINTWISE;
 export type OperationFamily = PointwiseFamily | typeof MATRIX | typeof RECEIVING | typeof SCALAR
-  | typeof AXIS_REDUCTION | typeof INDEX_SELECTION | typeof UNARY_PRODUCED | typeof COEFFICIENT_ADD;
+  | typeof AXIS_REDUCTION | typeof INDEX_SELECTION | typeof INDEX_SELECTION_GRADIENT | typeof UNARY_PRODUCED | typeof COEFFICIENT_ADD;
 
 function signature<Name extends string, Family extends OperationFamily>(operation: Name, family: Family, types: TensorTypePolicy) {
   if (types.inputs.length !== family.arity) throw new TypeError("Operation signature does not match its family arity.");
@@ -58,6 +60,8 @@ export const COMPUTATION_SIGNATURES = Object.freeze({
   "index-select-i32-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int32", "int64"], "int32")),
   "index-select-i64-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int64", "int32"], "int64")),
   "index-select-i64-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int64", "int64"], "int64")),
+  "index-select-gradient-i32": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float32", "int32"], "float32")),
+  "index-select-gradient-i64": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float32", "int64"], "float32")),
 });
 
 export type ComputationKind = keyof typeof COMPUTATION_SIGNATURES;

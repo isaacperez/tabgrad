@@ -7,6 +7,12 @@ established by the corresponding verified release record.
 
 ## Unreleased
 
+### Added
+
+- Differentiate float32 `index_select` in Python and `indexSelect` in JavaScript
+  on CPU and WebGPU. Repeated indices accumulate gradients in index order
+  ([#542](https://github.com/isaacperez/tabgrad/issues/542)).
+
 ## 0.7.0 - 2026-11-28
 
 ### Added

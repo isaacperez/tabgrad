@@ -480,18 +480,25 @@ inventory identify which parts of this contract have qualified implementations.
   The failed gather must never write its invalid result into the target. Cover affected
   and independent observations and effect targets, including copy_ and normal managed
   completion, against that failure model.
-- Gradient scope. The first forward selection rejects a tracked float32 source while
-  recording is active. A tracked source may be read under no_grad. Native PyTorch does
-  track selection, so this is an explicit limitation of the first delivery. The later
-  float32 VJP uses the captured indices with no gradient edge for them. It starts with
-  positive zeros and adds contributions to each source position in original index order,
-  with one binary32 rounding per addition. Duplicate positions are accumulated; it is
-  not a sum tree or an unordered atomic reduction. Native PyTorch gave 1 for `[1e20, 1,
-  -1e20, 1]` and positive zero for an isolated negative-zero seed. Group indices stably
-  so there is no search through the entire index vector for each source position. A
-  separate derivative slice should verify bounded scratch and repeated-index workloads,
-  including the skewed case where strict order limits parallelism, before promising
-  support on both devices.
+- The float32 VJP saves the indices through the existing history owner. Only the
+  source has a gradient edge, and its payload is unnecessary. The VJP validates
+  the saved indices even when execution has skipped the forward gather or the
+  gradient is empty. It starts with positive zeros and adds contributions to
+  each source position in original index order, with one binary32 rounding per
+  addition. Native PyTorch gave 1 for `[1e20, 1, -1e20, 1]` and positive zero for
+  an isolated negative-zero seed.
+- CPU clears the output and scatters contiguous seed lanes in encounter order,
+  using constant scratch space. WebGPU validates keys, groups them by a stable
+  merge of their original positions and folds each receiving lane in order.
+  Scratch is bounded by three 32-bit words per index, shared across VJPs in a
+  single invocation, plus small dispatch parameters. The sort takes logarithmic
+  passes with a partner-run binary search per index per pass. Folding visits
+  the seed without scanning it for each destination.
+  Many contributions to one lane are necessarily serial. Empty indices only
+  require zeroing the output, and a physically empty gradient with nonempty
+  indices only requires bounds validation. WebGPU reads one aggregate status
+  word per invocation, with index and seed payloads kept on the device until
+  explicitly observed.
 
 ### Implementation boundaries and realistic alternatives
 

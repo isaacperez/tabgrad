@@ -74,7 +74,6 @@ test("indexSelect checks wide logical axes and defers payload failures", async (
     assert.throws(() => wide.indexSelect(0, okay), { code: "INDEX_OUT_OF_BOUNDS" });
     const trainable = session.tensor([2, 3], { requiresGrad: true });
     const position = session.tensor([1], { dtype: "int32" });
-    assert.throws(() => trainable.indexSelect(0, position), { code: "UNSUPPORTED_GRADIENT" });
     const withoutGrad = session.noGrad(() => trainable.indexSelect(0, position));
     assert.deepEqual(await withoutGrad.toArray(), Float32Array.of(3));
   } finally { await session.close(); }
@@ -100,5 +99,50 @@ test("a failed selection cannot publish a copy or invalidate independent readers
     await completeRuntimeSession(session);
     assert.throws(() => destination.copy_(source), { code: "MUTATION_FAILED" });
     assert.deepEqual(await source.toArray(), Float32Array.of(20, 30));
+  } finally { await session.close(); }
+});
+
+for (const forceVariant of ["scalar", "simd128"]) {
+  test(`indexSelect receives gradients in original index order (${forceVariant})`, async () => {
+    const session = createTestRuntimeSession({ manifestUrl: manifest, forceVariant });
+    try {
+      const source = session.tensor([11, 12, 13], { requiresGrad: true });
+      const indices = session.tensor([1, 1, 1, 1, 2], { dtype: "int32" });
+      const selected = source.indexSelect(-1, indices);
+      indices.close();
+      const seed = session.tensor([1e20, 1, -1e20, 1, -0]);
+      const [gradient] = session.grad(selected, [source], seed);
+      assert.deepEqual([...await gradient.toArray()], [0, 1, 0]);
+      const repeated = session.tensor([1n, 0n, 1n], { dtype: "int64" });
+      for (let run = 1; run <= 2; run++) {
+        const next = source.indexSelect(0, repeated);
+        const total = next.sum();
+        total.backward();
+        const accumulated = source.grad;
+        assert.deepEqual([...await accumulated.toArray()], [run, 2 * run, 0]);
+        total.close();
+        next.close();
+      }
+    } finally { await session.close(); }
+  });
+}
+
+test("indexSelect gradients validate their own indices, including empty physical outputs", async () => {
+  const session = createTestRuntimeSession({ manifestUrl: manifest });
+  try {
+    const source = session.tensor([], { shape: [0, 2 ** 32 + 2], requiresGrad: true });
+    const good = source.indexSelect(1, session.tensor([2n ** 32n + 1n], { dtype: "int64" }));
+    const bad = source.indexSelect(1, session.tensor([2n ** 32n + 2n], { dtype: "int64" }));
+    const seed = session.tensor([], { shape: [0, 1] });
+    const [valid] = session.grad(good, [source], seed);
+    assert.deepEqual(valid.shape, [0, 2 ** 32 + 2]);
+    assert.deepEqual([...await valid.toArray()], []);
+    const [invalid] = session.grad(bad, [source], seed);
+    await assert.rejects(() => invalid.toArray(), { code: "INDEX_OUT_OF_BOUNDS" });
+
+    const other = session.tensor([1, 2], { requiresGrad: true });
+    const empty = other.indexSelect(0, session.tensor([], { dtype: "int32" }));
+    const [zeros] = session.grad(empty, [other], session.tensor([]));
+    assert.deepEqual([...await zeros.toArray()], [0, 0]);
   } finally { await session.close(); }
 });

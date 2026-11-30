@@ -166,9 +166,10 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
         const output = context.allocator.allocate(checkedElementBytes(length, format.bytesPerElement), format);
         allocations.set(computation.output, output);
         const kernel = cpuKernel(computation.kind)!;
-        const selection = kernel.layout === "indexSelection" ? indexSelectionGeometry(
-          program.values[computation.inputs[0]!]!.shape, program.values[computation.inputs[1]!]!.shape, computation.selectionAxis!,
-        ) : undefined;
+        const selectionSource = kernel.layout === "indexSelectionGradient" ? value : program.values[computation.inputs[0]!]!;
+        const selection = kernel.layout === "indexSelection" || kernel.layout === "indexSelectionGradient"
+          ? indexSelectionGeometry(selectionSource.shape, program.values[computation.inputs[1]!]!.shape, computation.selectionAxis!)
+          : undefined;
         let parameters: Uint32Array | undefined;
         if (kernel.layout === "receiving") {
           parameters = receivingPacket(receivingGeometry(pointwiseGeometry([
@@ -189,7 +190,7 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
         let status: number;
         try {
           if (selection === undefined ? length !== 0 || (kernel.layout !== "matrix" && kernel.layout !== "axisReduction")
-            : selection.count !== 0) this.#kernelCalls += 1;
+            : selection.count !== 0 || kernel.layout === "indexSelectionGradient" && length !== 0) this.#kernelCalls += 1;
           switch (kernel.layout) {
             case "pointwise":
               status = packet === undefined
@@ -214,9 +215,10 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
               status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, groups, terms, inner);
               break;
             }
-            case "indexSelection": {
+            case "indexSelection":
+            case "indexSelectionGradient": {
               const { boundLow, boundHigh, count, inner } = selection!;
-              status = count === 0 ? 0 : context.exports[kernel.symbol.name](
+              status = count === 0 && (length === 0 || kernel.layout === "indexSelection") ? 0 : context.exports[kernel.symbol.name](
                 inputs[0]!.offset, inputs[1]!.offset, output.offset, boundLow, boundHigh, count, inner, length,
               );
               break;
@@ -262,7 +264,7 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
           );
         } finally { if (packet !== undefined) context.allocator.release(packet); }
         if (selection !== undefined && (status >>> 31) !== 0) {
-          throw indexSelectionBoundsError(program.values[computation.inputs[0]!]!.shape, computation.selectionAxis!, {
+          throw indexSelectionBoundsError(selectionSource.shape, computation.selectionAxis!, {
             backend: "webassembly-cpu", phase: "execution", programValueSlot: computation.output,
           }, status & 0x7fff_ffff);
         }
