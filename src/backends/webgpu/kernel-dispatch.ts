@@ -6,7 +6,7 @@ import { pointwiseParameters, receivingParameters, receivingStages, type Broadca
 import { planLinearDispatch, type LinearDispatch, type LinearDispatchLayout } from "./linear-dispatch.js";
 import { reductionStages, type ReductionStage } from "./reduction-stages.js";
 import { webGpuKernel, type PhysicalKernel, type PipelineSelection, type UniformParameters } from "./kernel-catalogue.js";
-import { indexSelectionGeometry, indexSelectionGradientGeometry } from "../../execution/index-selection.js";
+import { indexSelectionGeometry } from "../../execution/index-selection.js";
 import { axisReductionGeometry } from "../../execution/axis-geometry.js";
 import { gpuStorageCapacityBytes } from "./webgpu-capacity.js";
 import { ARGMAX_GROUP_TERMS, ARGMAX_PARTIAL_BYTES } from "./kernels/argmax.js";
@@ -37,7 +37,7 @@ interface InvocationStage {
 
 interface IndexGradientPlan {
   readonly path: "index-selection-gradient";
-  readonly bounds: ReturnType<typeof indexSelectionGradientGeometry>;
+  readonly bounds: ReturnType<typeof indexSelectionGeometry>;
   readonly scratchBytes: number;
   readonly keys?: InvocationStage;
   readonly merges: readonly (InvocationStage & { readonly width: number })[];
@@ -121,7 +121,7 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       return { path: "index-selection", dispatch, bounds, pipeline: selectPipeline(kernel, dispatch.layout) };
     }
     case "index-selection-gradient": {
-      const bounds = indexSelectionGradientGeometry(output.shape, program.values[computation.inputs[1]!]!.shape,
+      const bounds = indexSelectionGeometry(output.shape, program.values[computation.inputs[1]!]!.shape,
         computation.selectionAxis!);
       const { count, outputElements } = bounds;
       const scratchBytes = outputElements === 0 ? 4 : count * Uint32Array.BYTES_PER_ELEMENT;

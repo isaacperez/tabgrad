@@ -1,7 +1,7 @@
 import { pointwiseGeometry } from "./broadcast-geometry.js";
 import { assertMatrixOrientation, matrixGeometry } from "./matrix-geometry.js";
 import { axisReductionGeometry, type AxisReduction } from "./axis-geometry.js";
-import { indexSelectionGeometry, indexSelectionGradientGeometry } from "./index-selection.js";
+import { indexSelectionGeometry } from "./index-selection.js";
 import { BINARY_FLOAT32, fixedTensorTypePolicy, UNARY_FLOAT32, type TensorTypePolicy } from "./operation-types.js";
 
 const POINTWISE = Object.freeze({ arity: 2, parameters: "none", geometry: "pointwise", plan: pointwiseGeometry } as const);
@@ -12,7 +12,7 @@ const SCALAR = Object.freeze({ arity: 1, parameters: "none", geometry: "scalar",
 const AXIS_REDUCTION = Object.freeze({ arity: 1, parameters: "axis-reduction", geometry: "axis-reduction", plan: axisReductionGeometry } as const);
 const INDEX_SELECTION = Object.freeze({ arity: 2, parameters: "selection-axis", geometry: "index-selection", plan: indexSelectionGeometry } as const);
 const INDEX_SELECTION_GRADIENT = Object.freeze({ arity: 2, parameters: "selection-axis", geometry: "index-selection-gradient",
-  plan: indexSelectionGradientGeometry } as const);
+  plan: indexSelectionGeometry } as const);
 // For these records the producer owns the output shape.
 const UNARY_PRODUCED = Object.freeze({ arity: 1, parameters: "none", geometry: "produced" } as const);
 const COEFFICIENT_ADD = Object.freeze({ arity: 2, parameters: "coefficient", geometry: "produced" } as const);
