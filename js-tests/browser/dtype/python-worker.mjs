@@ -1,7 +1,7 @@
 import { attachPython } from '/python.js';
 import { checkResidentMatrixTransfers, compactPythonSource } from '/helpers/compact-float-cases.mjs';
 import { pythonBooleanMaskSource } from '/helpers/boolean-mask-cases.mjs';
-import { pythonArgmaxSource } from '/helpers/integer-argmax-cases.mjs';
+import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
 import { pythonBadSelectionCopySource, pythonIndexSelectionSource } from "/helpers/index-selection-cases.mjs";
 addEventListener('message', async ({ data }) => {
   let binding;
@@ -24,7 +24,18 @@ addEventListener('message', async ({ data }) => {
       checkResidentMatrixTransfers(data.device, before, binding.diagnostics());
     }
     if (data.booleanMask) await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
-    if (data.integerArgmax) await binding.runPythonAsync(pythonArgmaxSource(data.device));
+    if (data.integerArgmax) {
+      await binding.runPythonAsync(pythonArgmaxSource(data.device));
+      if (data.device === "webgpu") {
+        await binding.runPythonAsync(residentArgmaxDimension.setup);
+        const before = binding.diagnostics();
+        await binding.runPythonAsync(residentArgmaxDimension.admit);
+        const after = binding.diagnostics();
+        await binding.runPythonAsync(residentArgmaxDimension.observe);
+        checkResidentArgmaxDimension(before, after, binding.diagnostics());
+        await binding.runPythonAsync(residentArgmaxDimension.mixedDevices);
+      }
+    }
     if (data.indexSelection) {
       await binding.runPythonAsync(pythonIndexSelectionSource(data.device));
       try {

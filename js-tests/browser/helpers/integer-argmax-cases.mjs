@@ -8,22 +8,41 @@ export async function checkJavaScriptArgmax(session, device) {
     scores[start + 254 * inner + 1] = NaN;
     scores[start + 256 * inner + 1] = NaN;
   }
-  const input = session.tensor(scores, { shape: [outer, terms, inner], device, requiresGrad: true });
-  const result = input.argmax(1);
-  input.close();
-  try {
-    const before = session.diagnostics(), values = await result.toArray({ format: "typed" }), after = session.diagnostics();
-    if (result.dtype !== "int64" || result.requiresGrad || String(result.shape) !== "19,2" ||
-      !(values instanceof BigInt64Array) || values.length !== 38) throw Error("Incorrect argmax metadata");
-    for (let group = 0; group < outer; group++) {
-      if (values[group * 2] !== (group % 2 ? 256n : 3n) || values[group * 2 + 1] !== 254n) {
-        throw Error("Partial argmax changed a tie, NaN or original position");
+  for (const dtype of ["float32", "float16", "bfloat16"]) {
+    const input = session.tensor(scores, { shape: [outer, terms, inner], device, dtype, requiresGrad: dtype === "float32" });
+    const result = input.argmax(1);
+    input.close();
+    try {
+      const before = session.diagnostics(), values = await result.toArray({ format: "typed" }), after = session.diagnostics();
+      if (result.dtype !== "int64" || result.requiresGrad || String(result.shape) !== "19,2" ||
+        !(values instanceof BigInt64Array) || values.length !== 38) throw Error("Incorrect argmax metadata");
+      for (let group = 0; group < outer; group++) {
+        if (values[group * 2] !== (group % 2 ? 256n : 3n) || values[group * 2 + 1] !== 254n) {
+          throw Error("Partial argmax changed a tie, NaN or original position");
+        }
       }
+      if (device === "webgpu" && (after.webgpu.uploadBytes - before.webgpu.uploadBytes !== scores.length * (dtype === "float32" ? 4 : 2) ||
+        after.webgpu.readbackBytes - before.webgpu.readbackBytes !== values.byteLength ||
+        after.webgpu.kernelCalls - before.webgpu.kernelCalls < 2)) throw Error("Unexpected argmax GPU composition");
+    } finally { result.close(); }
+  }
+
+  const choices = session.tensor([2n ** 53n, 2n ** 53n + 1n, 2n ** 53n + 2n], { device, dtype: "int64" });
+  try {
+    for (const dtype of ["float16", "bfloat16"]) {
+      const input = session.tensor([1, 10, 4], { device, dtype });
+      const index = input.argmax();
+      const selected = choices.indexSelect(0, index);
+      try {
+        const before = session.diagnostics().webgpu;
+        const values = await selected.toArray({ format: "typed" });
+        const after = session.diagnostics().webgpu;
+        if (values[0] !== 2n ** 53n + 1n) throw Error("A packed argmax selected the wrong int64 value");
+        if (device === "webgpu" && (after.readbackBytes - before.readbackBytes !== 8 ||
+          after.kernelCalls - before.kernelCalls !== 2)) throw Error("The argmax index did not stay resident");
+      } finally { for (const value of [selected, index, input]) value.close(); }
     }
-    if (device === "webgpu" && (after.webgpu.uploadBytes - before.webgpu.uploadBytes !== scores.byteLength ||
-      after.webgpu.readbackBytes - before.webgpu.readbackBytes !== values.byteLength ||
-      after.webgpu.kernelCalls - before.webgpu.kernelCalls < 2)) throw Error("Unexpected argmax GPU composition");
-  } finally { result.close(); }
+  } finally { choices.close(); }
 
   const wide = session.tensor([2n ** 53n, 2n ** 53n + 1n, 2n ** 53n + 1n, -(2n ** 63n), -4294967297n, -4294967296n],
     { dtype: "int64", shape: [2, 3], device });
@@ -87,6 +106,42 @@ def check_integer_argmax():
     assert result.tolist() == [[[3 if i % 2 == 0 else 256, 254]] for i in range(19)]
     values = torch.tensor([[inf, nan, nan], [-0.0, 0.0, -0.0]], dtype=torch.float32, **options)
     assert values.argmax(1).tolist() == [1, 0]
+    assert torch.argmax(values, dim=torch.tensor(-1, dtype=torch.int32, **options), out=None).tolist() == [1, 0]
+    assert values.argmax(dim=torch.tensor(0, dtype=torch.int64, **options), keepdim=True).tolist() == [[0, 0, 0]]
+    failing_axis = torch.tensor(0, dtype=torch.int64, **options).index_select(
+        0, torch.tensor(1, dtype=torch.int64, **options))
+    for axis, keepdim, expected in [
+        (failing_axis, 1, TypeError),
+        (failing_axis, False, IndexError),
+        (torch.tensor([-1], dtype=torch.int32, **options), False, TypeError),
+        (torch.tensor(True, dtype=torch.bool, **options), False, TypeError),
+        (torch.tensor(1.0, dtype=torch.float32, **options), False, TypeError),
+        (torch.tensor(2**63 - 1, dtype=torch.int64, **options), False, IndexError),
+        (torch.tensor(-2**63, dtype=torch.int64, **options), False, IndexError),
+    ]:
+        try:
+            values.argmax(axis, keepdim)
+        except expected:
+            pass
+        else:
+            raise AssertionError("Invalid tensor dimension was admitted")
+    assert torch.tensor(4., dtype=torch.float32, **options).argmax(
+        torch.tensor(-1, dtype=torch.int64, **options), True).tolist() == 0
+    mask = torch.tensor([True, False], dtype=torch.bool, **options)
+    try:
+        mask.argmax(torch.tensor(8, dtype=torch.int64, **options))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Argmax admitted boolean input")
+    for dtype, smallest in [(torch.float16, 2**-24), (torch.bfloat16, 2**-133)]:
+        packed = torch.tensor([inf, -0., -smallest, nan, 0., 0., nan, 0., smallest],
+                              dtype=dtype, **options).view(3, 3)
+        assert packed.argmax(0).tolist() == [1, 0, 2]
+        assert packed.argmax(None, True).tolist() == [[3]]
+        empty_packed = torch.tensor([], dtype=dtype, **options).view(0, 3)
+        assert empty_packed.argmax(torch.tensor(1, dtype=torch.int32, **options), True).shape == (0, 1)
+
     long = torch.tensor([2**53, 2**53+1], dtype=torch.int64, **options)
     assert torch.argmax(long).tolist() == 1
     assert torch.tensor([-2**31, 2**31-1, 2**31-1], dtype=torch.int32, **options).argmax().tolist() == 1
@@ -103,4 +158,42 @@ def check_integer_argmax():
 check_integer_argmax()
 del check_integer_argmax
 `;
+}
+
+export const residentArgmaxDimension = Object.freeze({
+  setup: `
+from torch import tensor, float16, float32, int64
+axis = tensor([0.0, 3.0], dtype=float32, device="webgpu").argmax()
+scores = tensor([[2., 5., 4.], [8., 7., 9.]], dtype=float16, device="webgpu")
+`,
+  admit: `
+selected = scores.argmax(dim=axis)
+assert selected.shape == (2,) and selected.device.type == "webgpu"
+del axis, scores
+`,
+  observe: `
+assert selected.tolist() == [1, 2]
+del selected
+`,
+  mixedDevices: `
+cpu_axis = tensor(1, dtype=int64, device="cpu")
+gpu_data = tensor([[2., 5., 4.], [8., 7., 9.]], dtype=float16, device="webgpu")
+assert gpu_data.argmax(cpu_axis).tolist() == [1, 2]
+gpu_axis = tensor(1, dtype=int64, device="webgpu")
+cpu_data = tensor([[2., 5., 4.], [8., 7., 9.]], dtype=float16, device="cpu")
+assert cpu_data.argmax(gpu_axis).shape == (2,)
+del cpu_axis, gpu_data, gpu_axis, cpu_data
+`,
+});
+
+export function checkResidentArgmaxDimension(before, after, observed) {
+  const axis = after.webgpu, result = observed.webgpu, start = before.webgpu;
+  if (axis.kernelCalls - start.kernelCalls !== 1 || axis.readbackBytes - start.readbackBytes !== 8 ||
+      axis.uploadBytes - start.uploadBytes !== 8) {
+    throw Error("Argmax admission must compute and read only its int64 GPU axis");
+  }
+  if (result.kernelCalls - axis.kernelCalls !== 1 || result.readbackBytes - axis.readbackBytes !== 16 ||
+      result.uploadBytes - axis.uploadBytes !== 12) {
+    throw Error("Argmax result must remain deferred and upload only packed input bytes");
+  }
 }

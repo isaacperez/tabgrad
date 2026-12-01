@@ -25,7 +25,35 @@ impl Maximum for i64 {
     }
 }
 
-fn argmax<T: Maximum>(input: u32, output: u32, groups: u32, terms: u32, inner: u32) -> u32 {
+impl Maximum for u16 {
+    fn replaces(self, current: Self) -> bool {
+        self > current
+    }
+}
+
+fn compact_order_key(word: u16, infinity: u16) -> u16 {
+    let magnitude = word & 0x7fff;
+    if magnitude == 0 {
+        return 0x8000;
+    }
+    if magnitude > infinity {
+        return u16::MAX;
+    }
+    if word & 0x8000 != 0 {
+        !word
+    } else {
+        word ^ 0x8000
+    }
+}
+
+fn argmax<T: Copy, Key: Maximum>(
+    input: u32,
+    output: u32,
+    groups: u32,
+    terms: u32,
+    inner: u32,
+    key: impl Fn(T) -> Key,
+) -> u32 {
     let width = size_of::<T>() as u32;
     if !input.is_multiple_of(width) || !output.is_multiple_of(8) {
         return STATUS_UNALIGNED;
@@ -54,10 +82,10 @@ fn argmax<T: Maximum>(input: u32, output: u32, groups: u32, terms: u32, inner: u
         let first = (group / inner) * terms * inner + group % inner;
         // SAFETY: the checked product covers every source term and output group.
         unsafe {
-            let mut maximum = source.add(first).read();
+            let mut maximum = key(source.add(first).read());
             let mut best = 0;
             for term in 1..terms {
-                let candidate = source.add(first + term * inner).read();
+                let candidate = key(source.add(first + term * inner).read());
                 if candidate.replaces(maximum) {
                     maximum = candidate;
                     best = term;
@@ -77,7 +105,7 @@ pub extern "C" fn tabgrad_argmax_f32(
     terms: u32,
     inner: u32,
 ) -> u32 {
-    argmax::<f32>(input, output, groups, terms, inner)
+    argmax(input, output, groups, terms, inner, |value: f32| value)
 }
 
 #[unsafe(no_mangle)]
@@ -88,7 +116,7 @@ pub extern "C" fn tabgrad_argmax_i32(
     terms: u32,
     inner: u32,
 ) -> u32 {
-    argmax::<i32>(input, output, groups, terms, inner)
+    argmax(input, output, groups, terms, inner, |value: i32| value)
 }
 
 #[unsafe(no_mangle)]
@@ -99,5 +127,31 @@ pub extern "C" fn tabgrad_argmax_i64(
     terms: u32,
     inner: u32,
 ) -> u32 {
-    argmax::<i64>(input, output, groups, terms, inner)
+    argmax(input, output, groups, terms, inner, |value: i64| value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tabgrad_argmax_f16(
+    input: u32,
+    output: u32,
+    groups: u32,
+    terms: u32,
+    inner: u32,
+) -> u32 {
+    argmax(input, output, groups, terms, inner, |word| {
+        compact_order_key(word, 0x7c00)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tabgrad_argmax_bf16(
+    input: u32,
+    output: u32,
+    groups: u32,
+    terms: u32,
+    inner: u32,
+) -> u32 {
+    argmax(input, output, groups, terms, inner, |word| {
+        compact_order_key(word, 0x7f80)
+    })
 }

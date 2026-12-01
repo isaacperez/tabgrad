@@ -39,6 +39,29 @@ test("exact integer creation observes independently owned bytes without a number
 });
 
 for (const forceVariant of ["scalar", "simd128"]) {
+  test(`compact argmax compares stored values and preserves first positions (${forceVariant})`, async () => {
+    const session = createTestRuntimeSession({ manifestUrl: manifest, forceVariant });
+    try {
+      for (const [dtype, smallest] of [["float16", 2 ** -24], ["bfloat16", 2 ** -133]]) {
+        const input = session.tensor([Infinity, -0, -smallest, NaN, 0, 0, NaN, 0, smallest], { dtype, shape: [3, 3] });
+        const columns = input.argmax(0);
+        const flat = input.argmax(null, true);
+        input.close();
+        assert.equal(columns.dtype, "int64");
+        assert.deepEqual(columns.shape, [3]);
+        assert.deepEqual(flat.shape, [1, 1]);
+        assert.deepEqual(await columns.toArray({ format: "typed" }), BigInt64Array.of(1n, 0n, 2n));
+        assert.deepEqual(await flat.toArray({ format: "typed" }), BigInt64Array.of(3n));
+        columns.close();
+        flat.close();
+      }
+      const mask = session.tensor([true, false], { dtype: "bool" });
+      assert.throws(() => mask.argmax(), { code: "UNSUPPORTED_DTYPE" });
+      mask.close();
+      assert.equal(session.diagnostics().liveAllocationBytes, 0);
+    } finally { await session.close(); }
+  });
+
   test(`argmax retains axis positions, signed ordering, ties and IEEE values (${forceVariant})`, async () => {
     const session = createTestRuntimeSession({ manifestUrl: manifest, forceVariant });
     try {

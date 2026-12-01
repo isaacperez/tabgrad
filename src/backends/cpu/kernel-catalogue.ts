@@ -1,7 +1,7 @@
 import type { ComputationKind } from "../../execution/operation-contracts.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 17;
+export const CPU_MODULE_VERSION = 18;
 
 interface Capability {
   readonly name: string;
@@ -78,6 +78,8 @@ const declarations = Object.freeze({
   "sum-bf16": kernel("inputLength", "tabgrad_sum_bf16", capability("sum-bf16", 4096)),
   "matmul-bf16": kernel("matrix", "tabgrad_matmul_bf16", capability("matmul-bf16", 8192)),
   "argmax-f32": kernel("axisReduction", "tabgrad_argmax_f32", ARGMAX),
+  "argmax-f16": kernel("axisReduction", "tabgrad_argmax_f16", ARGMAX),
+  "argmax-bf16": kernel("axisReduction", "tabgrad_argmax_bf16", ARGMAX),
   "argmax-i32": kernel("axisReduction", "tabgrad_argmax_i32", ARGMAX),
   "argmax-i64": kernel("axisReduction", "tabgrad_argmax_i64", ARGMAX),
   "index-select-f32-i32": selectU32I32,

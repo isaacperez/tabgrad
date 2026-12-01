@@ -2135,7 +2135,7 @@ export class RuntimeSession {
     assertTensorOpen(source);
     const value = source.value;
     const definition = argmaxSpecializations.get(value.dtype);
-    if (definition === undefined) throw new TabgradError("UNSUPPORTED_DTYPE", "Argmax requires float32, int32 or int64.");
+    if (definition === undefined) throw new TabgradError("UNSUPPORTED_DTYPE", `Argmax does not support ${value.dtype} input.`);
     const reduction = { axis: dim === null ? null : normalizeAxis(dim, value.shape.length), keepDim };
     const { shape } = axisReductionGeometry(value.shape, reduction);
     const inputs = [value];
