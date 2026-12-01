@@ -52,11 +52,35 @@ Policies may be shared by an operation family when their actual rules agree;
 an operation with a different result, coefficient or conversion rule keeps that
 difference explicit.
 
-Operand classification preserves distinctions that affect native behavior.
-A rank-zero tensor, a dimensional tensor and an ordinary Python number are not
-interchangeable promotion inputs. Rounding a Python number into a tensor before
-applying an operation can also change its result. A policy must not erase that
-information merely to reduce the number of call forms.
+For operations that promote, one shared admission policy classifies operands
+as dimensional tensors, rank-zero tensors or Python numbers. Join the dtypes
+within each group, then combine groups in that order. A higher-priority
+floating type retains its width when combined with a lower-priority group.
+A lower-priority floating type can raise an integral category, and bool
+yields to a higher numerical category. Joining float16 with bfloat16 within a
+group gives float32. Joining uint8 with int8 gives int16. The [pinned PyTorch
+rules](https://github.com/pytorch/pytorch/blob/v2.14.0/aten/src/ATen/native/TypeProperties.cpp)
+define promotion for these types. The operation compatibility record defines
+which public call forms and operand types are admitted.
+
+A Python bool remains distinct from an int. A Python float participates in
+promotion with the default float32 dtype while retaining its binary64 value
+until conversion. Converting `1 + 2**-11 + 2**-30` to float16 rounds up for
+the original Python float and down when the input is a rank-zero float32
+tensor. Preserve exact signed and unsigned 64-bit scalar values and their
+parsing failures across the frontend boundary. Uint64 in this policy describes
+a scalar carrier. Resident storage is governed by each operation's signature.
+
+Each operation owns conversion of the resolved operands, argument validation
+and the result dtype. Comparison converts to the common operand dtype and
+yields bool. Ordinary integer scalars can narrow for `add`, `mul` and `gt`,
+while `where` can reject an out-of-range scalar branch even when that branch
+would not be selected. `add` validates `alpha` independently. The native `sum`
+policy applies an explicit or destination conversion before reduction and
+defaults integral input to an int64 result. Its backend accumulator and
+rounding rules are separate. `matmul` requires equal operand types. Keep
+destination casts, mutation, gradient eligibility and placement in their own
+contracts.
 
 Tabgrad retains finite, explicitly typed executable computations. A resolved
 signature connects semantic admission to a supported physical specialization;
@@ -66,12 +90,14 @@ signatures fail before numerical work or observable state changes and never
 silently move to another backend.
 
 The semantic catalogue binds each executable identity to its operation family
-and concrete input and result types. Admission indexes binary variants by their
-ordered operand types. Reconstruction reads the family from the executable
-identity, so a matrix signature inherits orientation and contraction rules
-independent of its dtype. Backend preparation indexes advertised signatures
-once per immutable capability list. The executable format and ordered worker
-advertisements do not need additional fields for these lookups.
+and concrete input and result types. Admission also uses the computation dtype
+when more than one numerical signature can share those storage types. For
+example, a dimensional float16 tensor and a rank-zero float32 tensor select
+float16, whereas two dimensional tensors of those types select float32.
+Reconstruction reads the family and specialization from the executable
+identity. A matrix signature inherits orientation and contraction rules
+independent of dtype. Backend preparation indexes advertised signatures once
+per immutable capability list.
 
 The [semantic catalogue](../../src/execution/operation-contracts.ts) owns the
 signature. The [CPU catalogue](../../src/backends/cpu/kernel-catalogue.ts) and
@@ -92,6 +118,21 @@ implementation, without consulting a dtype registry for every element. GPU
 shader generation and compilation begin only when a validated signature and
 layout request them. The device owner remains responsible for preparation
 and cache lifetime.
+
+Keep a homogeneous fast path where its numerical rules match. Select typed
+readers at preparation for mixed pointwise operations and convert operands as
+the kernel reads them. Preserve each conversion's own rounding. For some
+int64-to-float32 comparisons, conversion via a JavaScript Number changes the
+result. Timing tests should measure allocation and traffic separately from
+execution, including both dense and broadcast shapes.
+
+In the [promotion study](https://github.com/isaacperez/tabgrad/issues/544#issuecomment-7311104692),
+selecting typed readers avoided 4 MiB of temporary storage for an experimental
+dense comparison with 1,048,576 positions. The broadcast case used a smaller
+temporary and the measurements did not establish a general latency winner.
+Revisit pre-conversion when an operation can demonstrate reuse that justifies
+additional storage. A runtime descriptor could reduce the number of compiled
+variants and may warrant evaluation if specialization dominates startup.
 
 ## Give payloads explicit bounds
 

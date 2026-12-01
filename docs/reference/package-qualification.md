@@ -82,8 +82,14 @@ For either route, place the numerical implementation with its backend:
   [WebGPU catalogue](../../src/backends/webgpu/kernel-catalogue.ts). Reuse
   packed pointwise dispatch when the signature fits its storage and geometry.
 
-Qualify the affected operation against an independent oracle. Record the
-verified combinations in the operation reference and in the inventory in
+Qualify the affected operation against an independent oracle. For operations
+that promote, identify the pinned reference and keep the operand categories in
+the fixtures. Cover dimensional tensors, rank-zero tensors and Python numbers
+where admitted. Preserve large integer inputs as exact strings or words if the
+fixture crosses JSON into JavaScript. Include cases that distinguish the
+operation's conversions from common-type resolution, such as a rounding
+boundary, a narrow cast or a rejected scalar. Record the verified combinations
+in the operation reference and in the inventory in
 [the compatibility reference](../compatibility.md#tensor-dtypes-by-operation).
 Include input and result types, device coverage and gradients. Run
 `node scripts/operation-compatibility.mjs --sync-tables` to update the readable

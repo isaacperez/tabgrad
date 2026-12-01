@@ -113,12 +113,14 @@ allocation. The connected worker still reconstructs the immutable program at
 its transport boundary. These checks do not move computation, acquire another
 backend or change submission and drain ownership.
 
-Numerical kinds identify the dtype-specific signatures for float32 and
-compact forward arithmetic. GPU preparation adds the dispatch layout, while each
-backend instance owns its device generation and feature domain. Tensor shape
-remains invocation geometry and cannot grow the pipeline cache. A new numerical
-specialization requires its own admitted kind and physical implementation;
-registering its storage format does not make the current kernels support it.
+Numerical kinds identify the dtype-specific signatures. When operand category
+affects promotion, admission resolves the computation dtype as part of the
+specialization. The executable identity retains that choice and reconstruction
+validates it against the numerical signature. GPU preparation adds the dispatch
+layout, while each backend instance owns its device generation and feature
+domain. Tensor shape remains invocation geometry and cannot grow the pipeline
+cache. A new numerical specialization requires an admitted kind and a physical
+implementation in addition to the registered storage format.
 
 Gradient state, default gradient assignment and persistent copy have explicit
 float32 policy bindings at their existing runtime admission owners. Assignment
