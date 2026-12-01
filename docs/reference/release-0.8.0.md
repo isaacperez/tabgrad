@@ -64,7 +64,7 @@
       },
       {
         "title": "Python API",
-        "description": "The compatibility table lists the supported torch, Tensor, autograd and optim calls. Loading pretrained models and fine-tuning are outside this release's scope."
+        "description": "The compatibility table covers the documented subset of torch, Tensor, autograd and optim calls. Loading pretrained models and fine-tuning are not supported."
       }
     ]
   }
