@@ -27,6 +27,23 @@ export async function checkJavaScriptArgmax(session, device) {
     } finally { result.close(); }
   }
 
+  const choices = session.tensor([2n ** 53n, 2n ** 53n + 1n, 2n ** 53n + 2n], { device, dtype: "int64" });
+  try {
+    for (const dtype of ["float16", "bfloat16"]) {
+      const input = session.tensor([1, 10, 4], { device, dtype });
+      const index = input.argmax();
+      const selected = choices.indexSelect(0, index);
+      try {
+        const before = session.diagnostics().webgpu;
+        const values = await selected.toArray({ format: "typed" });
+        const after = session.diagnostics().webgpu;
+        if (values[0] !== 2n ** 53n + 1n) throw Error("A packed argmax selected the wrong int64 value");
+        if (device === "webgpu" && (after.readbackBytes - before.readbackBytes !== 8 ||
+          after.kernelCalls - before.kernelCalls !== 2)) throw Error("The argmax index did not stay resident");
+      } finally { for (const value of [selected, index, input]) value.close(); }
+    }
+  } finally { choices.close(); }
+
   const wide = session.tensor([2n ** 53n, 2n ** 53n + 1n, 2n ** 53n + 1n, -(2n ** 63n), -4294967297n, -4294967296n],
     { dtype: "int64", shape: [2, 3], device });
   const signed = session.tensor(Int32Array.of(-2147483648, 2147483647, 2147483647), { dtype: "int32", device });

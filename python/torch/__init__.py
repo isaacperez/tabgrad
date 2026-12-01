@@ -448,7 +448,9 @@ class Tensor:
 
     def argmax(self, dim: object = None, keepdim: _bool = False) -> Tensor:
         """Find the first maximum along an axis or across the whole tensor."""
-        if isinstance(dim, Tensor) and (dim.shape or dim.dtype not in (int32, int64)):
+        if isinstance(dim, Tensor) and (
+            dim.shape or _dtype_facts[id(dim.dtype)]["name"] not in ("int32", "int64")
+        ):
             raise TypeError("argmax dim must be an int or an integer scalar tensor.")
         if type(keepdim) is not _bool:
             raise TypeError("argmax keepdim must be bool.")
