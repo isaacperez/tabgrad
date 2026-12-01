@@ -56,10 +56,12 @@ separation between a storage format, a computation signature and a kernel.
 - **Enable an existing dtype in an operation.** Reuse the registered format
   and codec. Define the concrete input and result types in the
   [semantic catalogue](../../src/execution/operation-contracts.ts) and check
-  that the operation admits that signature. The pointwise binary operations
-  index their declared operand pairs. Total sum indexes the declared input dtype
-  and shares scalar output validation across signatures. Qualify the
-  numerical and backend behavior of each added signature.
+  that the operation admits that signature. Fixed pointwise signatures index
+  their declared operand pairs. A promoting operation also includes the
+  resolved computation dtype when the storage pair can select different
+  conversions. Total sum indexes the declared input dtype and shares scalar
+  output validation across signatures. Qualify the numerical and backend
+  behavior of each added signature.
 - **Add a compact floating dtype.** Define the canonical name, encoding,
   width, capture and observation codec, and Python buffer format in the
   [shared dtype registry](../../src/shared/tensor-dtype.ts). Keep format-specific

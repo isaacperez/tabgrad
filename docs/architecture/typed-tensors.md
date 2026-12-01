@@ -127,9 +127,10 @@ result. Timing tests should measure allocation and traffic separately from
 execution, including both dense and broadcast shapes.
 
 In the [promotion study](https://github.com/isaacperez/tabgrad/issues/544#issuecomment-7311104692),
-selecting typed readers avoided 4 MiB of temporary storage for an experimental
-dense comparison with 1,048,576 positions. The broadcast case used a smaller
-temporary and the measurements did not establish a general latency winner.
+the separate cast required a 4 MiB scratch buffer for a dense comparison with
+1,048,576 positions. The buffers were prepared before timing. The typed
+readers used the stored operands directly. The broadcast case required a
+smaller cast buffer and its timings did not establish a general latency winner.
 Revisit pre-conversion when an operation can demonstrate reuse that justifies
 additional storage. A runtime descriptor could reduce the number of compiled
 variants and may warrant evaluation if specialization dominates startup.
