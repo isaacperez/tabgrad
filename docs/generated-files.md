@@ -150,6 +150,29 @@ checks in the same change as a registered generated path.
 - **Cleanup:** intentionally committed; do not delete it as build cleanup.
   Generation creates no intermediate files.
 
+### Greater-than oracle fixture
+
+- **Path:** `js-tests/fixtures/promotion-gt-oracle.json`.
+- **Source and generator:** case definitions in `scripts/generate_gt_oracle.py`
+  evaluated by native PyTorch. The results are independent of Tabgrad's type
+  policy and numerical kernels.
+- **Command:** `.venv/bin/python scripts/generate_gt_oracle.py` from the
+  repository root.
+- **Inputs:** the prepared [Python oracle](development.md#prepare-python-integration-and-its-compatibility-oracle)
+  environment with PyTorch 2.14.0 at `08187d9e0fba026dc8217405802ab5381dc88d90`.
+  The generator checks the pin and uses one thread in each pool and a default
+  dtype of float32. Values and case order are fixed and NumPy is optional.
+- **Commit policy:** the CPU and WebGPU browser tests share these expectations
+  without adding PyTorch to the distributed package or normal CI installation.
+- **Verification:** `.venv/bin/python scripts/generate_gt_oracle.py --check`
+  compares exact bytes without rewriting them. Tests compare bool results,
+  output shape and Python error classes. Wide signed inputs are decimal strings
+  to preserve their values when the fixture crosses into JavaScript.
+- **License and review:** synthetic observations with no upstream code copied.
+  Native oracle attribution is in [Dependencies](dependencies.md).
+- **Cleanup:** generation creates no intermediate output. Keep the fixture
+  with its case definitions and reviewed regeneration.
+
 ### Rust dependency lock
 
 - **Path:** `Cargo.lock`.
