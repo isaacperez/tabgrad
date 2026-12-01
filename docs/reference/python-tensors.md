@@ -177,8 +177,9 @@ print(torch.argmax(scores, dim=1).tolist())  # [1, 2]
 ```
 
 `torch.argmax(input, dim=None, keepdim=False)` and `input.argmax(dim, keepdim)`
-accept contiguous float32, int32 and int64 on CPU and WebGPU. The result is
-a new int64 tensor on the input's device. It has no gradient history.
+accept contiguous float32, float16, bfloat16, int32 and int64 on CPU and
+WebGPU. The result is a new int64 tensor on the input's device. It has no
+gradient history.
 Omit `dim` to search the whole tensor in row-major order. A negative axis
 counts from the end. `keepdim=True` retains singleton dimensions. A scalar
 returns a scalar zero, and a reduction over an empty axis raises `IndexError`.
@@ -186,7 +187,11 @@ If another axis is empty and the reduced axis has values, the result is empty.
 
 Equal maxima use the first index, as do multiple NaN values. A NaN takes
 precedence over a numerical value. The free function also accepts `out=None`.
-Declare an integer axis as a Python `int`.
+Use a Python `int` or a scalar int32 or int64 tensor for `dim`. Python
+reads a tensor axis during the call, so the call needs an active managed
+entry. If the axis comes from a computation, Python waits for that scalar
+before determining the output shape. The reduction itself still runs when
+its result is needed.
 
 ## Select values along an axis
 

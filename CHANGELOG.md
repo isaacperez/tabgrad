@@ -12,6 +12,9 @@ established by the corresponding verified release record.
 - Differentiate float32 `index_select` in Python and `indexSelect` in JavaScript
   on CPU and WebGPU. Repeated indices accumulate gradients in index order
   ([#542](https://github.com/isaacperez/tabgrad/issues/542)).
+- Run `argmax` on float16 and bfloat16 tensors on CPU and WebGPU. Python also
+  accepts an int32 or int64 scalar tensor as the reduction axis
+  ([#547](https://github.com/isaacperez/tabgrad/issues/547)).
 
 ## 0.7.0 - 2026-11-28
 

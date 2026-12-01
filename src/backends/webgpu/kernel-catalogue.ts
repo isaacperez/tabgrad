@@ -234,6 +234,8 @@ const factories: KernelFactories = Object.freeze({
   "sum-bf16": sumKernel(WEBGPU_SUM_WORKGROUP_SIZE, WEBGPU_SUM_GROUP_ELEMENTS, WEBGPU_SUM_PARTIAL_BYTES, createBfloatSumSource),
   "matmul-bf16": matrixKernel(PACKED16_VALUES_PER_WORD, createBfloatMatrixSource),
   "argmax-f32": argmaxKernel("float32"),
+  "argmax-f16": argmaxKernel("float16"),
+  "argmax-bf16": argmaxKernel("bfloat16"),
   "argmax-i32": argmaxKernel("int32"),
   "argmax-i64": argmaxKernel("int64"),
   "index-select-f32-i32": () => selectU32I32,

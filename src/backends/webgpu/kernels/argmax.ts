@@ -1,40 +1,34 @@
 import { cooperativeEntry, type LinearDispatchLayout } from "../linear-dispatch.js";
+import { PACKED16_LANE_SOURCE } from "./packed-words.js";
 
 export const ARGMAX_WORKGROUP_SIZE = 64;
 export const ARGMAX_GROUP_TERMS = 256;
 export const ARGMAX_PARTIAL_BYTES = 12;
 export const ARGMAX_PARAMETERS_BYTES = 32;
 
-const floatOrder = `
-fn float_key(word: u32) -> u32 {
-  if (word == 0x80000000u) { return 0x80000000u; }
-  if ((word & 0x7fffffffu) > 0x7f800000u) { return 0xffffffffu; }
-  return select(word ^ 0x80000000u, ~word, (word & 0x80000000u) != 0u);
-}
-fn compare(a: Candidate, b: Candidate) -> i32 {
-  return ordering(float_key(a.low), float_key(b.low));
+const floatKey = `
+fn float_key(word: u32, sign: u32, infinity: u32) -> u32 {
+  let magnitude = word & (sign - 1u);
+  if (magnitude == 0u) { return sign; }
+  if (magnitude > infinity) { return 0xffffffffu; }
+  return select(word ^ sign, word ^ (sign | (sign - 1u)), (word & sign) != 0u);
 }
 `;
 
-const int32Order = `
-fn compare(a: Candidate, b: Candidate) -> i32 {
-  return ordering(a.low ^ 0x80000000u, b.low ^ 0x80000000u);
-}
-`;
+const packedLane = "packed16_lane(source[address / 2u], address)";
+const candidateByType = {
+  float32: "Candidate(float_key(source[address], 0x80000000u, 0x7f800000u), 0u, term)",
+  float16: `Candidate(float_key(${packedLane}, 0x8000u, 0x7c00u), 0u, term)`,
+  bfloat16: `Candidate(float_key(${packedLane}, 0x8000u, 0x7f80u), 0u, term)`,
+  int32: "Candidate(source[address] ^ 0x80000000u, 0u, term)",
+  int64: "Candidate(source[2u * address], source[2u * address + 1u] ^ 0x80000000u, term)",
+};
 
-const int64Order = `
-fn compare(a: Candidate, b: Candidate) -> i32 {
-  if (a.high != b.high) { return ordering(a.high ^ 0x80000000u, b.high ^ 0x80000000u); }
-  return ordering(a.low, b.low);
-}
-`;
-
-const comparisonByType = { float32: floatOrder, int32: int32Order, int64: int64Order };
-
-export function argmaxSource(dtype: keyof typeof comparisonByType, layout: LinearDispatchLayout): string {
+export function argmaxSource(dtype: keyof typeof candidateByType, layout: LinearDispatchLayout): string {
   const entry = cooperativeEntry(layout, 1, "parameters.workgroups");
-  const load = dtype === "int64" ? "Candidate(source[2u * address], source[2u * address + 1u], term)"
-    : "Candidate(source[address], 0u, term)";
+  const packed = dtype === "float16" || dtype === "bfloat16";
+  const floating = dtype === "float32" || packed;
+  const compareHigh = dtype === "int64" ? "if (a.high != b.high) { return ordering(a.high, b.high); }" : "";
   return `
 struct Candidate { low: u32, high: u32, index: u32 }
 struct Parameters {
@@ -50,7 +44,12 @@ const absent = 0xffffffffu;
 fn ordering(a: u32, b: u32) -> i32 {
   return i32(a > b) - i32(a < b);
 }
-${comparisonByType[dtype]}
+${packed ? PACKED16_LANE_SOURCE : ""}
+${floating ? floatKey : ""}
+fn compare(a: Candidate, b: Candidate) -> i32 {
+  ${compareHigh}
+  return ordering(a.low, b.low);
+}
 fn pick(a: Candidate, b: Candidate) -> Candidate {
   if (b.index == absent) { return a; }
   if (a.index == absent) { return b; }
@@ -72,7 +71,7 @@ ${entry.signature}
       var candidate: Candidate;
       if (parameters.partial_input == 0u) {
         let address = ((row / parameters.inner) * parameters.count + term) * parameters.inner + row % parameters.inner;
-        candidate = ${load};
+        candidate = ${candidateByType[dtype]};
       } else {
         let address = 3u * (row * parameters.count + term);
         candidate = Candidate(source[address], source[address + 1u], source[address + 2u]);

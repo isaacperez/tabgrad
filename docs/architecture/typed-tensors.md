@@ -416,23 +416,28 @@ inventory identify which parts of this contract have qualified implementations.
 - Python exposes `torch.argmax(input, dim=None, keepdim=False, *, out=None)` and
   `input.argmax(dim=None, keepdim=False)`. JavaScript exposes `input.argmax(dim?,
   keepdim?)` with null or omission for reduction over all elements. `out` accepts only
-  None in the free Python function. The first slice admits dense contiguous float32,
-  int32 and int64 inputs and returns a new same-device int64 tensor without derivative
-  history, including for a float32 input that is tracked.
+  None in the free Python function. The operation admits dense contiguous float32,
+  float16, bfloat16, int32 and int64 inputs and returns a new same-device int64 tensor
+  without derivative history, including for a float32 input that is tracked.
 - An explicit signed axis is normalized against rank. Python takes an int or int
   subclass, with bool and generic `__index__` objects rejected. Python checks overflow and
   rank before transport. Values outside signed int64 raise ValueError and values within
-  that range but outside the rank raise IndexError. Keepdim takes a bool. Native PyTorch
-  also admits a rank-zero integer tensor as dim. This slice explicitly excludes that
-  form because it makes output geometry depend on observing a device value. With no axis
-  the result is the first maximum's index in the logical row-major traversal. Keepdim on
-  a full reduction gives one singleton per original axis. An explicit axis removes that
-  axis or replaces it with length one. A rank-zero input allows None, 0 and -1 and
-  returns rank-zero int64 zero with either keepdim value.
+  that range but outside the rank raise IndexError. Keepdim takes a bool. Python
+  also accepts a rank-zero int32 or int64 tensor for dim. Validate its rank and dtype
+  and the keepdim flag before reading the scalar through ordinary managed observation.
+  Keep its value exact through axis range validation. The reduction then uses the
+  resulting numeric axis and remains deferred. With no axis the result is the first
+  maximum's index in the logical row-major traversal. Keepdim on a full reduction gives
+  one singleton per original axis. An explicit axis removes that axis or replaces it
+  with length one. A rank-zero input allows None, 0 and -1 and returns rank-zero int64
+  zero with either keepdim value.
 - Ties choose the lowest index. The first NaN wins in floating inputs; both signs of
   zero compare equal, and infinities and subnormals keep their order. Integer
-  comparisons use all bits, including negative values and values above 2^53. Reducing
-  over all values of an empty input or over a selected axis of length zero raises
+  comparisons use all bits, including negative values and values above 2^53. For
+  compact floats, derive the comparison key from the stored 16-bit value. CPU reads
+  16-bit values directly and WebGPU extracts a packed lane. Intermediate winners
+  carry comparison keys and original indices. No expanded tensor is required.
+  Reducing over all values of an empty input or over a selected axis of length zero raises
   IndexError at admission. If the chosen axis is nonempty and all result positions
   disappear through an unrelated empty axis, return the empty result with the calculated
   shape and no physical reduction. Avoid computing irrelevant large strides for empty
@@ -447,9 +452,9 @@ inventory identify which parts of this contract have qualified implementations.
   float32, int32 or int64; preserve their dtype, selected bits and rank without aliasing
   source storage. For an ordinary input, replace the selection axis length with the
   number of indices. Keep order and duplicates. An input of rank zero accepts exactly
-  one index, whose value must be zero, and returns rank zero. The same eager dimension
-  rules and the exclusion of a tensor-valued dim apply. Negative axes normalize and
-  negative index values are invalid. No indexing broadcast, casts, mixed-device move,
+  one index, whose value must be zero, and returns rank zero. Python requires an
+  integer axis and validates it during the call. Negative axes normalize and negative
+  index values are invalid. No indexing broadcast, casts, mixed-device move,
   non-None out or compact-float/boolean data support in this first slice.
 - Validate dimension, rank, dtype, session and known impossibilities at the call. An
   empty index for a rank of at least one simply produces the corresponding empty output.

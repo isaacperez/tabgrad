@@ -52,6 +52,8 @@ export const COMPUTATION_SIGNATURES = Object.freeze({
   "matmul-bf16": signature("matmul", MATRIX, BINARY_BFLOAT16),
   "reduce-f32": signature("reduce", RECEIVING, UNARY_FLOAT32),
   "argmax-f32": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["float32"], "int64")),
+  "argmax-f16": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["float16"], "int64")),
+  "argmax-bf16": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["bfloat16"], "int64")),
   "argmax-i32": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["int32"], "int64")),
   "argmax-i64": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["int64"], "int64")),
   "index-select-f32-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["float32", "int32"], "float32")),

@@ -448,9 +448,19 @@ class Tensor:
 
     def argmax(self, dim: object = None, keepdim: _bool = False) -> Tensor:
         """Find the first maximum along an axis or across the whole tensor."""
+        if isinstance(dim, Tensor) and (dim.shape or dim.dtype not in (int32, int64)):
+            raise TypeError("argmax dim must be an int or an integer scalar tensor.")
         if type(keepdim) is not _bool:
             raise TypeError("argmax keepdim must be bool.")
-        axis = None if dim is None else _require_axis(dim, len(self.shape))
+        if isinstance(dim, Tensor):
+            with _observe_values(dim._handle) as values:
+                position = int(values[0])
+            extent = max(1, len(self.shape))
+            # Keep invalid int64 positions outside the rank without narrowing
+            # them to JS numbers. Admission still checks the input dtype first.
+            axis = min(extent, max(-extent - 1, position))
+        else:
+            axis = None if dim is None else _require_axis(dim, len(self.shape))
         try:
             return Tensor._from_handle(self._handle.argmax(axis, keepdim))
         except JsException as error:
@@ -483,12 +493,7 @@ class Tensor:
 
     def tolist(self) -> TensorList:
         """Observe owned tensor values within the binding's managed script."""
-        try:
-            observed = _bridge.observe(self._handle)
-        except JsException as error:
-            _raise_index_selection_bounds(error)
-            raise
-        with observed.to_py() as values:
+        with _observe_values(self._handle) as values:
             selected = self.dtype
             return _nested_values(
                 values, self.shape, _dtype_facts[id(selected)]["typecode"]
@@ -705,6 +710,14 @@ def _input_buffer(
                 frames.pop()
         else:
             return buffer, shape
+
+
+def _observe_values(handle: _bridge.RuntimeTensor) -> memoryview:
+    try:
+        return _bridge.observe(handle).to_py()
+    except JsException as error:
+        _raise_index_selection_bounds(error)
+        raise
 
 
 def _observed_row(values: memoryview, boolean: _bool) -> list[TensorList]:

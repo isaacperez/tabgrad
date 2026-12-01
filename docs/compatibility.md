@@ -25,7 +25,7 @@ each device.
 | [`matmul`](reference/tensor-matmul.md#calls-and-differentiation) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`gt`](reference/python-tensors.md#greater-than-comparison) | `float32`, `bool` | `float32`, `bool` |
 | [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `float32` | `bool`, `float32` |
-| [`argmax`](reference/python-tensors.md#find-the-index-of-a-maximum) | `float32`, `int64`, `int32` | `float32`, `int64`, `int32` |
+| [`argmax`](reference/python-tensors.md#find-the-index-of-a-maximum) | `float32`, `float16`, `bfloat16`, `int64`, `int32` | `float32`, `float16`, `bfloat16`, `int64`, `int32` |
 | [`index_select`](reference/python-tensors.md#select-values-along-an-axis) | `float32`, `int32`, `int64` | `float32`, `int32`, `int64` |
 
 ### Storage and state
@@ -163,9 +163,11 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "find-the-index-of-a-maximum",
-      "limits": "Finds the first maximum on a specified axis or over one contiguous tensor. Always returns int64.",
+      "limits": "Finds the first maximum on a specified axis or over one contiguous tensor. Returns int64. Python accepts an int32 or int64 scalar tensor as the axis.",
       "variants": [
         {"inputs": ["float32"], "result": "int64", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16"], "result": "int64", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16"], "result": "int64", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
         {"inputs": ["int32"], "result": "int64", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
         {"inputs": ["int64"], "result": "int64", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}}
       ]

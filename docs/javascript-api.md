@@ -196,7 +196,8 @@ and `other` at false positions. See
 [selection and branch gradients](reference/python-tensors.md#select-with-a-boolean-mask).
 
 `tensor.argmax(dim?, keepDim?)` returns an untracked int64 tensor for float32,
-int32 and int64 inputs. Omit the axis or use `null` for a whole-input reduction.
+float16, bfloat16, int32 and int64 inputs. Omit the numeric axis or use `null`
+for a whole-input reduction.
 `session.tensor(values, { dtype: "int64" })` accepts in-range BigInts or safe
 integer Numbers. Int32 creation also accepts safe in-range integers. Pass
 `{ format: "typed" }` to observe signed values as `Int32Array` or `BigInt64Array`.
