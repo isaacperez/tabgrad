@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tagPreparationFixture } from "../../fixtures/tag-release.mjs";
+import { activateReleaseInputs, composeReleaseInputs, selectReleaseInputs } from "../../../scripts/prepare-release.mjs";
+import { publicationContext } from "../../../scripts/release-publication.mjs";
+import { resolvePublicationExecution } from "../../../scripts/publication-authority.mjs";
+import { publicationRecordFixture } from "../../fixtures/publication-record.mjs";
+import { publicationRecord } from "../../../scripts/publication-record.mjs";
+import { releaseRecord } from "../../../scripts/release-record.mjs";
+import { canonicalBytes, sha256 } from "../../../scripts/release-record-data.mjs";
+import { npmCallReceipt } from "../../../scripts/publication-effects.mjs";
+import { publicationAuthorityDocument, publicationCandidateIdentity, publicationEffects, validatePublicationPlan } from "../../../scripts/publication-plan.mjs";
+import { observeRecoveryTag, recoveryClosure, recoveryPredecessor } from "../../../scripts/publication-recovery.mjs";
+import { candidateTagMessage } from "../../../scripts/release-readiness.mjs";
+
+const tagObjectSha = "4".repeat(40);
+
+function makeTagged(plan) {
+  return { ...plan, schemaVersion: 3, github: { ...plan.github,
+    before: { ...plan.github.before, tagRevision: plan.candidate.sourceRevision } },
+  qualification: { ...plan.qualification, gpu: true, registryGpu: false },
+  website: { configurationSha256: "5".repeat(64), originSha256: "6".repeat(64) } };
+}
+
+function approval(f, plan, runId) {
+  return { ...f.authorityObservation, planSha256: sha256(canonicalBytes(plan)),
+    authority: plan.authority, window: plan.window, runId };
+}
+
+async function setup(t, outcome = "verified-effect") {
+  const f = await publicationRecordFixture(t);
+  const old = makeTagged(f.plan);
+  old.npm.mode = "oidc";
+  old.npm.before.package = "existing";
+  for (const artifact of [old.producer.data, old.producer.proofs, old.producer.corroboration])
+    artifact.expiresAt = new Date(Date.parse(old.producer.verification.expiresAt) + 3600000).toISOString();
+  const history = { runId: "302", revision: old.publisher.revision, sha256: "7".repeat(64) };
+  const authorityObservation = { ...approval(f, old, history.runId), schemaVersion: 2,
+    preparation: { runId: "300", readinessSha256: "8".repeat(64), approvalSha256: "9".repeat(64),
+      requestRun: "303", controllerRun: "304", tagObjectSha } };
+  const initial = await publicationRecord({ ...f, plan: validatePublicationPlan(old, f.now), authorityObservation });
+  const effect = publicationEffects(old)[0];
+  const call = await initial.intent(effect);
+  const receipt = npmCallReceipt(old, { call, effect: effect.identity }, { manifestSha256: old.publisher.clientSha256 },
+    { dispatched: true, status: 0, stdout: JSON.stringify({ [old.candidate.name]: {
+      name: old.candidate.name, version: old.candidate.version,
+      integrity: `sha512-${Buffer.from(old.candidate.archiveSha512, "hex").toString("base64")}`,
+    } }) });
+  Object.assign(receipt, { status: "passed", cleanup: "completed" });
+  await initial.observe(call, effect, outcome, receipt);
+  const now = Date.parse(old.producer.verification.expiresAt) + 1;
+  const recovery = { tagObjectSha, originalHead: initial.head };
+  const closure = recoveryClosure(recovery, history);
+  const plan = { ...old, operation: "a".repeat(64),
+    publisher: { ...old.publisher, revision: "b".repeat(40) },
+    npm: { ...old.npm, mode: "observe", before: { package: "existing", version: "matching", channel: old.candidate.version } },
+    window: { start: new Date(now).toISOString(), deadline: new Date(now + 60000).toISOString() },
+    continuation: { operation: old.operation, evidenceSha256: sha256(canonicalBytes(closure)), proofAsOf: old.window.start } };
+  const options = { ...f, plan, expectedHead: initial.head, clock: () => now, config: initial.config,
+    policy: { ...f.policy, recovery, history }, authorityObservation: approval(f, plan, "305") };
+  return { f, old, plan, recovery, history, effect, options, now, initial, receipt, closure };
+}
+
+test("actual Git: stable recovery crosses proof expiry and admits only the pending GitHub effects", async t => {
+  const { old, plan, effect, options, now } = await setup(t);
+  assert.throws(() => validatePublicationPlan(old, now), { code: "PUBLICATION_WINDOW_INVALID" });
+  assert.deepEqual(validatePublicationPlan(plan, now), plan);
+  assert.throws(() => validatePublicationPlan({ ...plan,
+    continuation: { ...plan.continuation, proofAsOf: plan.window.start } }, now));
+  let guards = 0;
+  const recovered = await publicationRecord({ ...options, authorizeRecovery: async () => { guards++; } });
+  assert.equal(guards, 1);
+  assert.ok(recovered.complete.has(effect.identity));
+  assert.ok(!recovered.effects.some(value => value.kind === "github-tag"));
+  await assert.rejects(recovered.intent(effect), { code: "PUBLICATION_EFFECT_ALREADY_COMPLETE" });
+  const replay = await releaseRecord({ command: "read", config: recovered.config, expectedHead: recovered.head, clock: options.clock });
+  assert.equal(replay.operations[0].closure.evidence, plan.continuation.evidenceSha256);
+  assert.equal(replay.operations[1].admission.effects.includes(effect.identity), false);
+  assert.deepEqual(replay.operations[1].calls, []);
+  const resumedRole = await publicationRecord({ ...options, config: recovered.config, expectedHead: recovered.head });
+  assert.equal(resumedRole.head, recovered.head);
+  const duplicate = { ...plan, operation: "d".repeat(64) };
+  await assert.rejects(publicationRecord({ ...options, plan: duplicate, config: recovered.config,
+    expectedHead: recovered.head, authorityObservation: approval(options, duplicate, "306"),
+    authorizeRecovery: async () => assert.fail("duplicate recovery reached write guard") }),
+  { code: "PUBLICATION_RECOVERY_APPROVAL_REQUIRED" });
+});
+
+test("stable recovery rejects an unknown npm effect and accepts no substituted authority or proof", async t => {
+  const pending = await setup(t, "unknown");
+  await assert.rejects(publicationRecord(pending.options), { code: "PUBLICATION_RECORD_UNSETTLED" });
+  const { options, plan, recovery, history } = await setup(t);
+  await assert.rejects(publicationRecord(options), { code: "PUBLICATION_RECOVERY_APPROVAL_REQUIRED" });
+  const journal = await releaseRecord({ command: "read", config: options.config, expectedHead: options.expectedHead, clock: options.clock });
+  await assert.rejects(recoveryPredecessor(journal, options.config, { ...recovery, originalHead: "0".repeat(40) }, history),
+    { code: "PUBLICATION_RECOVERY_RECORD" });
+  await assert.rejects(recoveryPredecessor(journal, options.config, { ...recovery, tagObjectSha: "0".repeat(40) }, history),
+    { code: "PUBLICATION_RECOVERY_PREDECESSOR" });
+  const changed = { ...plan, producer: { ...plan.producer, archiveProofSha256: "e".repeat(64) } };
+  await assert.rejects(publicationRecord({ ...options, plan: changed, authorityObservation: approval(options, changed, "305") }),
+    { code: "PUBLICATION_RECOVERY_PLAN_CHANGED" });
+  await assert.rejects(publicationRecord({ ...options, clock: () => Date.parse(plan.window.deadline) }),
+    { code: "PUBLICATION_AUTHORITY_INVALID" });
+  await assert.rejects(publicationRecord({ ...options, authorizeRecovery: async () => { throw Error("draft visible"); } }), /draft visible/);
+  const unchanged = await releaseRecord({ command: "read", config: options.config, expectedHead: options.expectedHead, clock: options.clock });
+  assert.equal(unchanged.operations[0].closure, null);
+});
+
+test("a replacement annotated tag on the same commit is rejected", async () => {
+  const source = "1".repeat(40), replacement = "2".repeat(40), version = "0.8.0", tag = "v" + version;
+  const message = candidateTagMessage({ version, sourceRevision: source,
+    readiness: { runId: "1", artifactId: "2", artifactSha256: "3".repeat(64), sha256: "4".repeat(64) } });
+  const api = { request: async route => route.startsWith("/git/ref/") ? { ref: "refs/tags/" + tag,
+    object: { type: "tag", sha: replacement } } : { sha: replacement, tag, object: { type: "commit", sha: source },
+    message: canonicalBytes(message).toString() } };
+  await assert.rejects(observeRecoveryTag(api, tag, source, tagObjectSha), { code: "PUBLICATION_RECOVERY_TAG_CHANGED" });
+});
+
+test("the unchanged workflow inputs select a new human-approved recovery without a publishing or tag role", async t => {
+  const f = await tagPreparationFixture(t);
+  const proofExpiry = f.profile.operationalEvidence.expiresAt;
+  const expiry = new Date(Date.parse(proofExpiry) + 3600000).toISOString();
+  f.profile.operationalEvidence.expiresAt = expiry;
+  for (const artifact of [...f.outputs, f.history]) artifact.expires_at = expiry;
+  f.environment.TABGRAD_RELEASE_POLICY_JSON = canonicalBytes(f.profile).toString();
+  f.environment.TABGRAD_RELEASE_POLICY_SHA256 = sha256(Buffer.from(f.environment.TABGRAD_RELEASE_POLICY_JSON));
+  await selectReleaseInputs(f.root, f.environment, f);
+  await f.receive();
+  await composeReleaseInputs(f.root, f.environment, f);
+  const old = JSON.parse(await readFile(join(f.root, "input/plan.json")));
+  const historicalRun = String(f.history.workflow_run.id);
+  f.history.name = `tabgrad-publication-observation-${historicalRun}-1`;
+  f.history.workflow_run.head_sha = old.publisher.revision;
+  f.values.set(`/actions/runs/${historicalRun}`, { ...f.values.get("/actions/runs/301"),
+    id: Number(historicalRun), status: "completed", conclusion: "failure" });
+  f.values.set(`/actions/runs/${historicalRun}/attempts/1/jobs?per_page=100`, { total_count: 1, jobs: [{
+    name: "record-npm-outcome", status: "completed", conclusion: "success",
+    run_id: Number(historicalRun), head_sha: old.publisher.revision }] });
+  const locator = { runId: "300", artifactId: "400", artifactSha256: "8".repeat(64), sha256: "9".repeat(64) };
+  const message = candidateTagMessage({ version: old.candidate.version, sourceRevision: old.candidate.sourceRevision, readiness: locator });
+  f.values.set(`/git/ref/tags/${old.github.tag}`, { ref: `refs/tags/${old.github.tag}`, object: { type: "tag", sha: tagObjectSha } });
+  f.values.set(`/git/tags/${tagObjectSha}`, { sha: tagObjectSha, tag: old.github.tag,
+    object: { type: "commit", sha: old.candidate.sourceRevision }, message: canonicalBytes(message).toString() });
+  f.values.set(`/releases/tags/${old.github.tag}`, null);
+
+  const root = join(f.root, "recovery"), evidence = join(root, "initial-history/evidence");
+  const environment = { ...f.environment, TABGRAD_RELEASE_PREPARE_ONLY: "false",
+    TABGRAD_RELEASE_TAG: old.github.tag, TABGRAD_TAG_OBJECT: tagObjectSha,
+    TABGRAD_RELEASE_HISTORY_ARTIFACT: String(f.history.id), TABGRAD_RELEASE_PRODUCER_RUN: "131", TABGRAD_RELEASE_PHYSICAL_COMMENT: "56" };
+  const later = Date.parse(proofExpiry) + 1000;
+  const selectOptions = { ...f, clock: () => later };
+  await assert.rejects(selectReleaseInputs(root, { ...environment, TABGRAD_TAG_OBJECT: "" }, selectOptions),
+    { code: "PUBLICATION_RECOVERY_INTENT" });
+  assert.equal((await selectReleaseInputs(root, environment, selectOptions)).mode, "intent");
+  assert.equal((await activateReleaseInputs(root, environment, selectOptions)).mode, "intent");
+  await mkdir(evidence, { recursive: true });
+  for (const path of ["data", "proofs", "verification"]) await cp(join(f.root, path), join(root, path), { recursive: true });
+  const save = async value => {
+    const bytes = canonicalBytes(value), hash = sha256(bytes);
+    await writeFile(join(evidence, hash + ".json"), bytes, { flag: "wx" });
+    return hash;
+  };
+  const head = f.values.get("/git/ref/heads/release-control").object.sha;
+  await writeFile(join(root, "initial-history/role-result.json"), canonicalBytes({ status: "verified-effect", head }));
+  const planSha256 = await save(old);
+  const oldApproval = { schemaVersion: 2, planSha256, authority: old.authority, owner: old.owner, window: old.window,
+    writerPolicySha256: f.profile.writerPolicySha256, repository: old.publisher.repository, workflow: old.publisher.workflow,
+    revision: old.publisher.revision, runId: historicalRun, runAttempt: "1", approved: true,
+    preparation: { runId: locator.runId, readinessSha256: locator.sha256, approvalSha256: "b".repeat(64),
+      requestRun: "501", controllerRun: "511", tagObjectSha } };
+  const authority = await save(publicationAuthorityDocument(old, oldApproval));
+  const effect = publicationEffects(old)[0], call = "8".repeat(64);
+  const receipt = await save({ operation: old.operation, planSha256, call, effect: effect.identity,
+    schemaVersion: 1, clientSha256: old.publisher.clientSha256, receiptSha256: "c".repeat(64),
+    outcome: "verified-effect", status: "passed", cleanup: "completed", dispatched: true, code: "PUBLICATION_NPM_CLIENT_SUCCESS" });
+  const replay = async options => {
+    assert.equal(options.command, "read");
+    return { head, recordVersion: 2, checkpoint: { activeOperation: old.operation, unresolvedCalls: 0, blockingUnresolvedCalls: 0, conflictingCalls: 0 },
+      operations: [{ operation: old.operation, writerPolicyAtAdmission: f.profile.writerPolicySha256, closure: null,
+        admission: { authority, owner: old.owner, window: old.window, candidate: publicationCandidateIdentity(old),
+          effects: publicationEffects(old).map(value => value.identity) },
+        calls: [{ call, intent: { effect: effect.identity }, outcome: "verified-effect",
+          lastObservation: { basis: "call", outcome: "verified-effect", evidence: receipt } }] }] };
+  };
+
+  let registryReads = 0;
+  const registry = {
+    inspect: async (plan, phase) => { assert.deepEqual(plan, old); assert.equal(phase, "after"); registryReads++; },
+    startingState: async () => assert.fail("Recovery is not an unused-version publication"),
+  };
+  const options = { ...f, clock: () => later, replay, registry };
+
+
+  assert.equal((await composeReleaseInputs(root, environment, options)).mode, "observe");
+  assert.equal(registryReads, 1);
+  const plan = JSON.parse(await readFile(join(root, "input/plan.json")));
+  const execution = JSON.parse(await readFile(join(root, "input/execution.json")));
+  const policy = resolvePublicationExecution(f.profile, execution, plan, publicationContext(environment), later);
+  assert.equal(policy.environment.name, "tabgrad-npm-publication");
+  assert.equal(policy.tagAdmission, undefined);
+  assert.equal(policy.recovery.tagObjectSha, tagObjectSha);
+  assert.equal(plan.continuation.proofAsOf, old.window.start);
+  assert.deepEqual(publicationEffects(plan), publicationEffects(old));
+  assert.deepEqual(await readFile(join(root, "input/notes.md")), await readFile(join(f.root, "input/notes.md")));
+  assert.ok(!f.requests.some(path => path.includes("/dispatches")));
+});

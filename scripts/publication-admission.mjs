@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { readProducerInventory, verifyPackageProvenance } from "./package-provenance.mjs";
 import { inspectTrialPacket } from "./producer-trial.mjs";
 import { admitNpmManifest } from "./publication-npm.mjs";
-import { requirePublication, publicationRequiresGpu } from "./publication-plan.mjs";
+import { requirePublication, publicationRequiresGpu, isStableRecovery } from "./publication-plan.mjs";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
 
 export async function publicationFile(path, maxBytes) {
@@ -85,7 +85,8 @@ export async function admitPublicationInputs(options) {
     client: { ...plan.producer.verification.client, path: verificationClient } },
   archive: material.archive, inventory: join(dataDirectory, "candidate.json"),
   staticDirectory: join(dataDirectory, "package/dist"), archiveBundle: join(proofsDirectory, "archive-proof.json"),
-  inventoryBundle: join(proofsDirectory, "inventory-proof.json"), trustRoot, ciEvidence });
+  inventoryBundle: join(proofsDirectory, "inventory-proof.json"), trustRoot, ciEvidence },
+  isStableRecovery(plan) ? () => Date.parse(plan.continuation.proofAsOf) : Date.now);
   return { ...material, report, admission: { schemaVersion: 1, status: "passed", planSha256: sha256(canonicalBytes(plan)),
     candidate: packet.candidate, preparationQualificationSha256: packet.producer.qualificationSha256, provenance: report } };
 }

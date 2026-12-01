@@ -920,6 +920,60 @@ matching destination does not settle the earlier call. Reuse the maintained
 forward-recovery procedure when needed. Never restart the entire pipeline because
 the website failed after npm/GitHub succeeded.
 
+#### Continue after npm and before GitHub release writes
+
+For a failed tag delivery with a verified npm effect and no GitHub release
+call, use the protected publisher's stable continuation. Keeping this phase
+distinct avoids treating the expired tag grant as authorization for a new
+write. The original tag object, sources, archive, inventory, two signatures,
+notes and release assets are fixed.
+
+Before dispatch, inspect the failed run, the current release-control head and
+the original outcome/history artifact. Confirm the frozen intent, verified
+npm call and original receipt, no blocking calls or conflicts, and that
+npm still serves the matching version and archive. Use the existing
+`release-publication.yml` workflow on reviewed main with its normal
+`confirmation=release-publication` and all of:
+
+| Input | Exact value |
+| --- | --- |
+| `version`, `source_revision` | Original released version and tagged commit |
+| `release_tag`, `tag_object` | Original annotated tag name and object SHA |
+| `history_artifact` | Original failed publisher's retained npm observation artifact ID |
+| `producer_run`, `physical_comment` | Original signed producer run and matching physical report |
+
+Leave `prepare_only`, `tag_request_run`, `tag_controller_run` and the
+legacy closed-plan fields unset. Partial recovery inputs reject. The
+read-only precheck derives an observe-only plan and verifies the previous
+authority, verified npm effect, exact tag object and complete history. The
+new deadline is the earliest of one hour from selection, the current
+operational qualification, or an original artifact expiry. The plan
+separately carries the original proof evaluation time. That time is
+validated against the previous recorded plan and applies only to
+corroborating the historical signatures. It cannot authorize a current
+effect or extend retention.
+
+Inspect the generated plan and approve its exact comment on
+`tabgrad-npm-publication` only after independent verification. The
+protected writer rechecks absence of a draft or public release before
+changing the ledger. It records the abandoned predecessor and opens the
+new continuation with the verified effect carried forward. The GitHub
+roles repeat the existing exact registry and consumer checks. The new
+plan has no npm write job or tag effect. If a closure was committed but
+the new operation did not open, retain the closure evidence, reconcile the
+actual record and use a separately approved dispatch against the same
+deterministic closure. An ambiguous call or other partial GitHub state
+requires separate reconciliation.
+
+The successful `complete-github-release` job emits its authenticated
+`site-completion.json` with the original tag object. The restored GitHub
+release is then eligible for the existing protected site-only dispatch
+below. The human approval for the GitHub continuation does not select the
+automatic tag-delivery environment. Keep the two delivery steps and their
+evidence distinct.
+
+#### Recover website delivery from a completed GitHub release
+
 For site-only recovery, manually dispatch `website-checks.yml` with `publish=true`
 and the retained `completion_run`, `completion_id`, `completion_digest` and
 `completion_sha256`. It reobserves successful immutable completion and pairs

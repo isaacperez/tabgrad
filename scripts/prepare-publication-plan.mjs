@@ -23,7 +23,7 @@ function fill(object, key, value) {
 }
 
 /** Offline draft construction, not source admission, approval, setup or publication. */
-export async function preparePublicationPlan(input, output) {
+export async function preparePublicationPlan(input, output, clock = Date.now) {
   const plan = JSON.parse(await publicationFile(join(input, "draft.json"), 65536));
   const data = join(input, "data"), proofs = join(input, "proofs"), text = join(input, "input");
   const inventory = await publicationFile(join(data, "candidate.json"), 2 * 1024 * 1024);
@@ -61,7 +61,7 @@ export async function preparePublicationPlan(input, output) {
   const asset = plan.github.assets.find(value => value.kind === "checksums");
   requirePublication(asset !== undefined, "PUBLICATION_DRAFT_ASSET_INVALID");
   fill(asset, "byteLength", checksums.length); fill(asset, "sha256", sha256(checksums));
-  validatePublicationPlan(plan);
+  validatePublicationPlan(plan, clock());
   const bytes = canonicalBytes(plan);
   // All writes belong to a new directory; never adopt or remove an existing one.
   await mkdir(output, { mode: 0o700 });

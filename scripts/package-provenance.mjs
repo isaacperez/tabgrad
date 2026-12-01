@@ -176,13 +176,13 @@ async function ownedInput(path, directory, name) {
  * and removed before success. The report is safe; raw causes/proof inputs are private.
  */
 export async function verifyPackageProvenance({ plan: input, archive, inventory, staticDirectory,
-  archiveBundle, inventoryBundle, trustRoot, ciEvidence }) {
+  archiveBundle, inventoryBundle, trustRoot, ciEvidence }, clock = Date.now) {
   const report = { schemaVersion: 1, status: "failed", phase: "plan", checks: [],
     operationalTrust: "unqualified", ciEvidenceAcquisition: "unqualified", generatorInteroperability: "unqualified",
     releaseAdmission: "unqualified", environment: { node: process.version, platform: process.platform, architecture: process.arch } };
   let directory; let failure;
   try {
-    const plan = validateProvenancePlan(input);
+    const plan = validateProvenancePlan(input, clock());
     report.planSha256 = hash(Buffer.from(JSON.stringify(plan)));
     directory = await mkdtemp(join(tmpdir(), "tabgrad-provenance-"));
     await writeFile(join(directory, "empty-gitconfig"), "", { flag: "wx", mode: 0o600 });
@@ -220,7 +220,7 @@ export async function verifyPackageProvenance({ plan: input, archive, inventory,
         subjects.inventory],
     ]) {
       report.phase = `${kind}-proof`;
-      validateProvenancePlan(plan);
+      validateProvenancePlan(plan, clock());
       const result = await verifyProvenanceBundle(client, { artifact, bundle, trustRoot: join(directory, "trusted-root.jsonl"),
         algorithm, identity: plan.identity, limits: plan.limits, directory });
       verifyOriginalProof(original, result);
@@ -229,7 +229,7 @@ export async function verifyPackageProvenance({ plan: input, archive, inventory,
       report.checks.push(`${kind}-identity-and-claims`);
     }
     requireProof(hash(await readFile(client.path)) === client.sha256, "CLIENT_MISMATCH", "The admitted client changed during verification.");
-    validateProvenancePlan(plan);
+    validateProvenancePlan(plan, clock());
     report.status = "passed";
   } catch (error) { failure = error; }
   if (directory !== undefined) {

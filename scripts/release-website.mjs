@@ -3,7 +3,7 @@ import { appendFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
-import { exactPublicationKeys, requirePublication, validatePublicationPlan } from "./publication-plan.mjs";
+import { exactPublicationKeys, isStableRecovery, requirePublication, validatePublicationPlan } from "./publication-plan.mjs";
 import { publicationFile } from "./publication-admission.mjs";
 import { publicationGithub } from "./publication-github.mjs";
 import { automaticPublicationEnvironment, publicationEnvironmentSnapshot } from "./publication-control.mjs";
@@ -15,7 +15,10 @@ const publisherWorkflow = ".github/workflows/release-publication.yml";
 
 /** Validate original inventory bytes, rather than reserializing and claiming their digest. */
 export function completedRelease(input) {
-  requirePublication(exactPublicationKeys(input, ["schemaVersion", "plan", "publisher", "inventory", "releaseId", "environment"])
+  const recovery = isStableRecovery(input?.plan);
+  requirePublication(exactPublicationKeys(input, ["schemaVersion", "plan", "publisher", "inventory", "releaseId", "environment",
+    ...(recovery ? ["tagObjectSha"] : [])])
+    && (!recovery || /^[a-f0-9]{40}$/.test(input.tagObjectSha))
     && exactPublicationKeys(input.environment, ["id", "name", "snapshotSha256"])
     && id.test(input.environment.id) && input.environment.name === "website-tag-publication"
     && digest.test(input.environment.snapshotSha256) && input.schemaVersion === 1 && exactPublicationKeys(input.publisher, ["runId", "attempt"])
@@ -87,6 +90,7 @@ export async function observeCompletedRelease({ descriptor, api, artifact, envir
   const tag = ref.object?.type === "tag" ? await api.request(`/git/tags/${ref.object.sha}`) : null;
   requirePublication(String(release.id) === descriptor.releaseId && release.draft === false && release.prerelease === false
     && release.immutable === true && release.tag_name === plan.github.tag && ref.object?.type === "tag"
+    && (!isStableRecovery(plan) || ref.object.sha === descriptor.tagObjectSha)
     && tag?.object?.type === "commit" && tag.object.sha === plan.candidate.sourceRevision, "PUBLICATION_SITE_RELEASE_CHANGED");
   // This reader observes a known public release. It never infers draft absence or acquires a writer view.
   const assets = await api.request(`/releases/${descriptor.releaseId}/assets?per_page=100&page=1`);
