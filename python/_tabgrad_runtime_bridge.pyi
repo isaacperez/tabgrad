@@ -2,7 +2,7 @@
 
 from array import array
 from collections.abc import Callable, Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pyodide.ffi import JsNull, JsProxy
 
@@ -47,6 +47,13 @@ class ObservedArray(Protocol):
 
 def observe(handle: RuntimeTensor) -> ObservedArray: ...
 def view(handle: RuntimeTensor, shape: JsProxy) -> RuntimeTensor: ...
+def compareScalar(
+    handle: RuntimeTensor,
+    side: Literal["left", "right"],
+    source: Literal["bool", "int64", "uint64", "float64"],
+    low: float,
+    high: int,
+) -> RuntimeTensor: ...
 def where(
     condition: RuntimeTensor, input: RuntimeTensor, other: RuntimeTensor
 ) -> RuntimeTensor: ...

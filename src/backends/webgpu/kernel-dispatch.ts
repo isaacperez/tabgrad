@@ -86,7 +86,7 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       const fixedWidth = registration.densePacket ? kernel.indexSpace.elementsPerInvocation : undefined;
       const words = broadcast
         ? pointwiseParameters(registration.geometry.plan(computation.inputs.map(slot => program.values[slot]!.shape)), limits, fixedWidth)
-        : new Uint32Array([0, elements, kernel.indexSpace.elementsPerInvocation]);
+        : new Uint32Array([0, elements, kernel.indexSpace.elementsPerInvocation, ...(computation.comparisonScalar ?? [])]);
       const space = fixedWidth === undefined ? { ...kernel.indexSpace, elementsPerInvocation: words[2]! } : kernel.indexSpace;
       const dispatch = planLinearDispatch(elements, space, axis);
       return { path: "pointwise", dispatch, words, pipeline: selectPipeline(kernel, dispatch.layout) };

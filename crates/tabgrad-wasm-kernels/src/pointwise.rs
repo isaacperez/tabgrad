@@ -140,11 +140,84 @@ pub(crate) unsafe fn broadcast<P: Pointwise<N>, const N: usize>(
     packet_offset: u32,
     packet_words: u32,
 ) -> u32 {
+    // SAFETY: packet validation establishes the required spans before running arithmetic.
+    unsafe {
+        broadcast_layout(
+            input_offsets,
+            output_offset,
+            packet_offset,
+            packet_words,
+            P::INPUT_WIDTHS,
+            P::OUTPUT_WIDTH,
+            |inputs, strides, output, length| P::run(inputs, strides, output, length),
+        )
+    }
+}
+
+type PointwiseRun<const N: usize> = unsafe fn([*const u8; N], [usize; N], *mut u8, usize);
+
+/// Share validation and traversal across comparison signatures. Invoke the
+/// selected typed arithmetic once per contiguous projected run.
+#[inline(never)]
+pub(crate) unsafe fn broadcast_selected<P: Pointwise<N>, const N: usize>(
+    input_offsets: [u32; N],
+    output_offset: u32,
+    packet_offset: u32,
+    packet_words: u32,
+) -> u32 {
+    // SAFETY: the selected run and widths describe the same typed layout.
+    unsafe {
+        broadcast_selected_layout(
+            input_offsets,
+            output_offset,
+            packet_offset,
+            packet_words,
+            P::INPUT_WIDTHS,
+            P::OUTPUT_WIDTH,
+            P::run,
+        )
+    }
+}
+
+#[inline(never)]
+unsafe fn broadcast_selected_layout<const N: usize>(
+    input_offsets: [u32; N],
+    output_offset: u32,
+    packet_offset: u32,
+    packet_words: u32,
+    input_widths: [u32; N],
+    output_width: u32,
+    run: PointwiseRun<N>,
+) -> u32 {
+    // SAFETY: the selected run sees only the validated projected spans.
+    unsafe {
+        broadcast_layout(
+            input_offsets,
+            output_offset,
+            packet_offset,
+            packet_words,
+            input_widths,
+            output_width,
+            |inputs, strides, output, length| run(inputs, strides, output, length),
+        )
+    }
+}
+
+#[inline]
+unsafe fn broadcast_layout<const N: usize>(
+    input_offsets: [u32; N],
+    output_offset: u32,
+    packet_offset: u32,
+    packet_words: u32,
+    input_widths: [u32; N],
+    output_width: u32,
+    run: impl Fn([*const u8; N], [usize; N], *mut u8, usize),
+) -> u32 {
     if !packet_offset.is_multiple_of(FLOAT_ALIGNMENT)
-        || !output_offset.is_multiple_of(P::OUTPUT_WIDTH)
+        || !output_offset.is_multiple_of(output_width)
         || input_offsets
             .iter()
-            .zip(P::INPUT_WIDTHS)
+            .zip(input_widths)
             .any(|(offset, width)| !offset.is_multiple_of(width))
     {
         return STATUS_UNALIGNED;
@@ -170,8 +243,7 @@ pub(crate) unsafe fn broadcast<P: Pointwise<N>, const N: usize>(
     let count = unsafe { packet.add(2).read() };
     let lengths: [u32; N] =
         core::array::from_fn(|operand| unsafe { packet.add(3 + operand).read() });
-    let Some(output_range) =
-        checked_typed_range(output_offset, count, P::OUTPUT_WIDTH, memory_bytes)
+    let Some(output_range) = checked_typed_range(output_offset, count, output_width, memory_bytes)
     else {
         return STATUS_OUT_OF_BOUNDS;
     };
@@ -179,7 +251,7 @@ pub(crate) unsafe fn broadcast<P: Pointwise<N>, const N: usize>(
         let Some(range) = checked_typed_range(
             input_offsets[operand],
             lengths[operand],
-            P::INPUT_WIDTHS[operand],
+            input_widths[operand],
             memory_bytes,
         ) else {
             return STATUS_OUT_OF_BOUNDS;
@@ -246,13 +318,13 @@ pub(crate) unsafe fn broadcast<P: Pointwise<N>, const N: usize>(
     for start in (0..count as usize).step_by(inner) {
         let inputs = core::array::from_fn(|operand| unsafe {
             (input_offsets[operand] as *const u8)
-                .add(offsets[operand] * P::INPUT_WIDTHS[operand] as usize)
+                .add(offsets[operand] * input_widths[operand] as usize)
         });
         unsafe {
-            P::run(
+            run(
                 inputs,
                 inner_strides,
-                (output_offset as *mut u8).add(start * P::OUTPUT_WIDTH as usize),
+                (output_offset as *mut u8).add(start * output_width as usize),
                 inner,
             );
         }

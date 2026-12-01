@@ -135,6 +135,17 @@ def check_boolean_mask():
     rank_zero = torch.tensor(3, dtype=torch.float32, **options)
     zero = torch.tensor(0, dtype=torch.float32, **options)
     assert torch.gt(rank_zero, zero).tolist() is True
+    signed = torch.tensor([0, 1, 2], dtype=torch.int32, **options)
+    assert torch.greater(signed, 2**32 + 1, out=None).tolist() == [False, False, True]
+    assert signed.greater(2**32 + 1).tolist() == [False, False, True]
+    assert (2**32 + 1 < signed).tolist() == [False, False, True]
+    assert (2**32 + 1 > signed).tolist() == [True, False, False]
+    try:
+        torch.gt(0, signed)
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("gt accepted a scalar as its first free-function argument")
     empty = torch.tensor([], dtype=torch.float32, **options).view(2, 0, 3)
     empty_mask = empty > rank_zero
     assert empty_mask.shape == (2, 0, 3) and empty_mask.tolist() == [[], []]

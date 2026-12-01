@@ -29,6 +29,8 @@ import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type Deriv
 import { COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE, IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, MATMUL_DERIVATIVE, SUM_DERIVATIVE, WHERE_DERIVATIVE, IndexSelectionDerivative, hasCanonicalDerivativeControls } from "./autograd/derivative-recipes.js";
 import { MatrixShapeError } from "../execution/matrix-geometry.js";
 import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry.js";
+import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, resolveScalarComparison, tensorComparisonKind,
+  type ScalarComparison, type ScalarSource } from "../execution/comparison.js";
 import { indexSelectionGeometry } from "../execution/index-selection.js";
 import { BroadcastCapacityError, type BroadcastGeometry, type ReceivingGeometry } from "../execution/broadcast-geometry.js";
 import { pointwiseDerivative, hasCanonicalPointwiseControls } from "./autograd/pointwise-derivative.js";
@@ -280,6 +282,7 @@ interface RuntimeSessionAccess {
   readonly complete: () => Promise<void>;
   readonly observeSynchronously: (state: TensorState, format: ObservationFormat) => TensorObservation;
   readonly binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => Tensor;
+  readonly compareScalar: (tensor: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number) => Tensor;
   readonly ownership: () => RuntimeOwnership;
   readonly semanticOwnership: () => RuntimeSemanticOwnership;
   readonly copy: (destination: TensorState, source: unknown) => void;
@@ -518,7 +521,7 @@ export class Tensor {
     return this;
   }
 
-  /** Compare stored float32 values and return an untracked boolean mask. */
+  /** Compare stored values in their common type and return an untracked boolean mask. */
   gt(right: Tensor): Tensor {
     const state = requireTensorState(this);
     if (arguments.length !== 1) throw new TypeError("Tensor.gt() requires exactly one tensor argument.");
@@ -626,7 +629,8 @@ class BinaryOperationDefinition implements NumericalOperationDefinition {
     let definition: BinaryOperationDefinition = this;
     let dtype = resolveTensorType(this.typePolicy, inputs);
     if (dtype === undefined && this === DEFAULT_BINARY_OPERATIONS[this.name]) {
-      const variant = binarySpecializations[this.name].get(leftValue.dtype)?.get(rightValue.dtype);
+      const variant = this === GT_OPERATION ? tensorComparisonDefinitions.get(tensorComparisonKind(leftValue, rightValue))
+        : binarySpecializations[this.name].get(leftValue.dtype)?.get(rightValue.dtype);
       if (variant !== undefined) {
         definition = variant;
         dtype = variant.typePolicy.result;
@@ -729,6 +733,12 @@ const MATMUL_RIGHT_TRANSPOSED_OPERATION = Object.freeze(new BinaryOperationDefin
 ));
 
 const GT_OPERATION = Object.freeze(new BinaryOperationDefinition("gt", "Tensor.gt", "gt-f32", "comparison", null));
+const tensorComparisonDefinitions = new Map(TENSOR_COMPARISONS.map(kind => [kind,
+  kind === GT_OPERATION.loweredKind ? GT_OPERATION : Object.freeze(new BinaryOperationDefinition("gt", "Tensor.gt", kind, "comparison", null)),
+]));
+const scalarComparisonDefinitions = new Map(SCALAR_COMPARISONS.map(kind => [kind,
+  Object.freeze({ name: "gt", provenanceSource: "Tensor.gt", loweredKind: kind, pure: true } as const),
+]));
 const DEFAULT_BINARY_OPERATIONS = Object.freeze({ add: ADD_OPERATION, mul: MUL_OPERATION, matmul: MATMUL_OPERATION, gt: GT_OPERATION });
 type OperandPairIndex = Map<TensorDType, Map<TensorDType, BinaryOperationDefinition>>;
 
@@ -738,7 +748,7 @@ const binarySpecializations: Record<BinaryOperationName, OperandPairIndex> = {
 };
 for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
   const { operation, family, types } = COMPUTATION_SIGNATURES[kind];
-  if ((operation === "add" || operation === "mul" || operation === "matmul" || operation === "gt")
+  if ((operation === "add" || operation === "mul" || operation === "matmul")
     && (family.geometry === "pointwise" || family.geometry === "matrix")) {
     const primary = DEFAULT_BINARY_OPERATIONS[operation];
     const left = types.inputs[0]!;
@@ -977,6 +987,8 @@ export class RuntimeSession {
         this.#binary(definition, left, rightHandle)
       ),
       ownership: () => this.#ownership(),
+      compareScalar: (tensor: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number) =>
+        this.#compareScalar(tensor, side, source, low, high),
       semanticOwnership: () => this.#semanticOwnership(),
       copy: (destination: TensorState, source: unknown) => this.#copy(destination, source),
       sum: (source: TensorState) => this.#sum(source),
@@ -2305,6 +2317,20 @@ export class RuntimeSession {
     return this.#recordOperation(admitted, history);
   }
 
+  #compareScalar(state: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number): Tensor {
+    this.#assertOpen();
+    assertTensorOpen(state);
+    const input = state.value;
+    const { kind, words } = resolveScalarComparison(input, side, source, low, high);
+    const definition = scalarComparisonDefinitions.get(kind);
+    if (definition === undefined) throw new TypeError("Scalar comparison has no typed signature.");
+    const dtype = this.#requireComputation([input], definition);
+    const outputMetadata = { dtype, shape: input.shape, layout: input.layout, device: input.device };
+    this.#checkOutputCapacity(definition, outputMetadata);
+    this.#checkCapturedAdmission([input], input.shape, 0, dtype);
+    return this.#recordOperation({ record: new OperationRecord(definition, [input], undefined, undefined, undefined, undefined, words), outputMetadata });
+  }
+
   #recordOperation(admitted: AdmittedOperation, history: DerivativeNode<TensorValue> | null = null): Tensor {
     for (const input of admitted.record.inputs) {
       this.#retainValue(input);
@@ -3060,6 +3086,14 @@ export function finalizeTensorExposure(handle: Tensor): void {
 /** @internal Attach a library-owned physical connection, not a public backend SPI. */
 export function createConnectedRuntimeSession(backend: WebGpuExecutionBackend, memoryLimits: RuntimeMemoryLimits = {}): RuntimeSession {
   return new RuntimeSession({ memoryLimits, [RUNTIME_SESSION_GPU_BACKEND]: backend } as InternalRuntimeSessionOptions);
+}
+
+/** @internal Admit a captured Python number without creating a tensor for it. */
+export function compareTensorScalar(session: RuntimeSession, handle: unknown, side: ScalarComparison["side"],
+  source: ScalarSource, low: number, high: number): Tensor {
+  const state = requireTensorState(handle);
+  if (state.session !== session) throw new TabgradError("DIFFERENT_SESSION", "Comparison requires a tensor from this session.");
+  return runtimeSessionAccess(session).compareScalar(state, side, source, low, high);
 }
 
 /** @internal Observe an opaque handle through its owning session's common request path. */

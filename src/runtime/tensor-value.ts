@@ -1,3 +1,4 @@
+import { comparisonWords, scalarComparison, type ComparisonWords } from "../execution/comparison.js";
 import type { TensorDevice } from "../execution/backend.js";
 import type { TensorDType } from "../shared/tensor-dtype.js";
 import type { LoweredComputation, ProgramProvenance } from "../execution/executable-program.js";
@@ -76,8 +77,11 @@ export class OperationRecord<Definition extends NumericalOperationDefinition = N
     readonly matrixFlags?: number,
     reduction?: AxisReduction,
     readonly selectionAxis?: number,
+    comparisonScalar?: ComparisonWords,
   ) {
-    assertComputationParameters(requireComputationSignature(definition.loweredKind).family, alphaBits, matrixFlags, reduction, selectionAxis);
+    assertComputationParameters(requireComputationSignature(definition.loweredKind).family, alphaBits, matrixFlags, reduction, selectionAxis, comparisonScalar);
+    const scalar = scalarComparison(definition.loweredKind);
+    this.comparisonScalar = scalar === undefined ? undefined : comparisonWords(scalar.common, comparisonScalar!);
     this.reduction = reduction === undefined ? undefined : Object.freeze({ ...reduction });
     this.definition = definition;
     this.inputs = Object.freeze([...inputs]);
@@ -89,4 +93,5 @@ export class OperationRecord<Definition extends NumericalOperationDefinition = N
   }
 
   readonly reduction: AxisReduction | undefined;
+  readonly comparisonScalar: ComparisonWords | undefined;
 }

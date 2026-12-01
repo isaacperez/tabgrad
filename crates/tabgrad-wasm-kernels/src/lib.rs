@@ -8,6 +8,7 @@ mod argmax;
 mod binary16;
 mod coefficient_addition;
 mod comparison;
+mod comparison_typed;
 mod expansion;
 mod fused_multiply_add;
 mod index_selection;

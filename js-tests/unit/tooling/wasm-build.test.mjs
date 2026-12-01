@@ -31,7 +31,11 @@ async function fixture(context, { redirected = false, stale = false, modules = {
   for (const script of ["build-wasm.mjs", "write-wasm-manifest.mjs", "wasm-profile.mjs"]) {
     await copyFile(new URL(`../../../scripts/${script}`, import.meta.url), join(root, "scripts", script));
   }
-  for (const path of ["backends/cpu/artifact-abi.js", "backends/cpu/kernel-catalogue.js", "shared/errors.js"]) {
+  for (const path of [
+    "backends/cpu/artifact-abi.js", "backends/cpu/kernel-catalogue.js",
+    "execution/comparison.js", "execution/dtype-promotion.js",
+    "shared/bfloat16.js", "shared/binary16.js", "shared/errors.js", "shared/signed-integer.js", "shared/tensor-dtype.js",
+  ]) {
     const output = join(root, "dist", path);
     await mkdir(dirname(output), { recursive: true });
     await copyFile(new URL(`../../../dist/${path}`, import.meta.url), output);
@@ -68,7 +72,8 @@ for (const redirected of [false, "absolute", "relative"]) {
       const observations = (await readFile(join(state.root, "compiler-results.jsonl"), "utf8")).trim().split("\n").map(JSON.parse);
       assert.deepEqual(observations.map(item => item.variant), ["scalar", "simd128"]);
       assert.notEqual(observations[0].bytes, observations[1].bytes);
-      assert.equal(runScript(state, "write-wasm-manifest.mjs").status, 0);
+      const generated = runScript(state, "write-wasm-manifest.mjs");
+      assert.equal(generated.status, 0, generated.stderr);
       const manifest = JSON.parse(await readFile(join(state.root, "dist/manifest.json"), "utf8"));
       for (const [index, produced] of observations.entries()) {
         const bytes = await readFile(join(state.root, `dist/wasm/kernels-${produced.variant}.wasm`));
@@ -80,7 +85,7 @@ for (const redirected of [false, "absolute", "relative"]) {
       assert.deepEqual(manifest.variants.map(item => item.requiredFeatures), [[], ["simd128"]]);
       assert.equal(manifest.abiVersion, 1);
       assert.deepEqual(manifest.capabilities, ["add-f32", "sum-f32", "mul-f32", "expand-f32", "add-alpha-f32",
-        "matmul-f32", "broadcast-f32", "reduce-f32", "pointwise-f16", "sum-f16", "matmul-f16", "pointwise-bf16", "sum-bf16", "matmul-bf16", "gt-f32", "where-f32", "argmax", "index-selection", "index-selection-gradient"], "module profile must match its assets");
+        "matmul-f32", "broadcast-f32", "reduce-f32", "pointwise-f16", "sum-f16", "matmul-f16", "pointwise-bf16", "sum-bf16", "matmul-bf16", "gt-f32", "where-f32", "argmax", "index-selection", "index-selection-gradient", "typed-comparison"], "module profile must match its assets");
     });
   }
 }

@@ -1,9 +1,9 @@
 import type { LinearDispatchLayout } from "../linear-dispatch.js";
 import { WEBGPU_ADDITION_ARITHMETIC_SOURCE } from "./addition.js";
-import { BINARY16_ROUND_SHIFT_SOURCE } from "./half.js";
+import { BINARY16_NARROW_SOURCE } from "./half.js";
 import { createPackedMatrixSource } from "./packed-matrix.js";
 
-const MATRIX_ARITHMETIC = `${WEBGPU_ADDITION_ARITHMETIC_SOURCE}${BINARY16_ROUND_SHIFT_SOURCE}
+const MATRIX_ARITHMETIC = `${WEBGPU_ADDITION_ARITHMETIC_SOURCE}${BINARY16_NARROW_SOURCE}
 fn exact_half_product(left_bits: u32, right_bits: u32) -> u32 {
   let a = left_bits & 0x7fffu;
   let b = right_bits & 0x7fffu;
@@ -28,13 +28,7 @@ fn exact_half_product(left_bits: u32, right_bits: u32) -> u32 {
 }
 
 fn narrow_packed(bits: u32) -> u32 {
-  let sign = (bits >> 16u) & 0x8000u;
-  let exponent = (bits >> 23u) & 255u;
-  let fraction = bits & 0x7fffffu;
-  if exponent == 255u && fraction != 0u { return 0x7e00u; }
-  if exponent >= 143u { return sign | 0x7c00u; }
-  if exponent < 113u { return sign | half_round_shift(fraction | 0x800000u, 126u - exponent); }
-  return sign | (((exponent - 112u) << 10u) + half_round_shift(fraction, 13u));
+  return narrow_binary16(bits);
 }
 
 fn accumulate_packed(total: u32, left: u32, right: u32) -> u32 {

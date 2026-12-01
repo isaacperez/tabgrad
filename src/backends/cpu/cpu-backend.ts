@@ -10,6 +10,7 @@ import type { BackendDiagnostics, WasmVariant } from "./cpu-types.js";
 import { InvocationStorage } from "./invocation-storage.js";
 import { CpuAllocation, LinearMemoryAllocator, MAXIMUM_ADDRESS } from "./linear-memory.js";
 import { pointwiseGeometry, receivingGeometry } from "../../execution/broadcast-geometry.js";
+import { COMPARISON_TYPE_CODES, scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import { pointwiseFamily } from "../../execution/operation-contracts.js";
 import { cpuPointwiseNeedsPacket, pointwisePacket, receivingPacket } from "./broadcast-packet.js";
 import { indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
@@ -175,7 +176,8 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
           parameters = receivingPacket(receivingGeometry(pointwiseGeometry([
             program.values[computation.inputs[0]!]!.shape, value.shape,
           ]), 1), context.maximumBytes);
-        } else if ("dense" in kernel && cpuPointwiseNeedsPacket(program.values, computation.inputs, length)) {
+        } else if (("dense" in kernel || kernel.layout === "typedComparison")
+          && cpuPointwiseNeedsPacket(program.values, computation.inputs, length)) {
           const family = pointwiseFamily(computation.kind)!;
           parameters = pointwisePacket(family.plan(computation.inputs.map(slot => program.values[slot]!.shape)), context.maximumBytes);
         }
@@ -197,6 +199,21 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
                 ? context.exports[kernel.dense.name](inputs[0]!.offset, inputs[1]!.offset, output.offset, length)
                 : context.exports[kernel.broadcast.name](inputs[0]!.offset, inputs[1]!.offset, output.offset, packet.offset, parameters!.length);
               break;
+            case "typedComparison": {
+              const { left, right, common } = tensorComparison(computation.kind)!;
+              const readers = COMPARISON_TYPE_CODES[left] << 6 | COMPARISON_TYPE_CODES[right] << 3 | COMPARISON_TYPE_CODES[common];
+              status = context.exports[kernel.symbol.name](
+                inputs[0]!.offset, inputs[1]!.offset, output.offset, packet?.offset ?? length, parameters?.length ?? 0, readers,
+              );
+              break;
+            }
+            case "scalarComparison": {
+              const { tensor, common, side } = scalarComparison(computation.kind)!;
+              const readers = COMPARISON_TYPE_CODES[tensor] << 4 | COMPARISON_TYPE_CODES[common] << 1 | Number(side === "left");
+              const [low, high] = computation.comparisonScalar!;
+              status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, length, low, high, readers);
+              break;
+            }
             case "ternaryPointwise":
               status = packet === undefined
                 ? context.exports[kernel.dense.name](inputs[0]!.offset, inputs[1]!.offset, inputs[2]!.offset, output.offset, length)

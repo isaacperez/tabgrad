@@ -361,13 +361,17 @@ rank-zero tensors, empty dimensions and broadcasting:
 
 | Operation | Inputs → result | Behavior |
 | --- | --- | --- |
-| `torch.gt`, `Tensor.gt`, Python tensor `>` | `float32, float32 → bool` | False if either operand is NaN. Both zero signs compare equal. Order finite values, including subnormals, and infinities. Even tracked operands produce an untracked result with zero derivative edges. JavaScript exposes `Tensor.gt(other)`. |
+| `torch.gt`, `Tensor.gt` and `greater` | Two tensors or one tensor and one wrapped Python number → bool | Select a common comparison type from the admitted operands. False if either operand is NaN. Both zero signs compare equal. Even tracked operands produce an untracked result with zero derivative edges. JavaScript exposes `Tensor.gt(other)` for tensor operands. |
 | `torch.where(condition, input, other)` | `bool, float32, float32 → float32` | Broadcast the three operands and select the stored value from the chosen branch. Preserve its signed zero, finite value, infinity or NaN classification. NaN payload identity is outside this contract. JavaScript exposes `RuntimeSession.where(condition, input, other)`. |
 
-The first slice covers out-of-place tensor forms. Scalar overloads, `out`,
-compact floats, bool comparison operands and selection branches, promotion,
-deprecated byte conditions, one-argument `where`, cross-device forms and
-mutation require separate contracts.
+Comparison uses the typed admission rules above. Rank-zero tensor operands
+keep their storage and category. A wrapped Python number is converted at
+admission and captured with the computation, without a scalar tensor
+allocation. Each backend compares using its selected readers and writes the
+boolean mask directly. The selection contract here still has float32
+tensor branches. Selection scalar overloads, other branch types, deprecated
+byte conditions, and one-argument `where` have their own contracts.
+Destination-writing overloads, cross-device forms and mutation are separate.
 
 For float32 branch gradients, capture the mask as a saved value with no
 derivative edge. It remains available after its public handle closes. Later

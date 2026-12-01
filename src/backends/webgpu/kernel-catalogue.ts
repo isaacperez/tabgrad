@@ -1,3 +1,4 @@
+import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import { pointwiseFamily, type ComputationKind, type COMPUTATION_SIGNATURES } from "../../execution/operation-contracts.js";
 import type { CooperativeIndexSpace, InvocationIndexSpace, LinearDispatchLayout } from "./linear-dispatch.js";
 import { WEBGPU_ADDITION_ARITHMETIC_SOURCE, WEBGPU_ADDITION_WORKGROUP_SIZE, createAdditionSource } from "./kernels/addition.js";
@@ -16,7 +17,7 @@ import { createReceivingSource, WEBGPU_RECEIVING_UNIFORM_BYTES } from "./kernels
 import { BINARY16_ARITHMETIC } from "./kernels/half.js";
 import { PACKED16_WORKGROUP_SIZE, packed16PointwiseSource } from "./kernels/packed-pointwise.js";
 import { BOOL_VALUES_PER_WORD, PACKED16_VALUES_PER_WORD } from "./kernels/packed-words.js";
-import { createGreaterSource } from "./kernels/comparison.js";
+import { createGreaterSource, createTypedGreaterSource } from "./kernels/comparison.js";
 import { createMaskGradientSource, createSelectionSource } from "./kernels/selection.js";
 import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource } from "./kernels/index-selection.js";
 import { ARGMAX_PARAMETERS_BYTES, ARGMAX_PARTIAL_BYTES, ARGMAX_WORKGROUP_SIZE, argmaxSource } from "./kernels/argmax.js";
@@ -100,7 +101,7 @@ function vectorizedPointwise(workgroupSize: number, dense: ShaderSource, arithme
 }
 
 function bufferedPointwise(workgroupSize: number, lanes: number,
-  source: (broadcast: boolean, layout: LinearDispatchLayout) => string): (kind: PointwiseKind) => Registration {
+  source: (broadcast: boolean, layout: LinearDispatchLayout) => string, minimumPacketBytes = DENSE_PACKED_PACKET_BYTES): (kind: PointwiseKind) => Registration {
   return kind => {
     const geometry = pointwiseFamily(kind)!;
     const bindings = geometry.arity + 2;
@@ -111,7 +112,7 @@ function bufferedPointwise(workgroupSize: number, lanes: number,
       densePacket: true,
       geometry,
       supported: (limits: GPUSupportedLimits) => limits.maxStorageBuffersPerShaderStage >= bindings
-        && limits.maxBufferSize >= DENSE_PACKED_PACKET_BYTES && limits.maxStorageBufferBindingSize >= DENSE_PACKED_PACKET_BYTES,
+        && limits.maxBufferSize >= minimumPacketBytes && limits.maxStorageBufferBindingSize >= minimumPacketBytes,
     });
   };
 }
@@ -248,10 +249,17 @@ const factories: KernelFactories = Object.freeze({
   "index-select-gradient-i64": indexGradientKernel(2),
 } satisfies KernelFactories);
 
-const kinds = Object.keys(factories) as ComputationKind[];
+const kinds = [...Object.keys(factories) as ComputationKind[],
+  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS];
 
 function register<Kind extends ComputationKind>(kind: Kind): readonly [Kind, Registration] {
-  return [kind, factories[kind]!(kind)];
+  const factory = factories[kind];
+  if (factory !== undefined) return [kind, factory(kind)];
+  const comparison = tensorComparison(kind) ?? scalarComparison(kind);
+  if (comparison === undefined) throw new TypeError("Unregistered WebGPU computation.");
+  const parameterBytes = comparison.form === "scalar" ? 5 * Uint32Array.BYTES_PER_ELEMENT : DENSE_PACKED_PACKET_BYTES;
+  return [kind, bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, BOOL_VALUES_PER_WORD,
+    (broadcast, layout) => createTypedGreaterSource(comparison, broadcast, layout), parameterBytes)(kind as PointwiseKind)];
 }
 
 const declarations: Readonly<Partial<Record<ComputationKind, Registration>>> = Object.freeze(

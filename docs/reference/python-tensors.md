@@ -119,19 +119,29 @@ mask = torch.gt(scores, thresholds)
 print(mask.tolist())  # [[True, False, False], [True, True, False]]
 ```
 
-`torch.gt(input, other)`, `input.gt(other)`, and `input > other` compare
-two same-device contiguous float32 tensors. Shape broadcasting
-follows the [shared rules](../architecture/broadcasting.md#operation-policies-and-a-common-engine)
-and includes scalar tensors and empty dimensions. The result is a new
-`torch.bool` tensor on the same device. Tracked float32 operands are allowed
-and the result has no gradient history. Both signs of zero compare equal,
-finite float32 values retain their ordering including subnormals, and a
-comparison with either NaN returns false. The tensor forms cover CPU and
-WebGPU. Python number operands, `out` and mixed dtypes are outside this scope.
+`torch.gt(input, other, *, out=None)` and `input.gt(other)` compare
+contiguous tensors of dtype bool, int32, int64, float16, bfloat16 or
+float32 on the same device and in the same session. `torch.greater` and
+`input.greater` are aliases. Two tensors follow the [broadcast rules](../architecture/broadcasting.md#operation-policies-and-a-common-engine),
+including rank-zero and empty inputs. The result is a new boolean tensor
+on the input's device. Tracked float32 operands can produce a mask and
+the mask has no gradient history.
 
-JavaScript exposes the same signature as `scores.gt(thresholds)`.
-Compare against another tensor, using shape `[]` for a scalar tensor if
-needed. The result keeps the usual asynchronous observation path.
+Python also accepts a bool, int or float as `other`. Both `input > number`
+and `number < input` select the greater-than comparison in that order.
+`number > input` and `input < number` compare in the reverse order.
+The free functions require a tensor as the first argument and accept only
+`out=None`. Complex comparisons raise `NotImplementedError`. Integers
+outside the signed/unsigned 64-bit scalar range raise `OverflowError`. A
+boolean tensor rejects integer scalars from `2**63` through `2**64 - 1`.
+
+The [promotion rules](../architecture/typed-tensors.md#resolve-type-rules-before-numerical-loops)
+account for dtype, tensor rank and wrapped numbers. That common type
+governs comparison even though the result is always bool. Signed zeros
+compare equal and a comparison with either NaN returns false. Integer
+comparisons retain all bits, and floating comparisons include subnormals.
+JavaScript exposes tensor-to-tensor comparison as `scores.gt(thresholds)`
+and uses its ordinary asynchronous observation path.
 
 ## Select with a boolean mask
 
