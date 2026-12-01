@@ -248,6 +248,22 @@ export async function activateReleaseInputs(root, environment, options = {}) {
     verification_id: s.outputs.corroboration.id, producer_run: s.producerRun, history_id: s.history.id, history_run: s.history.runId };
 }
 
+async function readPreparationRecord(root, history, profile, expectedHead, replay, recovery) {
+  const source = await publicationHistoryInput(root, join(root, "initial-history"), history);
+  const evidence = join(root, "preparation-evidence");
+  await transferPublicationHistory(source, evidence);
+  if (recovery) {
+    const closure = canonicalBytes(recoveryClosure(recovery, history));
+    await writeFile(join(evidence, sha256(closure) + ".json"), closure, { flag: "wx", mode: 0o600 });
+  }
+  const config = await publicationRecordConfig(evidence, profile);
+  const journal = await replay({ command: "read", config, expectedHead });
+  requirePublication(journal.head === expectedHead && journal.checkpoint.blockingUnresolvedCalls === 0
+    && journal.checkpoint.conflictingCalls === 0, "PUBLICATION_RECORD_BLOCKED");
+  if (!recovery) requirePublication(journal.checkpoint.activeOperation === null, "PUBLICATION_RECORD_BLOCKED");
+  return { journal, config };
+}
+
 export async function composeReleaseInputs(root, environment, { clock = Date.now, api: suppliedApi, registry: suppliedRegistry,
   replay = releaseRecord } = {}) {
   const state = await preparationState(environment, clock);
@@ -294,27 +310,17 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   const cpu = JSON.parse(await publicationFile(join(data, "qualification.json"), 4 * 1024 * 1024));
   const qualification = [cpu, gpu];
   const registry = suppliedRegistry ?? publicationRegistry();
-  const source = await publicationHistoryInput(root, join(root, "initial-history"), s.history);
-  const evidence = join(root, "preparation-evidence");
-  await transferPublicationHistory(source, evidence);
   let predecessor, recovery;
   if (state.recovery) {
     const observation = JSON.parse(await publicationFile(join(root, "initial-history/role-result.json"), 65536));
     requirePublication(observation.status === "verified-effect" && commit(observation.head), "PUBLICATION_RECOVERY_EVIDENCE");
     recovery = { tagObjectSha: state.recovery, originalHead: observation.head };
-    const closure = canonicalBytes(recoveryClosure(recovery, s.history));
-    await writeFile(join(evidence, sha256(closure) + ".json"), closure, { flag: "wx", mode: 0o600 });
-  }
-  const config = await publicationRecordConfig(evidence, profile);
-  const journal = await replay({ command: "read", config, expectedHead: s.recordHead });
-  requirePublication(journal.head === s.recordHead && journal.checkpoint.blockingUnresolvedCalls === 0
-    && journal.checkpoint.conflictingCalls === 0, "PUBLICATION_RECORD_BLOCKED");
-  if (recovery) {
+    const { journal, config } = await readPreparationRecord(root, s.history, profile, s.recordHead, replay, recovery);
     requirePublication(journal.checkpoint.activeOperation === null
       || journal.head === recovery.originalHead, "PUBLICATION_RECOVERY_RECORD");
     predecessor = await recoveryPredecessor(journal, config, recovery, s.history);
     await registry.inspect(predecessor.old, "after");
-  } else requirePublication(journal.checkpoint.activeOperation === null, "PUBLICATION_RECORD_BLOCKED");
+  }
 
   const before = recovery ? { package: "existing", version: "matching", channel: s.version }
     : await registry.startingState(candidate.name, candidate.version, "latest");
@@ -349,6 +355,7 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   await corroboratePublicationExecution({ api, policy, execution, plan, context, initial: true, clock });
   await observePublicationPrecheck({ api, policy, plan, context, activeJobName: "precheck-publication", clock });
   await observePublicationProducer(api, plan); await api.prerequisites(plan);
+  if (!recovery) await readPreparationRecord(root, policy.history, policy, execution.recordHead, replay);
   await writeFile(join(root, "composed/input/execution.json"), canonicalBytes(execution), { flag: "wx", mode: 0o600 });
   for (const name of ["plan.json", "notes.md", "qualification.json", "producer-evidence.json", "release-checksums.txt", "execution.json"]) {
     await cp(join(root, "composed/input", name), join(root, "input", name));
