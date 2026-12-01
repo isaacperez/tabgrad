@@ -56,10 +56,12 @@ separation between a storage format, a computation signature and a kernel.
 - **Enable an existing dtype in an operation.** Reuse the registered format
   and codec. Define the concrete input and result types in the
   [semantic catalogue](../../src/execution/operation-contracts.ts) and check
-  that the operation admits that signature. The pointwise binary operations
-  index their declared operand pairs. Total sum indexes the declared input dtype
-  and shares scalar output validation across signatures. Qualify the
-  numerical and backend behavior of each added signature.
+  that the operation admits that signature. Fixed pointwise signatures index
+  their declared operand pairs. A promoting operation also includes the
+  resolved computation dtype when the storage pair can select different
+  conversions. Total sum indexes the declared input dtype and shares scalar
+  output validation across signatures. Qualify the numerical and backend
+  behavior of each added signature.
 - **Add a compact floating dtype.** Define the canonical name, encoding,
   width, capture and observation codec, and Python buffer format in the
   [shared dtype registry](../../src/shared/tensor-dtype.ts). Keep format-specific
@@ -82,8 +84,14 @@ For either route, place the numerical implementation with its backend:
   [WebGPU catalogue](../../src/backends/webgpu/kernel-catalogue.ts). Reuse
   packed pointwise dispatch when the signature fits its storage and geometry.
 
-Qualify the affected operation against an independent oracle. Record the
-verified combinations in the operation reference and in the inventory in
+Qualify the affected operation against an independent oracle. For operations
+that promote, identify the pinned reference and keep the operand categories in
+the fixtures. Cover dimensional tensors, rank-zero tensors and Python numbers
+where admitted. Preserve large integer inputs as exact strings or words if the
+fixture crosses JSON into JavaScript. Include cases that distinguish the
+operation's conversions from common-type resolution, such as a rounding
+boundary, a narrow cast or a rejected scalar. Record the verified combinations
+in the operation reference and in the inventory in
 [the compatibility reference](../compatibility.md#tensor-dtypes-by-operation).
 Include input and result types, device coverage and gradients. Run
 `node scripts/operation-compatibility.mjs --sync-tables` to update the readable
