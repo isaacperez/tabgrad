@@ -299,13 +299,28 @@ support for host-number operands. An unresolved operator raises Python's normal
 
 ## Observe numerical values
 
-`Tensor.tolist()` takes no arguments and returns a Python float or bool for a
-scalar, or independent Python lists holding those values for higher rank.
-Its return annotation is recursive: `float | bool | list[TensorList]`, where
-`TensorList` denotes that same union. A vector returns a flat list.
-Empty dimensions preserve the outer structure: `(2, 0)` returns `[[], []]`,
-whereas `(0, 3)` returns `[]`. The tensor's `shape` remains authoritative when
-the returned structure cannot express trailing empty dimensions.
+`Tensor.tolist()` takes no arguments. A scalar tensor returns a Python scalar.
+A vector returns a flat list, and higher-rank tensors return nested lists.
+Each value is a Python `float` for a floating-point dtype, an `int` for
+`int32` or `int64`, or a `bool` for `torch.bool`.
+The recursive return type is `TensorList = float | int | bool | list[TensorList]`.
+
+Integer results keep their exact values, including `int64` values beyond
+JavaScript's safe integer range.
+
+```python
+import torch
+
+count = torch.tensor(7, dtype=torch.int32)
+ids = torch.tensor([[2**53, 2**53 + 1]], dtype=torch.int64)
+print(count.tolist())  # 7
+print(ids.tolist())    # [[9007199254740992, 9007199254740993]]
+```
+
+Empty dimensions preserve the outer structure. A tensor with shape `(2, 0)`
+returns `[[], []]`, and one with shape `(0, 3)` returns `[]`. Use the tensor's
+`shape` to see trailing dimensions that the list cannot express.
+
 The tensor must belong to this binding's session, and the call must occur inside
 its managed `runPythonAsync` entry. Ordinary nested functions and branches can
 use the returned list without an `await` or JSPI. There is no `tolist_async`

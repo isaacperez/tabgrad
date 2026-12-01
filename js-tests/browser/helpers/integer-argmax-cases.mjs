@@ -45,6 +45,20 @@ from math import inf, nan
 def check_integer_argmax():
     options = dict(device=${JSON.stringify(device)})
     assert torch.long is torch.int64 and torch.int is torch.int32
+    count = torch.tensor(7, dtype=torch.int32, **options)
+    ids = torch.tensor([[2**53, 2**53 + 1]], dtype=torch.int64, **options)
+    scalar_value = count.tolist()
+    assert type(scalar_value) is int and scalar_value == 7
+    expected_ids = [[2**53, 2**53 + 1]]
+    assert ids.tolist() == expected_ids
+
+    # Observe computed values as well, so the selected device must execute.
+    zero = torch.tensor(0, dtype=torch.int64, **options)
+    selected_count = count.index_select(0, zero).tolist()
+    selected_ids = ids.index_select(0, zero).tolist()
+    assert type(selected_count) is int and selected_count == 7
+    assert selected_ids == expected_ids and all(type(value) is int for value in selected_ids[0])
+
     signed = [-2**63, 2**53, 2**53 + 1, 2**63 - 1]
     tensor = torch.tensor(signed, dtype=torch.int64, **options)
     assert tensor.tolist() == signed and all(type(x) is int for x in tensor.tolist())
