@@ -83,3 +83,15 @@ fn multiply_binary16(left: u32, right: u32) -> u32 {
   return sign | (u32(exponent) << 10u) | (rounded & 1023u);
 }
 `;
+
+export const BINARY16_NARROW_SOURCE = `${BINARY16_ROUND_SHIFT_SOURCE}
+fn narrow_binary16(bits: u32) -> u32 {
+  let sign = (bits >> 16u) & 0x8000u;
+  let exponent = (bits >> 23u) & 255u;
+  let fraction = bits & 0x7fffffu;
+  if exponent == 255u && fraction != 0u { return 0x7e00u; }
+  if exponent >= 143u { return sign | 0x7c00u; }
+  if exponent < 113u { return sign | half_round_shift(fraction | 0x800000u, 126u - exponent); }
+  return sign | (((exponent - 112u) << 10u) + half_round_shift(fraction, 13u));
+}
+`;

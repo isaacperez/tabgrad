@@ -57,7 +57,7 @@ external dimensions once; formation and the backend consume admitted metadata.
 The [shape concept](../concepts/tensor-shape.md) explains why equal payload sizes
 do not imply interchangeable shapes.
 
-The executable format is version 11. Reconstructing pointwise addition or
+The executable format is version 12. Reconstructing pointwise addition or
 multiplication applies the same registered family shape policy as admission,
 checks the complete inferred output shape, and retains distinct output storage.
 Internal `reduce-f32` computations express a same-rank keep-dimension receiving
@@ -116,7 +116,9 @@ backend or change submission and drain ownership.
 Numerical kinds identify the dtype-specific signatures. When operand category
 affects promotion, admission resolves the computation dtype as part of the
 specialization. The executable identity retains that choice and reconstruction
-validates it against the numerical signature. GPU preparation adds the dispatch
+validates it against the numerical signature. Scalar comparisons carry two
+checked words in the selected comparison format, outside the tensor value
+table. GPU preparation adds the dispatch
 layout, while each backend instance owns its device generation and feature
 domain. Tensor shape remains invocation geometry and cannot grow the pipeline
 cache. A new numerical specialization requires an admitted kind and a physical

@@ -347,11 +347,56 @@ class Tensor:
         return left.mul(other)
 
     def gt(self, other: object) -> Tensor:
-        """Compare two float32 tensors and return a boolean mask."""
-        if not isinstance(other, Tensor):
-            raise TypeError("Tabgrad comparison requires two tensors.")
+        """Compare a tensor with a tensor or a Python number."""
+        return self._compare(other, "right")
+
+    greater = gt
+
+    def __gt__(self, other: object) -> Tensor | NotImplementedType:
+        if not isinstance(other, (Tensor, int, float, complex)):
+            return NotImplemented
+        return self._compare(other, "right")
+
+    def __lt__(self, other: object) -> Tensor | NotImplementedType:
+        if not isinstance(other, (Tensor, int, float, complex)):
+            return NotImplemented
+        return self._compare(other, "left")
+
+    def _compare(self, other: object, side: Literal["left", "right"]) -> Tensor:
         try:
-            return Tensor._from_handle(self._handle.gt(other._handle))
+            if isinstance(other, Tensor):
+                if side == "left":
+                    return Tensor._from_handle(other._handle.gt(self._handle))
+                return Tensor._from_handle(self._handle.gt(other._handle))
+            if isinstance(other, _bool):
+                handle = _bridge.compareScalar(
+                    self._handle, side, "bool", int(other), 0
+                )
+            elif isinstance(other, int):
+                integer = int.__index__(other)
+                if integer < -(1 << 63) or integer >= 1 << 64:
+                    raise OverflowError(
+                        "Comparison integer scalar is outside the 64-bit range."
+                    )
+                source = "int64" if integer < 1 << 63 else "uint64"
+                handle = _bridge.compareScalar(
+                    self._handle,
+                    side,
+                    source,
+                    integer & 0xFFFF_FFFF,
+                    (integer >> 32) & 0xFFFF_FFFF,
+                )
+            elif isinstance(other, float):
+                handle = _bridge.compareScalar(
+                    self._handle, side, "float64", float.__float__(other), 0
+                )
+            elif isinstance(other, complex):
+                raise NotImplementedError(
+                    "Greater-than comparison has no complex implementation."
+                )
+            else:
+                raise TypeError("Comparison requires a tensor or a Python number.")
+            return Tensor._from_handle(handle)
         except JsException as error:
             failure = cast("_bridge.RuntimeException", error)
             if failure.js_error.code in (
@@ -361,11 +406,6 @@ class Tensor:
             ):
                 raise RuntimeError(str(error)) from error
             raise
-
-    def __gt__(self, other: object) -> Tensor | NotImplementedType:
-        if not isinstance(other, Tensor):
-            return NotImplemented
-        return self.gt(other)
 
     def matmul(self, other: object) -> Tensor:
         """Admit a same-device contiguous 2D float32 matrix product."""
@@ -808,11 +848,16 @@ def sum(input: object) -> Tensor:
     return _require_sum_input(input).sum()
 
 
-def gt(input: object, other: object) -> Tensor:
-    """Return an out-of-place boolean mask from two float32 tensors."""
+def gt(input: object, other: object, *, out: object = None) -> Tensor:
+    """Return a boolean mask from a tensor comparison."""
     if not isinstance(input, Tensor):
-        raise TypeError("Tabgrad comparison requires two tensors.")
+        raise TypeError("Tabgrad gt requires a tensor as its first argument.")
+    if out is not None:
+        raise RuntimeError("Tabgrad gt requires out=None.")
     return input.gt(other)
+
+
+greater = gt
 
 
 def _require_axis(dim: object, rank: int) -> int:
@@ -950,6 +995,7 @@ __all__ = [
     "autograd",
     "device",
     "dtype",
+    "greater",
     "gt",
     "index_select",
     "matmul",

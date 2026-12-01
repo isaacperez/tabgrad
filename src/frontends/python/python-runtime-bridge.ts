@@ -1,6 +1,7 @@
 import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
-import { getTensorIncomingIdentity, isTensorExposureOpen, acquireGradientExposure, gradientExposureNeedsCompletion, completeGradientExposure, getRecordingMode, enterNoGradScope, restoreRecordingMode, observeTensorSynchronously, completeRuntimeSession, shouldWarnUnretainedGradient, finalizeTensorExposure, registerOptimizerLease, isOptimizableParameter, type RuntimeSession, type Tensor } from "../../runtime/runtime.js";
+import { compareTensorScalar, getTensorIncomingIdentity, isTensorExposureOpen, acquireGradientExposure, gradientExposureNeedsCompletion, completeGradientExposure, getRecordingMode, enterNoGradScope, restoreRecordingMode, observeTensorSynchronously, completeRuntimeSession, shouldWarnUnretainedGradient, finalizeTensorExposure, registerOptimizerLease, isOptimizableParameter, type RuntimeSession, type Tensor } from "../../runtime/runtime.js";
 import type { OptimizerLease } from "../../runtime/optimizer-lease.js";
+import type { ScalarComparison, ScalarSource } from "../../execution/comparison.js";
 import type { TensorDevice } from "../../execution/backend.js";
 import { TENSOR_DTYPES, tensorDType, type PythonNumericInput, type TensorDType, type TensorObservation } from "../../shared/tensor-dtype.js";
 
@@ -46,6 +47,10 @@ export class PythonRuntimeBridge {
 
   /** One projection of the shared definitions for the attached Python module. */
   dtypeDefinitions(): string { return dtypeDefinitions; }
+
+  compareScalar(handle: unknown, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number): Tensor {
+    return compareTensorScalar(this.session, handle, side, source, low, high);
+  }
 
   where(condition: Tensor, input: Tensor, other: Tensor): Tensor {
     return this.session.where(condition, input, other);

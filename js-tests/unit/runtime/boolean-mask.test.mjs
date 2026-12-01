@@ -58,7 +58,26 @@ for (const forceVariant of ["scalar", "simd128"]) {
   });
 }
 
-test("gt admits rank-zero and empty values and rejects unregistered signatures", async () => {
+for (const forceVariant of ["scalar", "simd128"]) {
+  test(`gt compares exact int64 through typed promotion and preserves mixed tracking (${forceVariant})`, async () => {
+    const session = createTestRuntimeSession({ manifestUrl, forceVariant });
+    try {
+      const midpoint = 2n ** 62n + 2n ** 38n;
+      const integers = session.tensor([midpoint - 1n, midpoint, midpoint + 1n], { dtype: "int64" });
+      const floats = session.tensor([2 ** 62], { requiresGrad: true });
+      const result = integers.gt(floats);
+      assert.equal(result.dtype, "bool");
+      assert(!result.requiresGrad);
+      assert.equal(session.diagnostics().kernelCalls, 0);
+      assert.deepEqual(await result.toArray({ format: "typed" }), Uint8Array.of(0, 0, 1));
+      assert.equal(session.diagnostics().hostToWasmBytes, 28);
+      for (const tensor of [result, floats, integers]) tensor.close();
+      assert.equal(session.diagnostics().liveAllocationBytes, 0);
+    } finally { await session.close(); }
+  });
+}
+
+test("gt admits rank-zero and empty mixed values", async () => {
   const session = createTestRuntimeSession({ manifestUrl });
   try {
     const scalar = session.tensor([3], { shape: [] });
@@ -70,8 +89,9 @@ test("gt admits rank-zero and empty values and rejects unregistered signatures",
     assert.deepEqual(emptyMask.shape, [2, 0, 3]);
     assert.deepEqual(await emptyMask.toArray({ format: "typed" }), new Uint8Array());
     const half = session.tensor([1], { dtype: "float16" });
-    assert.throws(() => scalar.gt(half), { code: "UNSUPPORTED_DTYPE" });
-    for (const value of [scalar, rankZero, empty, emptyMask, half]) value.close();
+    const mixed = scalar.gt(half);
+    assert.deepEqual(await mixed.toArray({ format: "typed" }), Uint8Array.of(1));
+    for (const value of [scalar, rankZero, empty, emptyMask, half, mixed]) value.close();
   } finally { await session.close(); }
 });
 

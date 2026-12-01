@@ -1,3 +1,4 @@
+import type { ComparisonWords } from "../execution/comparison.js";
 import type { ExecutionBackend, ProgramBinding, ResidentAllocation, TensorDevice } from "../execution/backend.js";
 import type { HostTensorPayload } from "../execution/tensor-payload.js";
 import type { TensorDType } from "../shared/tensor-dtype.js";
@@ -25,6 +26,7 @@ export interface FormationValue<Value> {
     readonly matrixFlags?: number | undefined;
     readonly reduction?: LoweredComputation["reduction"];
     readonly selectionAxis?: number | undefined;
+    readonly comparisonScalar?: ComparisonWords | undefined;
   } | null;
 }
 
@@ -122,6 +124,7 @@ export function formExecutableProgram<Value extends FormationValue<Value>>(
         ...(producer.matrixFlags === undefined ? {} : { matrixFlags: producer.matrixFlags }),
         ...(producer.reduction === undefined ? {} : { reduction: producer.reduction }),
         ...(producer.selectionAxis === undefined ? {} : { selectionAxis: producer.selectionAxis }),
+        ...(producer.comparisonScalar === undefined ? {} : { comparisonScalar: producer.comparisonScalar }),
         inputs: producer.inputs.map((input) => slots.get(input)!),
         output: slot,
         provenance: producer.provenance,

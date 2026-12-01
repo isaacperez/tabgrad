@@ -15,6 +15,9 @@ established by the corresponding verified release record.
 - Run `argmax` on float16 and bfloat16 tensors on CPU and WebGPU. Python also
   accepts an int32 or int64 scalar tensor as the reduction axis
   ([#547](https://github.com/isaacperez/tabgrad/issues/547)).
+- Compare all pairs of supported tensor dtypes with `gt` on CPU and WebGPU.
+  Python also accepts number operands and provides the `greater` aliases
+  ([#545](https://github.com/isaacperez/tabgrad/issues/545)).
 
 ## 0.7.0 - 2026-11-28
 

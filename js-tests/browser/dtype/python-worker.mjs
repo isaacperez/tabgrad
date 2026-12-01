@@ -1,6 +1,7 @@
 import { attachPython } from '/python.js';
 import { checkResidentMatrixTransfers, compactPythonSource } from '/helpers/compact-float-cases.mjs';
 import { pythonBooleanMaskSource } from '/helpers/boolean-mask-cases.mjs';
+import { pythonComparisonSource, wrappedComparison } from '/helpers/comparison-cases.mjs';
 import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
 import { pythonBadSelectionCopySource, pythonIndexSelectionSource } from "/helpers/index-selection-cases.mjs";
 addEventListener('message', async ({ data }) => {
@@ -23,7 +24,18 @@ addEventListener('message', async ({ data }) => {
       await binding.runPythonAsync(composition);
       checkResidentMatrixTransfers(data.device, before, binding.diagnostics());
     }
-    if (data.booleanMask) await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
+    if (data.booleanMask) {
+      await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
+      await binding.runPythonAsync(pythonComparisonSource(data.device, data.comparisonReference));
+      if (data.device === "webgpu") {
+        await binding.runPythonAsync(wrappedComparison.setup);
+        const before = binding.diagnostics().webgpu;
+        await binding.runPythonAsync(wrappedComparison.observe);
+        const after = binding.diagnostics().webgpu;
+        if (after.uploadBytes !== before.uploadBytes || after.readbackBytes - before.readbackBytes !== 3 ||
+          after.kernelCalls - before.kernelCalls !== 1) throw Error("A wrapped scalar was transferred as a resident tensor");
+      }
+    }
     if (data.integerArgmax) {
       await binding.runPythonAsync(pythonArgmaxSource(data.device));
       if (data.device === "webgpu") {

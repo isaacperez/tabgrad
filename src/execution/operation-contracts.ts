@@ -1,3 +1,5 @@
+import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, scalarComparison, tensorComparison,
+  type ComparisonWords, type ScalarComparisonKind, type TensorComparisonKind } from "./comparison.js";
 import { pointwiseGeometry } from "./broadcast-geometry.js";
 import { assertMatrixOrientation, matrixGeometry } from "./matrix-geometry.js";
 import { axisReductionGeometry, type AxisReduction } from "./axis-geometry.js";
@@ -5,6 +7,7 @@ import { indexSelectionGeometry } from "./index-selection.js";
 import { BINARY_FLOAT32, fixedTensorTypePolicy, UNARY_FLOAT32, type TensorTypePolicy } from "./operation-types.js";
 
 const POINTWISE = Object.freeze({ arity: 2, parameters: "none", geometry: "pointwise", plan: pointwiseGeometry } as const);
+const SCALAR_COMPARISON = Object.freeze({ ...POINTWISE, arity: 1, parameters: "comparison-scalar" } as const);
 const TERNARY_POINTWISE = Object.freeze({ ...POINTWISE, arity: 3 } as const);
 const MATRIX = Object.freeze({ arity: 2, parameters: "orientation", geometry: "matrix", plan: matrixGeometry } as const);
 const RECEIVING = Object.freeze({ arity: 1, parameters: "none", geometry: "receiving", plan: pointwiseGeometry } as const);
@@ -17,7 +20,7 @@ const INDEX_SELECTION_GRADIENT = Object.freeze({ arity: 2, parameters: "selectio
 const UNARY_PRODUCED = Object.freeze({ arity: 1, parameters: "none", geometry: "produced" } as const);
 const COEFFICIENT_ADD = Object.freeze({ arity: 2, parameters: "coefficient", geometry: "produced" } as const);
 
-type PointwiseFamily = typeof POINTWISE | typeof TERNARY_POINTWISE;
+type PointwiseFamily = typeof POINTWISE | typeof TERNARY_POINTWISE | typeof SCALAR_COMPARISON;
 export type OperationFamily = PointwiseFamily | typeof MATRIX | typeof RECEIVING | typeof SCALAR
   | typeof AXIS_REDUCTION | typeof INDEX_SELECTION | typeof INDEX_SELECTION_GRADIENT | typeof UNARY_PRODUCED | typeof COEFFICIENT_ADD;
 
@@ -31,7 +34,7 @@ const BINARY_BFLOAT16 = fixedTensorTypePolicy(["bfloat16", "bfloat16"], "bfloat1
 const MASK_GRADIENT = fixedTensorTypePolicy(["bool", "float32"], "float32");
 
 /** Finite numerical identities. Their spelling carries no shape or parameter semantics. */
-export const COMPUTATION_SIGNATURES = Object.freeze({
+const FIXED_SIGNATURES = Object.freeze({
   "add-f32": signature("add", POINTWISE, BINARY_FLOAT32),
   "add-alpha-f32": signature("add", COEFFICIENT_ADD, BINARY_FLOAT32),
   "mul-f32": signature("mul", POINTWISE, BINARY_FLOAT32),
@@ -66,6 +69,17 @@ export const COMPUTATION_SIGNATURES = Object.freeze({
   "index-select-gradient-i64": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float32", "int64"], "float32")),
 });
 
+const promotedTensorSignatures = Object.fromEntries(TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32").map(kind => {
+  const { left, right } = tensorComparison(kind);
+  return [kind, signature("gt", POINTWISE, fixedTensorTypePolicy([left, right], "bool"))];
+})) as Record<Exclude<TensorComparisonKind, "gt-f32">, ReturnType<typeof signature<"gt", typeof POINTWISE>>>;
+
+const wrappedScalarSignatures = Object.fromEntries(SCALAR_COMPARISONS.map(kind => {
+  const { tensor } = scalarComparison(kind);
+  return [kind, signature("gt", SCALAR_COMPARISON, fixedTensorTypePolicy([tensor], "bool"))];
+})) as Record<ScalarComparisonKind, ReturnType<typeof signature<"gt", typeof SCALAR_COMPARISON>>>;
+
+export const COMPUTATION_SIGNATURES = Object.freeze({ ...FIXED_SIGNATURES, ...promotedTensorSignatures, ...wrappedScalarSignatures });
 export type ComputationKind = keyof typeof COMPUTATION_SIGNATURES;
 
 export function computationSignature(kind: unknown): (typeof COMPUTATION_SIGNATURES)[ComputationKind] | undefined {
@@ -86,7 +100,11 @@ export function pointwiseFamily(kind: ComputationKind): PointwiseFamily | undefi
 }
 
 export function assertComputationParameters(family: OperationFamily, alphaBits?: number, matrixFlags?: number,
-  reduction?: AxisReduction, selectionAxis?: number): void {
+  reduction?: AxisReduction, selectionAxis?: number, scalar?: ComparisonWords): void {
+  if ((family.parameters === "comparison-scalar") !== (scalar !== undefined)) {
+    throw new TypeError("Scalar words are required for scalar comparisons only.");
+  }
+
   if (family.parameters === "coefficient") {
     if (!Number.isInteger(alphaBits) || alphaBits! < 0 || alphaBits! > 0xffff_ffff) {
       throw new TypeError("Coefficient addition requires captured binary32 bits.");

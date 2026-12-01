@@ -1,3 +1,4 @@
+import { comparisonWords, scalarComparison, tensorComparison, tensorComparisonKind, type ComparisonWords } from "./comparison.js";
 import type { TensorDevice } from "./backend.js";
 import { tensorDType, type TensorDType } from "../shared/tensor-dtype.js";
 import { assertComputationParameters, requireComputationSignature, type ComputationKind, type OperationFamily } from "./operation-contracts.js";
@@ -31,6 +32,7 @@ export interface LoweredComputation {
   readonly matrixFlags?: number;
   readonly reduction?: AxisReduction;
   readonly selectionAxis?: number;
+  readonly comparisonScalar?: ComparisonWords;
   /** Ordered operand occurrences, including repeats; arity belongs to the operation. */
   readonly inputs: readonly ProgramSlot[];
   readonly output: ProgramSlot;
@@ -140,7 +142,7 @@ function assertIndexSelection(family: Extract<OperationFamily, { geometry: "inde
 }
 
 export class ExecutableProgram {
-  readonly formatVersion = 11;
+  readonly formatVersion = 12;
   readonly domain: "webassembly-cpu" | "webgpu";
   readonly values: readonly ProgramValue[];
   readonly computations: readonly LoweredComputation[];
@@ -170,7 +172,9 @@ export class ExecutableProgram {
       computations.map((computation) => {
         const captured = { ...computation };
         const { family, types } = requireComputationSignature(captured.kind);
-        assertComputationParameters(family, captured.alphaBits, captured.matrixFlags, captured.reduction, captured.selectionAxis);
+        assertComputationParameters(family, captured.alphaBits, captured.matrixFlags, captured.reduction, captured.selectionAxis, captured.comparisonScalar);
+        const scalar = scalarComparison(captured.kind);
+        if (scalar !== undefined) captured.comparisonScalar = comparisonWords(scalar.common, captured.comparisonScalar!);
         if (captured.reduction !== undefined) {
           captured.reduction = Object.freeze({ axis: captured.reduction.axis, keepDim: captured.reduction.keepDim });
         }
@@ -180,6 +184,10 @@ export class ExecutableProgram {
         if (dtype === undefined || !Number.isSafeInteger(captured.output) || captured.output < 0
           || this.values[captured.output]?.dtype !== dtype) {
           throw new TypeError("Computation requires its declared input and result types.");
+        }
+        if (tensorComparison(captured.kind) !== undefined
+          && tensorComparisonKind(this.values[captured.inputs[0]!]!, this.values[captured.inputs[1]!]!) !== captured.kind) {
+          throw new TypeError("Comparison signature requires its admitted operand categories.");
         }
         const device = this.values[captured.output]!.device;
         if (device !== this.values[result]!.device

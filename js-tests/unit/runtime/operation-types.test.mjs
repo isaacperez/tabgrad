@@ -6,6 +6,8 @@ import { WebAssemblyCpuBackend } from "../../../dist/backends/cpu/cpu-backend.js
 import { CpuArtifactLoader } from "../../../dist/backends/cpu/artifact-loader.js";
 import { assertBackendProgram, supportsBackendComputation } from "../../../dist/execution/backend.js";
 import { COMPUTATION_SIGNATURES, computationSignature } from "../../../dist/execution/operation-contracts.js";
+import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, tensorComparison, tensorComparisonKind } from "../../../dist/execution/comparison.js";
+import { promotePair } from "../../../dist/execution/dtype-promotion.js";
 import { fixedTensorTypePolicy, resolveTensorType,
   GRADIENT_STATE_TYPES, DEFAULT_GRADIENT_ASSIGNMENT_TYPES, PERSISTENT_COPY_TYPES } from "../../../dist/execution/operation-types.js";
 
@@ -53,9 +55,17 @@ test("family bindings share actual type rules while coefficient and state domain
   }
 });
 
+function comparisonShapes(kind, comparison) {
+  const shape = [2, 2];
+  return [[shape, shape], [[], shape], [shape, []]].find(([left, right]) =>
+    tensorComparisonKind({ dtype: comparison.left, shape: left }, { dtype: comparison.right, shape: right }) === kind);
+}
+
 function capturedProgram(kind) {
   const { family, types } = computationSignature(kind) ?? computationSignature("add-f32");
-  const shapes = family.geometry === "scalar" ? [[3], []]
+  const comparison = tensorComparison(kind);
+  const shapes = comparison !== undefined ? [...comparisonShapes(kind, comparison), [2, 2]]
+    : family.geometry === "scalar" ? [[3], []]
     : family.geometry === "axis-reduction" ? [[2, 2], [2]]
       : family.geometry === "index-selection" ? [[2, 2], [3], [2, 3]]
       : family.geometry === "index-selection-gradient" ? [[2, 3], [3], [2, 2]]
@@ -71,10 +81,40 @@ function capturedProgram(kind) {
       ...(kind === "add-alpha-f32" ? { alphaBits: 0x3f800000 } : {}),
       ...(family.geometry === "matrix" ? { matrixFlags: 0 } : {}),
       ...(family.geometry === "axis-reduction" ? { reduction: { axis: 1, keepDim: false } } : {}),
-      ...(family.parameters === "selection-axis" ? { selectionAxis: 1 } : {}) }],
+      ...(family.parameters === "selection-axis" ? { selectionAxis: 1 } : {}),
+      ...(family.parameters === "comparison-scalar" ? { comparisonScalar: [0, 0] } : {}) }],
     result: output,
   };
 }
+
+test("promotion preserves the nine-type policy and the bounded comparison catalogue", () => {
+  const operand = (dtype, category = "dimensional") => ({ dtype, category });
+  assert.equal(promotePair(operand("uint8"), operand("int8")), "int16");
+  assert.equal(promotePair(operand("int8"), operand("uint8")), "int16");
+  assert.equal(promotePair(operand("float16"), operand("bfloat16")), "float32");
+  assert.equal(promotePair(operand("float16"), operand("float32", "rank-zero")), "float16");
+  assert.equal(promotePair(operand("int64"), operand("float32", "wrapped")), "float32");
+  assert.equal(TENSOR_COMPARISONS.length, 46);
+  assert.equal(SCALAR_COMPARISONS.length, 20);
+  assert.equal(computationSignature("gt-typed-uint8-int8-int16"), undefined);
+});
+
+test("comparison reconstruction owns wrapped words and rejects category mismatches", () => {
+  const scalar = capturedProgram("gt-scalar-int32-int32-right");
+  const rebuild = ({ values, computations, result }) => new ExecutableProgram(values, computations, result);
+  const valid = rebuild(scalar);
+  scalar.computations[0].comparisonScalar[0] = 1;
+  assert.equal(valid.computations[0].comparisonScalar[0], 0);
+  assert.ok(Object.isFrozen(valid.computations[0].comparisonScalar));
+  for (const words of [undefined, [1, 1], [1, 2**32], [1, 0, 0], [1.5, 0]]) {
+    scalar.computations[0].comparisonScalar = words;
+    assert.throws(() => rebuild(scalar), /Scalar/);
+  }
+  const mixed = capturedProgram("gt-typed-float16-float32-float16");
+  rebuild(mixed);
+  mixed.values[1].shape = [2,2];
+  assert.throws(() => rebuild(mixed), /operand categories/);
+});
 
 test("axis reduction reconstructs and owns its parameters and rejects an inconsistent shape", () => {
   const { values, computations, result } = capturedProgram("argmax-i64");

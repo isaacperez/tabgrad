@@ -183,7 +183,9 @@ observing one result does not execute an unrelated pure operation. Explicit
 GPU values use the [GPU observation flow](flows/webgpu-observation.md), with
 device residency and staging readback rather than WebAssembly storage.
 
-`Tensor.gt(other)` compares float32 tensors and returns a bool tensor.
+`Tensor.gt(other)` compares same-device tensors of any supported dtype and
+returns a bool tensor. The operand dtypes and ranks determine their common
+comparison type. JavaScript takes tensor operands.
 Observe boolean results as numeric zeros and ones with `toArray()`, or use
 `toArray({ format: "typed" })` for the compact `Uint8Array` result.
 Floating types use `Float32Array` with either form. See

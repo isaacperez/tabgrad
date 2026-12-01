@@ -23,7 +23,7 @@ each device.
 | [`mul`](reference/tensor-multiplication.md#call-forms-and-result) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`sum`](reference/tensor-sum.md#call-forms-and-result) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`matmul`](reference/tensor-matmul.md#calls-and-differentiation) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
-| [`gt`](reference/python-tensors.md#greater-than-comparison) | `float32`, `bool` | `float32`, `bool` |
+| [`gt`](reference/python-tensors.md#greater-than-comparison) | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` |
 | [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `float32` | `bool`, `float32` |
 | [`argmax`](reference/python-tensors.md#find-the-index-of-a-maximum) | `float32`, `int64`, `float16`, `bfloat16`, `int32` | `float32`, `int64`, `float16`, `bfloat16`, `int32` |
 | [`index_select`](reference/python-tensors.md#select-values-along-an-axis) | `float32`, `int32`, `int64` | `float32`, `int32`, `int64` |
@@ -133,13 +133,54 @@ qualified environments and release-specific claims.
       "id": "gt",
       "name": "torch.gt",
       "module": "torch",
-      "aliases": ["Tensor.gt", ">"],
+      "aliases": ["torch.greater", "Tensor.gt", "Tensor.greater", ">", "<"],
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "greater-than-comparison",
-      "limits": "Compares float32 tensors elementwise with broadcasting. Returns a boolean mask without gradient history.",
+      "limits": "Compares six resident dtypes with promotion and broadcasting. Single-input variants describe Python wrapped bool, int or float operands. Returns an untracked boolean mask.",
       "variants": [
-        {"inputs": ["float32", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}}
+        {"inputs": ["float32", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64", "int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["float16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bfloat16"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int32"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}},
+        {"inputs": ["int64"], "result": "bool", "cpu": {"status": "supported", "gradients": "not-applicable"}, "webgpu": {"status": "supported", "gradients": "not-applicable"}}
       ]
     },
     {

@@ -6,7 +6,7 @@ import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-floa
 const page = "dtype/conformance.html";
 const assets = ["dtype/conformance.mjs", "dtype/python-worker.mjs", "dtype/gpu-device.mjs", "dtype/restrict-gpu.mjs",
   "helpers/compact-float-cases.mjs", "helpers/compact-float-oracle.json", "helpers/cpu-profile.mjs", "helpers/gpu-dispatch-cases.mjs",
-  "helpers/boolean-mask-cases.mjs",
+  "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", "helpers/promotion-gt-oracle.json",
   "helpers/integer-argmax-cases.mjs",
   "helpers/index-selection-cases.mjs",
   "helpers/bfloat16-cases.mjs", "helpers/float16-values.mjs", "helpers/float16-sum-cases.mjs", "helpers/float16-matrix-oracle.mjs",
@@ -64,6 +64,9 @@ export async function runDTypeConformance({ browser, executable, version, langua
     ...(distributionDirectory === undefined ? {} : { distributionDirectory }),
     readAsset(path) {
       reads.push(String(path));
+      if (String(path).endsWith("/helpers/promotion-gt-oracle.json")) {
+        return readFile(new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url));
+      }
       return String(path).endsWith("/helpers/compact-float-oracle.json") ? bytes : readFile(path);
     },
   });

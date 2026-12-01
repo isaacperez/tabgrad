@@ -1,6 +1,7 @@
 import { createRuntimeSession, createWebGpuRuntimeSession } from '/index.js';
 import { compactJavaScriptCases } from '/helpers/compact-float-cases.mjs';
 import { checkJavaScriptBooleanMask } from '/helpers/boolean-mask-cases.mjs';
+import { checkJavaScriptComparison } from '/helpers/comparison-cases.mjs';
 import { checkJavaScriptArgmax } from '/helpers/integer-argmax-cases.mjs';
 import { checkJavaScriptIndexSelection } from "/helpers/index-selection-cases.mjs";
 const parameters = new URLSearchParams(location.search), token = parameters.get('token');
@@ -21,6 +22,7 @@ let session, worker, controller;
 try {
   await send('/__phase', { phase: 'application-started' });
   const reference = await (await fetch('/helpers/compact-float-oracle.json')).json();
+  const comparisonReference = booleanMask ? await (await fetch('/helpers/promotion-gt-oracle.json')).json() : null;
   await send('/__phase', { phase: 'assets-loaded' });
   await send('/__phase', { phase: 'runtime-started' });
   let result;
@@ -32,7 +34,7 @@ try {
     result = await new Promise((resolve, reject) => {
       worker.addEventListener('error', event => reject(Error(event.message)), { once: true });
       worker.addEventListener('message', ({ data }) => data.ok ? resolve(data) : reject(Error(data.error)), { once: true });
-      worker.postMessage({ reference, dtype, fractionBits, device, variant, arithmetic, grid, booleanMask, integerArgmax, indexSelection, ...(controller ? { webgpu: controller.connection } : {}) }, controller?.transferables ?? []);
+      worker.postMessage({ reference, comparisonReference, dtype, fractionBits, device, variant, arithmetic, grid, booleanMask, integerArgmax, indexSelection, ...(controller ? { webgpu: controller.connection } : {}) }, controller?.transferables ?? []);
     });
   } else {
     if (grid) {
@@ -45,7 +47,10 @@ try {
     }
     session = device === 'webgpu' ? await createWebGpuRuntimeSession() : createRuntimeSession();
     const cases = await compactJavaScriptCases(session, reference, device, dtype, fractionBits, arithmetic);
-    if (booleanMask) await checkJavaScriptBooleanMask(session, device, grid);
+    if (booleanMask) {
+      await checkJavaScriptBooleanMask(session, device, grid);
+      await checkJavaScriptComparison(session, device, comparisonReference, grid);
+    }
     if (integerArgmax) await checkJavaScriptArgmax(session, device);
     if (indexSelection) await checkJavaScriptIndexSelection(session, device);
     const beforeClose = session.diagnostics();
