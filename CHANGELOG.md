@@ -7,6 +7,8 @@ established by the corresponding verified release record.
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-01
+
 ### Added
 
 - Differentiate float32 `index_select` in Python and `indexSelect` in JavaScript
@@ -18,6 +20,15 @@ established by the corresponding verified release record.
 - Compare all pairs of supported tensor dtypes with `gt` on CPU and WebGPU.
   Python also accepts number operands and provides the `greater` aliases
   ([#545](https://github.com/isaacperez/tabgrad/issues/545)).
+
+### Changed
+
+- The versioned compatibility table shows comparison input combinations,
+  compact `argmax` support and the gradient coverage of `index_select`.
+
+See the [0.8.0 source and support record](docs/reference/release-0.8.0.md) for
+the supported call forms and device limits. Replace the package, workers,
+WebAssembly and Python assets together when upgrading.
 
 ## 0.7.0 - 2026-11-28
 
