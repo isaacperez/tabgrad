@@ -7,10 +7,11 @@ import { blockingRecordCalls, canonicalBytes, planBytes, sha256 } from "./releas
 import { publicationAuthorityDocument, publicationCandidateIdentity, publicationEffects, requirePublication,
   validatePublicationPlan, verifyPublicationAuthority } from "./publication-plan.mjs";
 import { requireEnrolledRecord } from "./publication-authority.mjs";
+import { recoveryPredecessor, requireRecoveryPreservation } from "./publication-recovery.mjs";
 
 /** Compose the qualified record protocol; never enroll/reset a missing root here. */
 export async function publicationRecord({ config, expectedHead, policy, plan, authorityObservation, directory, clock = Date.now,
-  protocol = releaseRecord }) {
+  protocol = releaseRecord, authorizeRecovery }) {
   config = structuredClone(config);
   requireEnrolledRecord(config, policy);
   verifyPublicationAuthority(plan, sha256(canonicalBytes(plan)), authorityObservation, policy.writerPolicySha256, clock());
@@ -59,6 +60,23 @@ export async function publicationRecord({ config, expectedHead, policy, plan, au
     requirePublication(receipt.status === "confirmed", "PUBLICATION_RECORD_UNCONFIRMED");
     head = receipt.head;
     return receipt;
+  }
+
+  if (policy.recovery) {
+    const predecessor = await recoveryPredecessor(replay, config, policy.recovery, policy.history, plan.continuation.operation);
+    requireRecoveryPreservation(plan, predecessor);
+    if (!replay.operations.some(operation => operation.operation === plan.operation)) {
+      requirePublication(typeof authorizeRecovery === "function" && replay.operations.at(-1) === predecessor.before,
+        "PUBLICATION_RECOVERY_APPROVAL_REQUIRED");
+      await authorizeRecovery();
+      requirePublication(clock() < Date.parse(plan.window.deadline), "PUBLICATION_WINDOW_EXPIRED");
+    }
+    if (predecessor.before.closure === null) {
+      const evidence = await retain(canonicalBytes(predecessor.closure));
+      requirePublication(evidence === plan.continuation.evidenceSha256, "PUBLICATION_RECOVERY_EVIDENCE");
+      await append({ type: "close", operation: predecessor.before.operation, result: "abandoned", evidence });
+      replay = await read();
+    }
   }
 
   const effects = publicationEffects(plan);

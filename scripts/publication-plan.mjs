@@ -34,6 +34,10 @@ function output(value, deadline) {
     && Date.parse(deadline) <= Date.parse(value.expiresAt);
 }
 
+export function isStableRecovery(plan) {
+  return plan?.schemaVersion === 3 && plan.npm?.mode === "observe";
+}
+
 /** The caller admits the original plan digest separately; this parser supplies no authority. */
 export function validatePublicationPlan(input, now = Date.now()) {
   const p = structuredClone(input);
@@ -48,6 +52,7 @@ export function validatePublicationPlan(input, now = Date.now()) {
     && matches(packageName, p.candidate.name) && matches(ordinaryVersion, p.candidate.version)
     && matches(commit, p.candidate.sourceRevision) && matches(digest, p.candidate.inventorySha256)
     && matches(/^[0-9a-f]{128}$/, p.candidate.archiveSha512), "PUBLICATION_CANDIDATE_INVALID");
+  const recovery = isStableRecovery(p);
   const producer = p.producer;
   requirePublication(exactPublicationKeys(producer, ["verification", "signingDeadline", "archiveProofSha256", "inventoryProofSha256", "data", "proofs", "corroboration"])
     && matches(digest, producer.archiveProofSha256) && matches(digest, producer.inventoryProofSha256)
@@ -58,12 +63,15 @@ export function validatePublicationPlan(input, now = Date.now()) {
   requirePublication(exactPublicationKeys(producer.verification, ["schemaVersion", "expiresAt", "trustRootSha256", "client",
     "limits", "identity", "candidate", "ciEvidenceSha256", "inventorySubject"])
     && exactPublicationKeys(producer.verification.client, ["version", "sha256"]), "PUBLICATION_PRODUCER_INVALID");
+  if (recovery) requirePublication(instant(p.continuation?.proofAsOf)
+    && Date.parse(p.continuation.proofAsOf) <= Date.parse(p.window.start), "PUBLICATION_CONTINUATION_INVALID");
   const proofPlan = validateProvenancePlan({ ...producer.verification,
-    client: { ...producer.verification.client, path: "/role-local-verification-client" } }, now);
+    client: { ...producer.verification.client, path: "/role-local-verification-client" } },
+    recovery ? Date.parse(p.continuation.proofAsOf) : now);
   requirePublication(proofPlan.identity.sourceRevision === p.candidate.sourceRevision
     && proofPlan.candidate.inventorySha256 === p.candidate.inventorySha256
     && proofPlan.candidate.archiveSha512 === p.candidate.archiveSha512
-    && Date.parse(p.window.deadline) <= Date.parse(proofPlan.expiresAt), "PUBLICATION_PRODUCER_INVALID");
+    && (recovery || Date.parse(p.window.deadline) <= Date.parse(proofPlan.expiresAt)), "PUBLICATION_PRODUCER_INVALID");
   requirePublication(exactPublicationKeys(p.publisher, ["repository", "workflow", "revision", "clientSha256", "githubClientSha256"])
     && p.publisher.repository === proofPlan.identity.repository && matches(repository, p.publisher.repository)
     && matches(workflow, p.publisher.workflow) && matches(commit, p.publisher.revision)
@@ -110,9 +118,11 @@ export function validatePublicationPlan(input, now = Date.now()) {
   "PUBLICATION_QUALIFICATION_INVALID");
   requirePublication(p.schemaVersion !== 3 || (exactPublicationKeys(p.website, ["configurationSha256", "originSha256"])
     && Object.values(p.website).every(value => matches(digest, value))), "PUBLICATION_WEBSITE_INVALID");
-  requirePublication(p.continuation === null || (exactPublicationKeys(p.continuation, ["operation", "evidenceSha256"])
+  requirePublication(p.continuation === null || (exactPublicationKeys(p.continuation, ["operation", "evidenceSha256", ...(recovery ? ["proofAsOf"] : [])])
     && matches(digest, p.continuation.operation) && matches(digest, p.continuation.evidenceSha256)
     && p.continuation.operation !== p.operation), "PUBLICATION_CONTINUATION_INVALID");
+  requirePublication(!recovery || (p.github.before.releaseId === null && p.npm.before.channel === p.candidate.version),
+    "PUBLICATION_CONTINUATION_INVALID");
   return p;
 }
 

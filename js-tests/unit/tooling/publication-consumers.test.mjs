@@ -108,3 +108,24 @@ for (const mode of ['success', 'unavailable', 'shared-budget', 'mismatch', 'abor
     else assert.equal(diagnostics.phase, 'provenance');
   });
 }
+
+test("a later consumer check can pass after metadata was visible but the archive download failed", async t => {
+  const f = await publicationServiceFixture(t);
+  f.applyPublishedState();
+  const options = { plan: f.plan, candidate: f.candidate, proof: f.material.proof, registry: f.registry };
+  const failed = join(f.root, "failed-consumer"), recovered = join(f.root, "recovered-consumer");
+  await Promise.all([failed, recovered].map(path => mkdir(join(path, "public-output"), { recursive: true })));
+  await assert.rejects(verifyPublishedConsumerResult(failed, { ...options, report: async () => {
+    throw Object.assign(new Error("download failed"), { code: "PUBLICATION_CLIENT_REJECTED", privateClientEvidence: {
+      stdout: JSON.stringify({ schemaVersion: 1, input: "registry-version", status: "failed",
+        failure: { phase: "admission-and-installation", code: "REGISTRY_DOWNLOAD_FAILED" } }),
+    } });
+  } }), { code: "PUBLICATION_CLIENT_REJECTED" });
+  await assert.rejects(access(join(failed, "public-output/consumers.json")));
+  const diagnostic = JSON.parse(await readFile(join(failed, "public-output/consumer-diagnostics.json")));
+  assert.equal(diagnostic.consumerFailure.code, "REGISTRY_DOWNLOAD_FAILED");
+
+  assert.equal((await verifyPublishedConsumerResult(recovered, { ...options, report: async () => [report(f)] })).status,
+    "published-consumers-verified");
+  assert.equal(f.calls, 0);
+});

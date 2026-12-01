@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
-import { exactPublicationKeys, requirePublication, verifyPublicationAuthority } from "./publication-plan.mjs";
+import { exactPublicationKeys, isStableRecovery, requirePublication, verifyPublicationAuthority } from "./publication-plan.mjs";
 import { checkTrialArtifact, checkTrialJobs } from "./producer-trial.mjs";
 import { observeTagAuthority, preparationExecution, validateCandidateReadiness } from "./release-readiness.mjs";
+import { corroborateRecoveryRun, observeRecoveryTag, recoveryClosure } from "./publication-recovery.mjs";
 
 export { publicationEnvironmentSnapshot, publicationApprovalComment } from "./publication-control.mjs";
 import { checkPublicationControl, requireObservationTime, observeEnvironmentApproval } from "./publication-control.mjs";
@@ -66,9 +67,12 @@ export function admitPublicationPolicy(bytes, expectedSha256, now = Date.now()) 
 /** Structural resolution only; provider corroboration and protected approval are separate. */
 export function resolvePublicationExecution(profile, execution, plan, context, now = Date.now(), conservation = false) {
   const tagged = execution?.schemaVersion === 2;
+  const recovery = execution?.schemaVersion === 3;
   requirePublication([2, 3].includes(profile.schemaVersion)
-    && exactPublicationKeys(execution, ["schemaVersion", "planSha256", "publisher", "sourceChecks", "history", "recordHead", "physical", ...(tagged ? ["tag"] : [])])
-    && (tagged ? profile.schemaVersion === 3 && plan.schemaVersion === 3 : execution.schemaVersion === 1)
+    && exactPublicationKeys(execution, ["schemaVersion", "planSha256", "publisher", "sourceChecks", "history", "recordHead", "physical",
+      ...(tagged ? ["tag"] : []), ...(recovery ? ["recovery"] : [])])
+    && (tagged || recovery ? profile.schemaVersion === 3 && plan.schemaVersion === 3 : execution.schemaVersion === 1)
+    && recovery === isStableRecovery(plan)
     && execution.planSha256 === sha256(canonicalBytes(plan))
     && exactPublicationKeys(execution.publisher, ["revision", "runId", "attempt"])
     && execution.publisher.revision === context.revision && context.revision === plan.publisher.revision
@@ -121,7 +125,16 @@ export function resolvePublicationExecution(profile, execution, plan, context, n
       originalEnvironment: profile.originalEnvironment ?? profile.environment,
       environment: profile.tagDelivery.environment, tagAdmission: tag };
   }
-  return { ...profile, recipeRevision: plan.publisher.revision, history: execution.history };
+  if (recovery) {
+    const data = execution.recovery;
+    requirePublication(exactPublicationKeys(data, ["tagObjectSha", "originalHead"])
+      && /^[a-f0-9]{40}$/.test(data.tagObjectSha) && /^[a-f0-9]{40}$/.test(data.originalHead)
+      && execution.history.name === `tabgrad-publication-observation-${execution.history.runId}-1`
+      && sha256(canonicalBytes(recoveryClosure(data, execution.history))) === plan.continuation.evidenceSha256,
+    "PUBLICATION_RECOVERY_EXECUTION");
+  }
+  return { ...profile, recipeRevision: plan.publisher.revision, history: execution.history,
+    ...(recovery ? { recovery: execution.recovery } : {}) };
 }
 
 /** Authenticated facts cannot approve a plan or replace the enrolled protection baseline. */
@@ -131,6 +144,11 @@ export async function corroboratePublicationExecution({ api, policy, execution, 
   const fresh = () => resolvePublicationExecution(policy, execution, plan, context, clock(), conservation);
   fresh();
   if (conservation) return { status: "conservation-only", epoch: policy.schemaVersion };
+  if (execution.recovery) {
+    if (initial) await corroborateRecoveryRun(api, execution.history, policy);
+    await observeRecoveryTag(api, plan.github.tag, plan.candidate.sourceRevision, execution.recovery.tagObjectSha);
+    fresh();
+  }
   for (const check of execution.sourceChecks) {
     const run = await api.request(`/actions/runs/${check.runId}`);
     fresh();

@@ -50,3 +50,25 @@ test("registry acquisition hands off an owned exact tree and closes on success a
     ({ packageDirectory: join(f.root, "not-directory/missing"), close: async () => { closed++; } }) }));
   assert.equal(closed, 2); assert.ok(!(await readdir(f.root)).includes("site-failure"));
 });
+
+test("site-only recovery requires a genuine completion and the original tag object", async t => {
+  const f = await siteFixture(t);
+  const old = f.descriptor.plan;
+  const descriptor = { ...f.descriptor, tagObjectSha: "e".repeat(40),
+    plan: { ...old, npm: { ...old.npm, mode: "observe", before: { package: "existing", version: "matching", channel: old.candidate.version } },
+      continuation: { operation: "a".repeat(64), evidenceSha256: "b".repeat(64), proofAsOf: old.window.start } } };
+  const expected = completedRelease(descriptor);
+  const jobs = f.values.get("/actions/runs/601/attempts/1/jobs?per_page=100");
+  jobs.jobs[0].steps[0].name = `Completed release ${expected.sha256}`;
+  const environment = { ...f.environment, GITHUB_RUN_ID: "602", TABGRAD_WEBSITE_RELEASE_RECOVERY: "true",
+    GITHUB_WORKFLOW_REF: `${f.environment.GITHUB_REPOSITORY}/.github/workflows/website-checks.yml@refs/heads/main` };
+  const input = { descriptor, api: f.api, artifact: f.artifact, environment };
+  await observeCompletedRelease(input);
+  const ref = f.values.get(`/git/ref/tags/${old.github.tag}`);
+  const original = f.values.get(`/git/tags/${ref.object.sha}`);
+  ref.object.sha = "a".repeat(40);
+  f.values.set(`/git/tags/${ref.object.sha}`, original);
+  await assert.rejects(observeCompletedRelease(input), { code: "PUBLICATION_SITE_RELEASE_CHANGED" });
+  delete descriptor.tagObjectSha;
+  assert.throws(() => completedRelease(descriptor), { code: "PUBLICATION_SITE_COMPLETION_INVALID" });
+});

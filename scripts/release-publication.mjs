@@ -28,6 +28,7 @@ import { runHumanPublisher } from "./publication-human.mjs";
 import { freezeCandidateReadiness, observeTagAuthority } from "./release-readiness.mjs";
 import { completedRelease } from "./release-website.mjs";
 import { createPublicationEvidence } from "./publication-evidence.mjs";
+import { recoveryClosure } from "./publication-recovery.mjs";
 import { claimGateSession, consumeGatePermission, corroborateExpectedPermission, gatePermission, gateReady, gateRoles,
   publicationGateScope, readGatePacket, receiveGatePacket, requireGateAuthority, requireGateWindow,
   recheckGateSelection, selectGatePacket } from "./publication-gate.mjs";
@@ -84,7 +85,8 @@ async function request(root, environment, human = false, conservation = false, c
   requirePublication(plan.schemaVersion !== 3 || enrolled.schemaVersion === 3, "PUBLICATION_TAG_POLICY_REQUIRED");
   requirePublication([undefined, "", "false", "true"].includes(environment.TABGRAD_RELEASE_PREPARE_ONLY), "PUBLICATION_PREPARATION_INTENT");
   const prepareOnly = environment.TABGRAD_RELEASE_PREPARE_ONLY === "true";
-  requirePublication(!prepareOnly || (plan.schemaVersion === 3 && ["precheck", "admit"].includes(command)), "PUBLICATION_PREPARATION_INTENT");
+  requirePublication(!prepareOnly || (plan.schemaVersion === 3 && plan.npm.mode !== "observe"
+    && ["precheck", "admit"].includes(command)), "PUBLICATION_PREPARATION_INTENT");
   const planSha256 = environment.TABGRAD_PUBLICATION_PLAN_SHA256;
   requirePublication(canonicalBytes(plan).equals(raw) && sha256(raw) === planSha256, "PUBLICATION_PLAN_IDENTITY");
   requirePublication(human || (environment.GITHUB_EVENT_NAME === "workflow_dispatch" && environment.GITHUB_REF === "refs/heads/main"
@@ -141,7 +143,7 @@ async function request(root, environment, human = false, conservation = false, c
     requirePublication(Date.now() < Date.parse(plan.window.deadline), "PUBLICATION_WINDOW_EXPIRED");
     return result;
   };
-  return { plan, planSha256, policy, context, activeJobName, api, fresh, inputDirectory, prepareOnly,
+  return { plan, planSha256, policy, context, activeJobName, api, fresh, inputDirectory, prepareOnly, execution,
     cancelObservations: () => observationController.abort(),
     conserve: () => observePublicationConservation({ api, plan, policy, context, activeJobName }) };
 }
@@ -209,6 +211,11 @@ async function configAndHead(root, state, environment) {
   const input = environment.TABGRAD_RECORD_INPUT ?? join(root, "admission/evidence");
   const source = await publicationHistoryInput(root, input, state.policy.history);
   await transferPublicationHistory(source, join(root, "evidence"));
+  if (state.policy.recovery) {
+    const closure = canonicalBytes(recoveryClosure(state.policy.recovery, state.policy.history));
+    requirePublication(sha256(closure) === state.plan.continuation.evidenceSha256, "PUBLICATION_RECOVERY_EVIDENCE");
+    await stagePublicationFile(join(root, "evidence", sha256(closure) + ".json"), closure);
+  }
   const config = await publicationRecordConfig(join(root, "evidence"), state.policy);
   return { config,
     expectedHead: await publicationRecordHead(state.api, state.policy) };
@@ -581,9 +588,17 @@ export async function publicationRole(command, root, environment = process.env) 
     if (state.prepareOnly) return prepareReleaseCandidate(root, state, material, environment);
     await retainAuthority(root, plan);
     const authorityObservation = await state.fresh();
-    const record = await publicationRecord({ ...await configAndHead(root, state, environment), policy: state.policy, plan, authorityObservation,
-      directory: join(root, "evidence") });
     const registry = publicationRegistry();
+    const base = await configAndHead(root, state, environment);
+    if (state.policy.recovery) requirePublication(base.expectedHead === state.execution.recordHead, "PUBLICATION_HISTORY_HEAD_CHANGED");
+    const record = await publicationRecord({ ...base, policy: state.policy, plan, authorityObservation,
+      directory: join(root, "evidence"), authorizeRecovery: async () => {
+        await registry.inspect(plan, "after");
+        const current = await state.api.state(plan);
+        requirePublication(current.tagRevision === plan.candidate.sourceRevision
+          && current.release === null && current.assets.length === 0, "PUBLICATION_RECOVERY_RELEASE_PRESENT");
+        await state.fresh();
+      } });
     const handoff = await prepareNpmCall({ plan, record, fresh: state.fresh,
       inspectNpm: mode => plan.npm.mode === "bootstrap" ? Promise.resolve({ status: "requires-qualified-human-read" })
         : registry.inspect(plan, plan.npm.mode === "observe" ? "after" : mode),
@@ -645,11 +660,12 @@ export async function publicationRole(command, root, environment = process.env) 
     write: (effect, current) => state.api.write(effect, plan, current, material.assets.get(effect.asset?.name), material.notes),
     verifyRegistry: async () => { await registry.associateOriginalProof(plan, material.proof); return verified; } });
   await savePublicationJson(join(root, "public-output/completion.json"), result);
-  if (plan.schemaVersion === 3 && state.policy.tagAdmission) {
+  if (plan.schemaVersion === 3 && (state.policy.tagAdmission || state.policy.recovery)) {
     const final = await state.api.state(plan, new Map(plan.github.assets.map(asset => [asset.name, asset])), { forceAssetReads: true });
     const original = material.assets.get(plan.github.assets.find(asset => asset.kind === "inventory").name);
     const descriptor = { schemaVersion: 1, plan, publisher: { runId: state.context.runId, attempt: "1" },
-      inventory: original.toString("base64"), releaseId: String(final.release.id), environment: state.policy.tagDelivery.websiteEnvironment };
+      inventory: original.toString("base64"), releaseId: String(final.release.id), environment: state.policy.tagDelivery.websiteEnvironment,
+      ...(state.policy.recovery ? { tagObjectSha: state.policy.recovery.tagObjectSha } : {}) };
     const selected = completedRelease(descriptor);
     await savePublicationJson(join(root, "public-output/site-completion.json"), descriptor);
     await output({ completion_sha256: selected.sha256 }, environment);

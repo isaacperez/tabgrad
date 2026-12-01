@@ -4,6 +4,8 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
 import { requirePublication } from "./publication-plan.mjs";
+import { corroborateRecoveryRun, observeRecoveryTag, recoveryClosure, recoveryPredecessor,
+  requireRecoveryPreservation } from "./publication-recovery.mjs";
 import { admitPublicationPolicy, observePublicationPreparation, observePublicationPrecheck, observePublicationProducer,
   resolvePublicationExecution, corroboratePublicationExecution } from "./publication-authority.mjs";
 import { githubCollection as releasePreparationPages, publicationGithub } from "./publication-github.mjs";
@@ -152,16 +154,23 @@ async function preparationState(environment, clock) {
   requirePublication(!prepareOnly || profile.schemaVersion === 3, "PUBLICATION_TAG_POLICY_REQUIRED");
   const intent = environment.TABGRAD_RELEASE_VERSION ?? "", source = environment.TABGRAD_RELEASE_SOURCE ?? "";
   if (profile.schemaVersion === 1) {
-    requirePublication(intent === "" && source === "", "PUBLICATION_MIXED_EPOCHS"); return { legacy: true };
+    requirePublication(intent === "" && source === "" && !environment.TABGRAD_RELEASE_TAG && !environment.TABGRAD_TAG_OBJECT
+      && !environment.TABGRAD_TAG_CONTROLLER_RUN, "PUBLICATION_MIXED_EPOCHS"); return { legacy: true };
   }
   requirePublication(version(intent) && commit(source) && !environment.TABGRAD_PUBLICATION_PLAN_JSON
     && !environment.TABGRAD_PUBLICATION_PLAN_SHA256 && !environment.TABGRAD_PUBLICATION_NOTES
     && !environment.TABGRAD_PUBLICATION_QUALIFICATION_JSON, "PUBLICATION_PREPARATION_INTENT");
+  const tag = environment.TABGRAD_RELEASE_TAG ?? "", object = environment.TABGRAD_TAG_OBJECT ?? "";
+  const recovery = tag !== "" || object !== "" || Boolean(environment.TABGRAD_TAG_CONTROLLER_RUN);
+  requirePublication(!recovery || (!prepareOnly && profile.schemaVersion === 3 && !environment.TABGRAD_TAG_CONTROLLER_RUN
+    && tag === `v${intent}` && commit(object) && id(environment.TABGRAD_RELEASE_HISTORY_ARTIFACT)
+    && id(environment.TABGRAD_RELEASE_PRODUCER_RUN) && id(environment.TABGRAD_RELEASE_PHYSICAL_COMMENT)),
+  "PUBLICATION_RECOVERY_INTENT");
   const repository = environment.GITHUB_REPOSITORY, context = publicationContext(environment);
   requirePublication(typeof repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository), "PUBLICATION_PREPARATION_CONTEXT");
   const evidence = Buffer.from(environment.TABGRAD_RELEASE_QUALIFICATION_JSON ?? "");
   requirePublication(sha256(evidence) === profile.operationalEvidence.sha256, "PUBLICATION_OPERATIONAL_EVIDENCE_UNAVAILABLE");
-  return { legacy: false, profile, version: intent, source, repository, context, prepareOnly };
+  return { legacy: false, profile, version: intent, source, repository, context, prepareOnly, recovery: recovery ? object : null };
 }
 
 /** No provider write, npm identity, artifact execution or approval. */
@@ -204,6 +213,12 @@ export async function selectReleaseInputs(root, environment, { clock = Date.now,
   }
   const history = selectReleaseHistory(await releasePreparationPages(api, "/actions/artifacts", "artifacts"),
     profile.repositoryId, environment.TABGRAD_RELEASE_HISTORY_ARTIFACT ?? "", clock());
+  if (state.recovery) {
+    await corroborateRecoveryRun(api, history, profile);
+    await observeRecoveryTag(api, `v${state.version}`, source, state.recovery);
+    requirePublication(await api.request(`/releases/tags/v${state.version}`, { absent: true }) === null,
+      "PUBLICATION_RECOVERY_RELEASE_PRESENT");
+  }
   const head = await api.request(`/git/ref/${profile.record.ref.slice(5)}`);
   requirePublication(head.ref === profile.record.ref && head.object?.type === "commit" && commit(head.object.sha), "PUBLICATION_RECORD_HEAD");
   const checks = await sourceChecks(api, [source, context.revision], profile.repositoryId);
@@ -212,7 +227,8 @@ export async function selectReleaseInputs(root, environment, { clock = Date.now,
   const selection = { schemaVersion: 1, publisher: { revision: context.revision, runId: context.runId, attempt: context.attempt },
     source, version: state.version, name: metadata.name, owner: owner.ownerSha256, notesSha256: sha256(Buffer.from(notes)), start,
     producerRun: String(producer.id), outputs, history, recordHead: head.object.sha, sourceChecks: checks,
-    issue, physicalComment: environment.TABGRAD_RELEASE_PHYSICAL_COMMENT ?? "", prepareOnly: state.prepareOnly, documentation, websiteChecks };
+    issue, physicalComment: environment.TABGRAD_RELEASE_PHYSICAL_COMMENT ?? "", prepareOnly: state.prepareOnly, documentation, websiteChecks,
+    ...(state.recovery ? { recovery: state.recovery } : {}) };
   await mkdir(root, { mode: 0o700 });
   await writeFile(join(root, "selection.json"), canonicalBytes(selection), { flag: "wx", mode: 0o600 });
   return { mode: "intent", data_id: outputs.data.id, proofs_id: outputs.proofs.id, verification_id: outputs.corroboration.id,
@@ -226,7 +242,8 @@ export async function activateReleaseInputs(root, environment, options = {}) {
   if (state.legacy) return { mode: "legacy" };
   const s = JSON.parse(await publicationFile(join(root, "selection.json"), 65536));
   requirePublication(s.publisher.runId === state.context.runId && s.publisher.revision === state.context.revision
-    && s.source === state.source && s.version === state.version && s.prepareOnly === state.prepareOnly, "PUBLICATION_PREPARATION_CHANGED");
+    && s.source === state.source && s.version === state.version && s.prepareOnly === state.prepareOnly
+    && (s.recovery ?? null) === state.recovery, "PUBLICATION_PREPARATION_CHANGED");
   return { mode: "intent", data_id: s.outputs.data.id, proofs_id: s.outputs.proofs.id,
     verification_id: s.outputs.corroboration.id, producer_run: s.producerRun, history_id: s.history.id, history_run: s.history.runId };
 }
@@ -239,7 +256,8 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   const api = suppliedApi ?? publicationGithub({ repository, token: environment.GH_TOKEN, readOnly: true });
   const s = JSON.parse(await publicationFile(join(root, "selection.json"), 65536));
   requirePublication(s.source === state.source && s.version === state.version && s.prepareOnly === state.prepareOnly && s.publisher.revision === context.revision
-    && s.publisher.runId === context.runId && s.publisher.attempt === context.attempt, "PUBLICATION_PREPARATION_CHANGED");
+    && s.publisher.runId === context.runId && s.publisher.attempt === context.attempt
+    && (s.recovery ?? null) === state.recovery, "PUBLICATION_PREPARATION_CHANGED");
   const metadata = JSON.parse(await sourceFile(api, "package.json", state.source));
   const notes = releaseNotes((await sourceFile(api, "CHANGELOG.md", state.source)).toString(), state.version, repository, state.source);
   const documentation = await sourceDocumentation(api, state.version, state.source, metadata.version);
@@ -259,8 +277,9 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   requirePublication(proofPlan.identity.runId === s.producerRun && proofPlan.identity.sourceRevision === s.source,
     "PUBLICATION_PRODUCER_SELECTION");
   const producer = JSON.parse(await publicationFile(join(data, "producer.json"), 65536));
-  const deadline = new Date(Math.min(...[profile.operationalEvidence.expiresAt, producer.expiresAt, proofPlan.expiresAt,
-    s.history.expiresAt, ...Object.values(s.outputs).map(a => a.expiresAt)].map(Date.parse))).toISOString();
+  const expiry = [profile.operationalEvidence.expiresAt, s.history.expiresAt, ...Object.values(s.outputs).map(a => a.expiresAt)];
+  const deadline = new Date(Math.min(...expiry.map(Date.parse), ...(state.recovery
+    ? [Date.parse(s.start) + 60 * 60 * 1000] : [Date.parse(producer.expiresAt), Date.parse(proofPlan.expiresAt)]))).toISOString();
   await observePublicationPreparation({ api, profile, context, repository, clock, window: { start: s.start, deadline } });
   const inventorySha = sha256(await readFile(join(data, "candidate.json")));
   const prefix = `tabgrad-release-qualification ${s.producerRun}/1 ${inventorySha}\n`;
@@ -275,44 +294,66 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   const cpu = JSON.parse(await publicationFile(join(data, "qualification.json"), 4 * 1024 * 1024));
   const qualification = [cpu, gpu];
   const registry = suppliedRegistry ?? publicationRegistry();
-  const before = await registry.startingState(candidate.name, candidate.version, "latest");
-  const draft = { schemaVersion: state.prepareOnly ? 3 : 1, owner: s.owner, window: { start: s.start, deadline },
+  const source = await publicationHistoryInput(root, join(root, "initial-history"), s.history);
+  const evidence = join(root, "preparation-evidence");
+  await transferPublicationHistory(source, evidence);
+  let predecessor, recovery;
+  if (state.recovery) {
+    const observation = JSON.parse(await publicationFile(join(root, "initial-history/role-result.json"), 65536));
+    requirePublication(observation.status === "verified-effect" && commit(observation.head), "PUBLICATION_RECOVERY_EVIDENCE");
+    recovery = { tagObjectSha: state.recovery, originalHead: observation.head };
+    const closure = canonicalBytes(recoveryClosure(recovery, s.history));
+    await writeFile(join(evidence, sha256(closure) + ".json"), closure, { flag: "wx", mode: 0o600 });
+  }
+  const config = await publicationRecordConfig(evidence, profile);
+  const journal = await replay({ command: "read", config, expectedHead: s.recordHead });
+  requirePublication(journal.head === s.recordHead && journal.checkpoint.blockingUnresolvedCalls === 0
+    && journal.checkpoint.conflictingCalls === 0, "PUBLICATION_RECORD_BLOCKED");
+  if (recovery) {
+    requirePublication(journal.checkpoint.activeOperation === null
+      || journal.head === recovery.originalHead, "PUBLICATION_RECOVERY_RECORD");
+    predecessor = await recoveryPredecessor(journal, config, recovery, s.history);
+    await registry.inspect(predecessor.old, "after");
+  } else requirePublication(journal.checkpoint.activeOperation === null, "PUBLICATION_RECORD_BLOCKED");
+
+  const before = recovery ? { package: "existing", version: "matching", channel: s.version }
+    : await registry.startingState(candidate.name, candidate.version, "latest");
+  const tagged = state.prepareOnly || Boolean(recovery);
+  const draft = { schemaVersion: tagged ? 3 : 1, owner: s.owner, window: { start: s.start, deadline },
     candidate: { name: s.name, version: s.version, sourceRevision: s.source },
     producer: { verification: proofPlan, ...s.outputs },
     publisher: { repository, workflow: profile.workflow, revision: context.revision,
       clientSha256: profile.clients.npm, githubClientSha256: profile.clients.controller },
-    npm: { registry: "https://registry.npmjs.org/", channel: "latest", access: "public", mode: "oidc", before },
-    github: { repository, tag: `v${s.version}`, latest: true, prerelease: false, before: { tagRevision: state.prepareOnly ? s.source : null, releaseId: null },
+    npm: { registry: "https://registry.npmjs.org/", channel: "latest", access: "public", mode: recovery ? "observe" : "oidc", before },
+    github: { repository, tag: `v${s.version}`, latest: true, prerelease: false, before: { tagRevision: tagged ? s.source : null, releaseId: null },
       assets: [["archive", candidate.tarball.path], ["inventory", "candidate.json"], ["archive-proof", "archive-proof.json"],
         ["inventory-proof", "inventory-proof.json"], ["evidence", "producer-evidence.json"], ["checksums", "release-checksums.txt"]]
         .map(([kind, name]) => ({ kind, name })) },
-    qualification: { browsers: ["Chrome", "Firefox"], gpu: true, ...(state.prepareOnly ? { registryGpu: false } : {}) },
-    continuation: null, ...(state.prepareOnly ? { website: profile.tagDelivery.website } : {}) };
+    qualification: { browsers: ["Chrome", "Firefox"], gpu: true, ...(tagged ? { registryGpu: false } : {}) },
+    continuation: predecessor ? { operation: predecessor.before.operation, evidenceSha256: predecessor.closureSha256,
+      proofAsOf: predecessor.proofAsOf } : null, ...(tagged ? { website: profile.tagDelivery.website } : {}) };
+  if (recovery) requirePublication(predecessor.old.owner === s.owner, "PUBLICATION_RECOVERY_PREDECESSOR");
   await mkdir(join(root, "input"), { mode: 0o700 });
   await writeFile(join(root, "input/notes.md"), notes, { flag: "wx", mode: 0o600 });
   await writeFile(join(root, "input/qualification.json"), canonicalBytes(qualification), { flag: "wx", mode: 0o600 });
   await writeFile(join(root, "draft.json"), canonicalBytes(draft), { flag: "wx", mode: 0o600 });
-  const prepared = await preparePublicationPlan(root, join(root, "composed"));
+  const prepared = await preparePublicationPlan(root, join(root, "composed"), clock);
   const plan = JSON.parse(await readFile(join(root, "composed/input/plan.json")));
   validatePublicationQualification(qualification, candidate, plan);
-  const execution = { schemaVersion: 1, planSha256: prepared.planSha256, publisher: s.publisher,
+  if (predecessor) requireRecoveryPreservation(plan, predecessor);
+  const execution = { schemaVersion: recovery ? 3 : 1, planSha256: prepared.planSha256, publisher: s.publisher,
     sourceChecks: s.sourceChecks, history: s.history, recordHead: s.recordHead,
-    physical: { issue: s.issue, commentId: String(comment.id), sha256: sha256(Buffer.from(comment.body)) } };
+    physical: { issue: s.issue, commentId: String(comment.id), sha256: sha256(Buffer.from(comment.body)) },
+    ...(recovery ? { recovery } : {}) };
   const policy = resolvePublicationExecution(profile, execution, plan, context, clock());
   await corroboratePublicationExecution({ api, policy, execution, plan, context, initial: true, clock });
   await observePublicationPrecheck({ api, policy, plan, context, activeJobName: "precheck-publication", clock });
   await observePublicationProducer(api, plan); await api.prerequisites(plan);
-  const source = await publicationHistoryInput(root, join(root, "initial-history"), policy.history);
-  await transferPublicationHistory(source, join(root, "preparation-evidence"));
-  const config = await publicationRecordConfig(join(root, "preparation-evidence"), policy);
-  const journal = await replay({ command: "read", config, expectedHead: execution.recordHead });
-  requirePublication(journal.head === execution.recordHead && journal.checkpoint.activeOperation === null
-    && journal.checkpoint.blockingUnresolvedCalls === 0 && journal.checkpoint.conflictingCalls === 0, "PUBLICATION_RECORD_BLOCKED");
   await writeFile(join(root, "composed/input/execution.json"), canonicalBytes(execution), { flag: "wx", mode: 0o600 });
   for (const name of ["plan.json", "notes.md", "qualification.json", "producer-evidence.json", "release-checksums.txt", "execution.json"]) {
     await cp(join(root, "composed/input", name), join(root, "input", name));
   }
-  return { plan_sha256: prepared.planSha256, mode: state.prepareOnly ? "prepared" : "oidc" };
+  return { plan_sha256: prepared.planSha256, mode: state.prepareOnly ? "prepared" : plan.npm.mode };
 }
 
 /** Exact single-line Actions handoff; data values are not shell or workflow source. */
