@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { createFixtureLink, directoryAliasType } from "../../fixtures/filesystem-links.mjs";
 import { publicationRecordFixture as fixture } from "../../fixtures/publication-record.mjs";
 import { canonicalBytes, sha256 } from "../../../scripts/release-record-data.mjs";
 import { releaseRecord } from "../../../scripts/release-record.mjs";
@@ -44,8 +45,11 @@ test("initial history layout rejects foreign kind/run/attempt and absent/nonregu
   await assert.rejects(publicationHistoryInput(f.directory, input, identity), { code: "ENOENT" });
   await writeFile(path, "not a directory");
   await assert.rejects(publicationHistoryInput(f.directory, input, identity), { code: "PUBLICATION_HISTORY_LAYOUT" });
-  await rm(path); await symlink(f.directory, path);
-  await assert.rejects(publicationHistoryInput(f.directory, input, identity), { code: "PUBLICATION_HISTORY_LAYOUT" });
+  await rm(path);
+  await t.test("rejects a linked history directory", async linkTest => {
+    if (!await createFixtureLink(linkTest, f.directory, path, directoryAliasType)) return;
+    await assert.rejects(publicationHistoryInput(f.directory, input, identity), { code: "PUBLICATION_HISTORY_LAYOUT" });
+  });
 });
 
 test("selected wrapper originals retain filename, hash and regular-file checks", async t => {
@@ -55,8 +59,13 @@ test("selected wrapper originals retain filename, hash and regular-file checks",
   const [id, original] = Object.entries(f.config.evidence)[0], path = join(evidence, `${id}.json`);
   await writeFile(join(evidence, "foreign.json"), "foreign"); await assert.rejects(publicationHistoryFiles(selected));
   await rm(join(evidence, "foreign.json")); await writeFile(path, "changed"); await assert.rejects(publicationHistoryFiles(selected));
-  await rm(path); await symlink(original, path); await assert.rejects(publicationHistoryFiles(selected));
-  await rm(path); await mkdir(path); await assert.rejects(publicationHistoryFiles(selected));
+  await rm(path);
+  await t.test("rejects a linked original", async linkTest => {
+    if (!await createFixtureLink(linkTest, original, path, "file")) return;
+    await assert.rejects(publicationHistoryFiles(selected));
+    await rm(path);
+  });
+  await mkdir(path); await assert.rejects(publicationHistoryFiles(selected));
 });
 
 test("actual Git: published intent/observation bind full approved plan and retained evidence", async context => {
