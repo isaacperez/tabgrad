@@ -23,7 +23,9 @@ On Windows, run package qualification through the prepared `npm run` commands.
 The verifier uses the active Node executable to start npm's JavaScript entry
 directly. It recognizes the Node installation and npm's default user prefix
 under `APPDATA`. This preserves argument boundaries for archive paths with
-spaces and avoids dependence on a command-shell wrapper.
+spaces and avoids dependence on a command-shell wrapper. When you invoke the
+driver directly with Node, it uses npm in the default user prefix if installed
+there, then falls back to the npm bundled with Node.
 
 Supply both paths, quoted if they contain spaces:
 
