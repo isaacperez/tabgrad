@@ -48,7 +48,10 @@ test("empty or invalid path inputs cannot become exclusions", () => {
 async function repositoryFixture(context) {
   const root = await fs.mkdtemp(join(tmpdir(), "tabgrad-validation-scope-"));
   context.after(() => fs.rm(root, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const runGit = (args, input) => execFileSync("git", args, {
+    cwd: root, encoding: "utf8", input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+  });
+  const git = (...args) => runGit(args).trim();
   git("init", "--quiet");
   git("config", "user.name", "Validation fixture");
   git("config", "user.email", "fixture@example.invalid");
@@ -60,12 +63,30 @@ async function repositoryFixture(context) {
   const commit = () => { git("add", "--all"); git("commit", "--quiet", "-m", "fixture"); return git("rev-parse", "HEAD"); };
   await write("README.md");
   const base = commit();
-  return { root, git, write, commit, base };
+  return { root, git, runGit, write, commit, base };
 }
 
-for (const event of ["pull_request", "push"]) test(`${event} comparisons include newline filenames, deletion and both sides of renames`, async (context) => {
+test("PR and push comparisons read newline filenames from a NUL-delimited Git diff", async context => {
   const repo = await repositoryFixture(context);
-  await repo.write("docs/café\npage.md");
+  const name = "café\npage.md";
+  // Create the path in Git's object database so it never needs a working-tree file.
+  const blob = repo.runGit(["hash-object", "-w", "--stdin"], "documentation\n").trim();
+  const docs = repo.runGit(["mktree", "-z"], `100644 blob ${blob}\t${name}\0`).trim();
+  const readme = repo.git("rev-parse", `${repo.base}:README.md`);
+  const tree = repo.runGit(["mktree", "-z"], `100644 blob ${readme}\tREADME.md\0` +
+    `040000 tree ${docs}\tdocs\0`).trim();
+  const head = repo.git("commit-tree", tree, "-p", repo.base, "-m", "newline filename");
+  repo.git("update-ref", "HEAD", head, repo.base);
+  assert.equal(repo.runGit(["diff", "--no-renames", "--name-only", "-z", repo.base, head, "--"]), `docs/${name}\0`);
+  for (const event of ["pull_request", "push"]) {
+    assert.deepEqual(selectValidationScope({ event, base: repo.base, head, repository: repo.root }),
+      { runtime: false, browser: false, reason: "consistency-only" });
+  }
+});
+
+for (const event of ["pull_request", "push"]) test(`${event} comparisons include deletion and both sides of renames`, async (context) => {
+  const repo = await repositoryFixture(context);
+  await repo.write("docs/café-page.md");
   let head = repo.commit();
   const select = (base, target = head) => selectValidationScope({ event, base, head: target, repository: repo.root });
   assert.equal(select(repo.base).runtime, false);
