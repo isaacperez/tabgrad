@@ -44,14 +44,14 @@ async function fixture(context, { redirected = false, stale = false, modules = {
   for (const variant of ["scalar", "simd128"]) {
     await writeFile(join(root, `${variant}.wasm`), fixtureModule(modules[variant]));
   }
-  const cargo = join(root, "cargo-double.mjs");
-  await writeFile(cargo, `#!${process.execPath}\n${compiler}`, { mode: 0o700 });
+  // Node consumes Cargo's leading "build" argument as the fixture entry.
+  await writeFile(join(root, "build"), compiler);
   if (stale) {
     const directory = join(root, "target/wasm32-unknown-unknown/release");
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, "tabgrad_wasm_kernels.wasm"), "obsolete-module");
   }
-  const env = { ...process.env, CARGO: cargo };
+  const env = { ...process.env, CARGO: process.execPath };
   delete env.CARGO_TARGET_DIR;
   if (redirected) env.CARGO_TARGET_DIR = redirected === "relative" ? "alternate target" : join(root, "alternate target");
   return { root, env };
@@ -110,7 +110,12 @@ for (const failure of ["TEST_CARGO_FAILURE", "TEST_CARGO_MISSING"]) {
   test(`Wasm build cannot report success when ${failure}`, async context => {
     const state = await fixture(context, { redirected: "absolute" });
     const result = runScript(state, "build-wasm.mjs", { [failure]: "yes" });
-    assert.notEqual(result.status, 0);
+    if (failure === "TEST_CARGO_FAILURE") {
+      assert.equal(result.status, 9, result.stderr);
+    } else {
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /ENOENT:[^\n]*tabgrad_wasm_kernels\.wasm/);
+    }
     await assert.rejects(access(join(state.root, "dist/wasm/kernels-scalar.wasm")));
     await assert.rejects(access(join(state.root, "dist/wasm/kernels-simd128.wasm")));
   });
