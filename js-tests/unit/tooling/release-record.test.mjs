@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
+import { observeRecorderGit } from "../../fixtures/release-record-git.mjs";
 import { applyEvent, canonicalBytes, emptyReplay, inputEvent, planBytes, sha256 } from "../../../scripts/release-record-data.mjs";
 import { locationIdentity, recorderEnvironment, releaseRecord } from "../../../scripts/release-record.mjs";
 
@@ -306,45 +308,19 @@ test("CLI inspect validates the exact canonical bytes without Git writes or priv
   assert.equal(git(f.config.location, ["count-objects", "-v"]).split("\n")[0], "count: 0");
 });
 
-async function wrapper(f, mode) {
-  const executable = join(f.directory, `git-${mode}.mjs`);
+function observeGit(t, f, mode, rival) {
+  const executable = join(f.directory, `git-${mode}`);
   const log = join(f.directory, `git-${mode}.jsonl`);
   f.logs.push(log);
-  const marker = join(f.directory, `git-${mode}.marker`);
-  const realGit = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
-  const source = `#!${process.execPath}
-import fs from "node:fs";
-import { spawnSync } from "node:child_process";
-const args = process.argv.slice(2), input = fs.readFileSync(0);
-const mode = ${JSON.stringify(mode)}, log = ${JSON.stringify(log)}, marker = ${JSON.stringify(marker)};
-const realGit = ${JSON.stringify(realGit)};
-fs.appendFileSync(log, JSON.stringify({ args, input: input.toString() }) + "\\n");
-if (mode === "before" && args.includes("push")) process.exit(88);
-if (mode === "forbid") process.exit(77);
-if (mode === "object-fail" && args.includes("mktree")) process.exit(88);
-if (mode === "readback" && args.includes("ls-remote") && fs.existsSync(marker)) process.exit(89);
-if (mode === "race" && args.includes("push")) {
-  const rival = JSON.parse(fs.readFileSync(marker));
-  const update = spawnSync(realGit, ["--git-dir", rival.location, "update-ref", rival.ref, rival.commit, rival.old], { env: process.env });
-  if (update.status !== 0) process.exit(91);
-}
-const result = spawnSync(realGit, args, { input, env: process.env });
-if (args.includes("push") && mode !== "race") fs.writeFileSync(marker, "attempted");
-if (mode === "cancel" && args.includes("push") && result.status === 0) process.kill(process.ppid, "SIGTERM");
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.stderr) process.stderr.write(result.stderr);
-process.exit(mode === "after" && args.includes("push") ? 88 : result.status ?? 90);
-`;
-  await writeFile(executable, source);
-  await chmod(executable, 0o700);
-  return { executable, log, marker };
+  t.after(observeRecorderGit({ executable, mode, log, rival }));
+  return { executable, log };
 }
 
 for (const mode of ["before", "after", "readback"]) test(`actual Git write failure boundary: ${mode}`, async t => {
   const f = await fixture(t);
   let head = await enrolled(f);
   head = (await invoke(f, "append", f.opened, head)).head;
-  const observer = await wrapper(f, mode);
+  const observer = observeGit(t, f, mode);
   let result;
   if (mode === "after") {
     result = await invoke(f, "append", intent(), head, { gitExecutable: observer.executable });
@@ -377,7 +353,7 @@ for (const mode of ["before", "after", "readback"]) test(`actual Git write failu
 test("schema, inspection and missing evidence rejection precede any authored Git objects", async t => {
   const f = await fixture(t);
   const root = await enrolled(f);
-  const observer = await wrapper(f, "observe");
+  const observer = observeGit(t, f, "observe");
   const bytes = canonicalBytes({ schemaVersion: 1, event: { ...f.opened, extra: "synthetic canary" } });
   await assert.rejects(invoke(f, "append", f.opened, root, { inputBytes: bytes, inspected: sha256(bytes), gitExecutable: observer.executable }), { code: "INVALID_DATA" });
   await assert.rejects(readFile(observer.log), { code: "ENOENT" });
@@ -432,8 +408,7 @@ test("a rival ref update after admission cannot be overwritten by the append", a
   const checkpoint = applyEvent(state, f.opened);
   const frame = { ...priorFrame, event: f.opened, checkpoint };
   const rival = authoredFrame(f, frame, [root]);
-  const observer = await wrapper(f, "race");
-  await writeFile(observer.marker, JSON.stringify({ location: f.config.location, ref: f.config.ref, commit: rival, old: root }));
+  const observer = observeGit(t, f, "race", { location: f.config.location, ref: f.config.ref, commit: rival, old: root });
   await assert.rejects(invoke(f, "append", f.opened, root, { gitExecutable: observer.executable }), { code: "WRITE_UNCONFIRMED" });
   assert.equal(git(f.config.location, ["rev-parse", f.config.ref]), rival);
   const observed = await invoke(f, "read", undefined, rival);
@@ -453,7 +428,7 @@ test("changed admission metadata cannot masquerade as the identified plan", asyn
 test("object creation failure cannot confirm a checkpoint or change the enrolled reference", async t => {
   const f = await fixture(t);
   const root = await enrolled(f);
-  const observer = await wrapper(f, "object-fail");
+  const observer = observeGit(t, f, "object-fail");
   await assert.rejects(invoke(f, "append", f.opened, root, { gitExecutable: observer.executable }), error => {
     assert.equal(error.code, "GIT_FAILED");
     assert.equal(error.receipt, undefined);
@@ -477,29 +452,33 @@ test("process cancellation after the real Git write leaves a readable unresolved
   await writeFile(planPath, planBytes(f.opened));
   f.config.evidence[f.opened.plan] = planPath;
   head = (await invoke(f, "append", f.opened, head, { now: Date.now() })).head;
-  const observer = await wrapper(f, "cancel");
-  const bin = join(f.directory, "bin");
-  await mkdir(bin);
-  await writeFile(join(bin, "git"), await readFile(observer.executable));
-  await chmod(join(bin, "git"), 0o700);
+  const log = join(f.directory, "git-cancel.jsonl");
+  f.logs.push(log);
+  const preload = join(f.directory, "observe-git.mjs");
+  const fixtureModule = new URL("../../fixtures/release-record-git.mjs", import.meta.url).href;
+  await writeFile(preload, `import { observeRecorderGit } from ${JSON.stringify(fixtureModule)};
+observeRecorderGit(${JSON.stringify({ executable: "git", mode: "cancel", log })});\n`);
   const configPath = join(f.directory, "private-config.json");
   const inputPath = join(f.directory, "intent.json");
   const bytes = canonicalBytes({ schemaVersion: 1, event: intent({ at: start }) });
   await writeFile(configPath, JSON.stringify(f.config));
   await writeFile(inputPath, bytes);
-  const result = spawnSync(process.execPath, [resolve("scripts/release-record.mjs"), "append", "--config", configPath,
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, resolve("scripts/release-record.mjs"), "append", "--config", configPath,
     "--input", inputPath, "--inspected", sha256(bytes), "--expected-head", head], {
-    env: { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
-      PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8", timeout: 20000,
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+    encoding: "utf8", timeout: 20000,
   });
-  assert.equal(result.signal, "SIGTERM");
+  assert.equal(result.error, undefined);
+  assert.deepEqual([result.status, result.signal], process.platform === "win32" ? [1, null] : [null, "SIGTERM"]);
   assert.equal(result.stdout, "");
   const actual = git(f.config.location, ["rev-parse", f.config.ref]);
   assert.notEqual(actual, head);
   const observed = await invoke(f, "read", undefined, actual);
   assert.equal(observed.checkpoint.unresolvedCalls, 1);
   assert.equal(observed.operations[0].calls[0].outcome, "unknown");
-  const logs = (await readFile(observer.log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  const logs = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(logs.filter(entry => entry.args.includes("push")).length, 1);
+  assert.ok(logs.at(-1).args.includes("push"), "the cancelled process never reads the ref back");
   // SIGTERM can prevent finally. The fixture identifies and removes only its own leftover.
   for (const directory of new Set(logs.map(x => x.args[x.args.indexOf("--git-dir") + 1]))) {
     assert.ok(directory.startsWith(join(tmpdir(), "tabgrad-release-record-")));
@@ -510,7 +489,7 @@ test("window expiry during preparation prevents the actual Git write", async t =
   const f = await fixture(t);
   const root = await enrolled(f);
   let reads = 0;
-  const observer = await wrapper(f, "observe");
+  const observer = observeGit(t, f, "observe");
   await assert.rejects(invoke(f, "append", f.opened, root, { gitExecutable: observer.executable,
     clock: () => ++reads === 1 ? now : Date.parse(deadline) }), { code: "WINDOW_EXPIRED" });
   assert.equal(git(f.config.location, ["rev-parse", f.config.ref]), root);
@@ -576,7 +555,7 @@ for (const [name, protocol, location] of [
   ["HTTPS password", "https", "https://synthetic-user:public-synthetic-value@synthetic.invalid/synthetic.git"],
 ]) test(`entry rejects ${name} before any Git invocation`, async t => {
   const f = await fixture(t);
-  const observer = await wrapper(f, "forbid");
+  const observer = observeGit(t, f, "forbid");
   f.config.protocol = protocol;
   f.config.location = location;
   await assert.rejects(invoke(f, "enroll", f.root, "absent", { gitExecutable: observer.executable }), { code: "CONFIG_INVALID" });
