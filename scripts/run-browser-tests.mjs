@@ -11,7 +11,18 @@ import {
   startBrowserServer,
 } from "./browser-harness.mjs";
 
-const copyAssets = [...sourceCpuVirtualAssets, "helpers/python-readme-case.mjs", "helpers/functional-gradient-cases.mjs", "helpers/python-copy-cases.mjs", "helpers/gradient-progress-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs", "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs", "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", "helpers/python-view-cases.mjs", "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/float32-coefficient-oracle.mjs"];
+const workerServerOptions = {
+  assets: [
+    "python/python-worker.mjs", "helpers/cpu-profile.mjs", "helpers/python-no-grad-cases.mjs",
+    ...sourceCpuVirtualAssets,
+    "helpers/python-readme-case.mjs", "helpers/functional-gradient-cases.mjs", "helpers/python-copy-cases.mjs",
+    "helpers/gradient-progress-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs",
+    "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs",
+    "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", "helpers/python-view-cases.mjs",
+    "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/float32-coefficient-oracle.mjs",
+  ],
+  readAsset: readSourceCpuBrowserAsset,
+};
 
 function assertRuntimeResult(result, variant) {
   assert.equal(result.ok, true, JSON.stringify(result.error));
@@ -42,7 +53,7 @@ function assertPythonWorkerResult(result, jspi, gated, variant = "simd128") {
 }
 
 const server = await startBrowserServer(["runtime/runtime.html", "python/python-lifecycle.html", "python/python-worker.html"], {
-  assets: ["python/python-worker.mjs", "helpers/cpu-profile.mjs", "helpers/python-no-grad-cases.mjs", "helpers/memory-capacity-cases.mjs", ...copyAssets], readAsset: readSourceCpuBrowserAsset,
+  ...workerServerOptions, assets: [...workerServerOptions.assets, "helpers/memory-capacity-cases.mjs"],
 });
 try {
   const selectedBrowsers = selectBrowserDefinitions(
@@ -96,7 +107,7 @@ try {
       process.stdout.write(`PASS ${browser.name} Python worker (${jspi} JSPI profile, no isolation)\n`);
     }
     const isolatedServer = await startBrowserServer(["python/python-worker.html", "webgpu/shared-failure.html"], {
-      crossOriginIsolation: true, assets: ["python/python-worker.mjs", "helpers/cpu-profile.mjs", "helpers/python-no-grad-cases.mjs", ...copyAssets], readAsset: readCopyAsset,
+      ...workerServerOptions, crossOriginIsolation: true,
     });
     try {
       await runBrowserPage({
@@ -112,9 +123,7 @@ try {
       process.stdout.write(`PASS ${browser.name} shared GPU failure diagnostics\n`);
     } finally { await isolatedServer.close(); }
     // The disabled-JSPI worker above already requires the default SIMD profile.
-    const scalarServer = await startBrowserServer(["python/python-worker.html"], {
-      assets: ["python/python-worker.mjs", "helpers/cpu-profile.mjs", "helpers/python-no-grad-cases.mjs", ...copyAssets], readAsset: readCopyAsset,
-    });
+    const scalarServer = await startBrowserServer(["python/python-worker.html"], workerServerOptions);
     try {
       await runBrowserPage({
         server: scalarServer, browser, executable, page: "python/python-worker.html",
