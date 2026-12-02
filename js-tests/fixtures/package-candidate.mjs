@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runPackageProcess } from "./package-application.mjs";
+import { runPackageNpm } from "./package-application.mjs";
 
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 export const sourceRevision = "a".repeat(40);
@@ -41,7 +41,7 @@ export async function packageFixture(context, { fullRuntime = false, extraFiles 
   await writeFile(join(source, "LICENSE"), "Synthetic retained-package fixture.\n");
   const documentation = fullRuntime ? await readFile(join(repository, "docs/reference/browser-package.md"), "utf8") : "Synthetic package.\n";
   await writeFile(join(source, "README.md"), `# Tabgrad ${metadata.version}\n\nSource commit: \`${sourceRevision}\`.\n\n${documentation}`);
-  const packed = JSON.parse(runPackageProcess("npm", ["pack", "--offline", "--ignore-scripts", "--json",
+  const packed = JSON.parse(runPackageNpm(["pack", "--offline", "--ignore-scripts", "--json",
     "--pack-destination", directory, "--cache", join(directory, "pack-cache")], source))[0];
   const files = [];
   for (const { path } of packed.files) {
