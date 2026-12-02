@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { access, chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { test } from "node:test";
 import { createPackageApplication, runPackageProcess } from "../../fixtures/package-application.mjs";
 import { verifyPackageDirectory } from "../../../scripts/package-artifact.mjs";
 import { packageFixture, hash, archiveIdentity, sourceRevision } from "../../fixtures/package-candidate.mjs";
+import { packageNpmFixture, preparedPackageNpm } from "../../fixtures/package-npm-client.mjs";
 import { parsePackageArguments, selectPackageBrowsers } from "../../../scripts/run-package-browser-tests.mjs";
 import { publicationConsumerArguments } from "../../../scripts/release-publication.mjs";
 
@@ -22,7 +23,7 @@ async function cliProbe(fixture, bytes = fixture.bytes, expected = fixture.expec
   const evidenceBytes = typeof expected === "string" ? expected : JSON.stringify(expected);
   await writeFile(evidence, evidenceBytes);
   const result = spawnSync(process.execPath, [command, "--tarball", input, "--expected", evidence], {
-    cwd: fixture.directory, encoding: "utf8", env: { ...process.env, TMPDIR: temporary, ...environment },
+    cwd: fixture.directory, encoding: "utf8", env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary, ...environment },
   });
   assert.ifError(result.error);
   assert.notEqual(result.stdout, "", `Qualification exited without its report: ${result.status}\n${result.stderr}`);
@@ -47,14 +48,6 @@ function headerPath(bytes, path) {
   bytes.fill(0, 0, 100);
   bytes.write(path, 0, 100, "ascii");
   return updateChecksum(bytes);
-}
-
-async function executableOnPath(name) {
-  for (const directory of process.env.PATH.split(delimiter)) {
-    const path = join(directory, name);
-    try { await access(path); return resolve(path); } catch { /* Try the next configured directory. */ }
-  }
-  throw new Error("Required prepared executable is missing.");
 }
 
 test("retained package arguments keep source mode and require an explicit input pair", () => {
@@ -118,26 +111,28 @@ test("supplied identity is independent of checkout and installs exact bytes with
 
 test("npm consumes an owned exact copy even if the supplied pathname changes at installation", async context => {
   const input = await packageFixture(context);
-  const actualNpm = await executableOnPath("npm");
+  const actualNpm = await preparedPackageNpm();
   const wrapperDirectory = join(input.directory, "commands");
   const observed = join(input.directory, "observed.json");
-  await mkdir(wrapperDirectory);
-  const wrapper = join(wrapperDirectory, "npm");
-  await writeFile(wrapper, `#!/usr/bin/env node
+  const environment = await packageNpmFixture(wrapperDirectory, `#!/usr/bin/env node
 const fs = require('node:fs'); const {spawnSync} = require('node:child_process'); const crypto = require('node:crypto');
 const args = process.argv.slice(2); if (args[0] !== 'install') process.exit(87);
 const bytes = fs.readFileSync(args[1]);
 fs.writeFileSync(${JSON.stringify(observed)}, JSON.stringify({args, hash:crypto.createHash('sha256').update(bytes).digest('hex')}));
 fs.writeFileSync(${JSON.stringify(input.tarball)}, 'substituted original');
-const result = spawnSync(${JSON.stringify(actualNpm)}, args, {stdio:'inherit'}); process.exit(result.status ?? 1);
+const result = spawnSync(${JSON.stringify(actualNpm.command)}, [...${JSON.stringify(actualNpm.args)}, ...args], {stdio:'inherit'}); process.exit(result.status ?? 1);
 `);
-  await chmod(wrapper, 0o755);
-  const previousPath = process.env.PATH;
+  const previous = Object.entries(environment).map(([key]) => [key, process.env[key]]);
   let application;
   try {
-    process.env.PATH = `${wrapperDirectory}${delimiter}${previousPath}`;
+    Object.assign(process.env, environment);
     application = await createPackageApplication({ tarball: input.tarball, expected: input.expected });
-  } finally { process.env.PATH = previousPath; }
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
   try {
     const observation = JSON.parse(await readFile(observed, "utf8"));
     assert.equal(observation.hash, input.expected.tarball.sha256);
@@ -205,10 +200,8 @@ test("admitted metadata can omit private while dependency-bearing packages rejec
 test("installation failure retains archive and exit evidence without private process output", async context => {
   const input = await packageFixture(context);
   const commands = join(input.directory, "commands");
-  await mkdir(commands);
-  await writeFile(join(commands, "npm"), `#!/usr/bin/env node\nprocess.stderr.write(${JSON.stringify(input.directory)}); process.exit(42);\n`);
-  await chmod(join(commands, "npm"), 0o755);
-  const report = await cliProbe(input, input.bytes, input.expected, { PATH: `${commands}${delimiter}${process.env.PATH}` });
+  const environment = await packageNpmFixture(commands, `#!/usr/bin/env node\nprocess.stderr.write(${JSON.stringify(input.directory)}); process.exit(42);\n`);
+  const report = await cliProbe(input, input.bytes, input.expected, environment);
   assert.equal(report.failure.code, "INSTALLATION_FAILED");
   assert.equal(report.failure.exitCode, 42);
   assert.deepEqual(report.archive, archiveIdentity(input.bytes));
@@ -259,10 +252,8 @@ test("an undelimited checksum rejects before npm can interpret it differently", 
   Object.assign(expected.tarball, archiveIdentity(bytes));
   const commands = join(input.directory, "commands");
   const invoked = join(input.directory, "npm-invoked");
-  await mkdir(commands);
-  await writeFile(join(commands, "npm"), `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(invoked)}, 'unexpected'); process.exit(87);\n`);
-  await chmod(join(commands, "npm"), 0o755);
-  const report = await cliProbe(input, bytes, expected, { PATH: `${commands}${delimiter}${process.env.PATH}` });
+  const environment = await packageNpmFixture(commands, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(invoked)}, 'unexpected'); process.exit(87);\n`);
+  const report = await cliProbe(input, bytes, expected, environment);
   assert.equal(report.failure.code, "ARCHIVE_INVALID");
   assert.deepEqual(report.profiles, []);
   await assert.rejects(access(invoked));
@@ -302,7 +293,7 @@ test("retained qualification needs no verifier dist, build or matching checkout 
   const input = await packageFixture(context, { fullRuntime: true });
   const verifier = join(input.directory, "unrelated-verifier");
   const inputs = ["scripts/run-package-browser-tests.mjs", "scripts/dtype-conformance.mjs", "scripts/package-artifact.mjs",
-    "scripts/package-registry.mjs", "scripts/package-registry-transport.mjs",
+    "scripts/package-registry.mjs", "scripts/package-registry-transport.mjs", "scripts/package-npm.mjs",
     "scripts/browser-harness.mjs", "scripts/browser-run-diagnostics.mjs",
     ...["package-application", "package-consumer", "distribution-fixture-server"]
       .map(name => `js-tests/fixtures/${name}.mjs`),
