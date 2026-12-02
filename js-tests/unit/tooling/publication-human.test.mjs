@@ -12,6 +12,23 @@ import { runHumanPublisher } from "../../../scripts/publication-human.mjs";
 
 async function trace(f) { return (await readFile(join(f.root, "trace.txt"), "utf8")).trim().split("\n"); }
 
+test("the unmodeled Windows directory mode refuses fake human publication before approval", {
+  skip: process.platform !== "win32",
+}, async t => {
+  const f = await humanPublicationFixture(t, { useHostDirectoryMode: true, captureBudget: true });
+  let approvals = 0;
+  const result = await runHumanPublisher({ ...f, fresh: async () => {},
+    authorizeReady: async () => {
+      approvals++;
+      return { permissionSha256: "e".repeat(64) };
+    } });
+  assert.equal(approvals, 0);
+  assert.equal(result.status, "failed");
+  assert.equal(result.receipt.code, "PUBLICATION_HUMAN_CLIENT_UNOBSERVED");
+  assert.deepEqual(await trace(f), ["closed-environment", "directory-mode-rejected"]);
+  await assert.rejects(readFile(join(f.root, "budget.json")), { code: "ENOENT" });
+});
+
 for (const [windowMs, readerWindowMs] of [[180000, 240000], [240000, 180000]]) {
   test(`human publish uses remaining plan/reader deadlines (${windowMs}/${readerWindowMs})`, async t => {
     const f = await humanPublicationFixture(t, { windowMs, readerWindowMs, captureBudget: true });

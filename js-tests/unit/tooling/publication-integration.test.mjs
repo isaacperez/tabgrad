@@ -84,7 +84,7 @@ test("production roles: prepared readonly client→late observer→call→real G
   assert.equal(f.requests.some(r => r.role === "observer" && r.route === "/releases"), true);
 });
 
-test("production bootstrap: real child readiness→attributed CI relay→late observer→parent approval→Git outcome and completion", { timeout: 120000 }, async t => {
+test("production bootstrap: real child readiness→attributed CI relay→late observer→parent approval→verified Git outcome", { timeout: 120000 }, async t => {
   const actual = Boolean(process.env.TABGRAD_COMPOSITION_CLIENT);
   const service = actual ? await publicationNamespaceService(t) : null;
   const f = await publicationServiceFixture(t, "bootstrap", { clientSha256: process.env.TABGRAD_COMPOSITION_CLIENT_SHA256 });
@@ -127,8 +127,32 @@ test("production bootstrap: real child readiness→attributed CI relay→late ob
   f.comments.push({ id: 102, body: prefix + canonicalBytes(result.receipt).toString(), user: { id: 23 }, updated_at: new Date().toISOString() });
   await awaitBootstrapOutcome(f.root, f.state, f.environment);
   const observed = JSON.parse(await readFile(join(f.root, "public-output/bootstrap.json")));
-  const completed = await complete(f, await record(f, observed.receipt));
-  assert.equal(completed.result.status, "passed");
+  assert.deepEqual(observed.receipt, result.receipt);
+  const recorded = await record(f, observed.receipt);
+  assert.equal(recorded.outcome, "verified-effect");
+  const replay = await releaseRecord({ command: "read", config: recorded.config, expectedHead: recorded.head });
+  assert.equal(replay.checkpoint.activeOperation, f.plan.operation);
+  assert.equal(replay.checkpoint.unresolvedCalls, 0);
+  assert.equal(replay.checkpoint.conflictingCalls, 0);
+  const [operation] = replay.operations;
+  assert.equal(operation.operation, f.plan.operation);
+  assert.equal(operation.calls.length, 1);
+  const [call] = operation.calls;
+  assert.equal(call.call, f.admission.handoff.call);
+  assert.equal(call.intent.effect, f.admission.handoff.effect);
+  assert.equal(call.observations, 1);
+  assert.equal(call.outcome, "verified-effect");
+  assert.equal(call.lastObservation.basis, "reconciliation");
+  assert.equal(call.lastObservation.evidence, sha256(canonicalBytes(observed.receipt)));
+  if (actual) {
+    const completed = await complete(f, recorded);
+    assert.equal(completed.result.status, "passed");
+  } else {
+    // The synthetic production roles case covers the shared destination effects.
+    const controller = await publicationRecord({ ...f, config: recorded.config, expectedHead: recorded.head });
+    assert.deepEqual([...controller.complete], [f.admission.handoff.effect]);
+    assert.equal(controller.head, recorded.head);
+  }
   assert.equal(f.requests.some(r => r.role === "client" && r.route.startsWith("/releases")), false);
 });
 
