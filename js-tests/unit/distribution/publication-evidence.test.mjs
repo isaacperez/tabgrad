@@ -41,10 +41,22 @@ for (const [name, change, code] of [
   assert.throws(() => decodePublicationEvidence(canonicalBytes(p)), { code });
 });
 
-test("publication evidence refuses symlink originals and noncanonical encoding", async t => {
+test("publication evidence rejects noncanonical encoding", async t => {
   const f = await fixture(t), raw = await createPublicationEvidence(f);
   assert.throws(() => decodePublicationEvidence(Buffer.concat([raw, Buffer.from("\n")])), { code: "PUBLICATION_EVIDENCE_INVALID" });
-  const path = join(f.dataDirectory, "producer.json"); await rm(path); await symlink(f.qualification, path);
+});
+
+test("publication evidence refuses symlink originals", async t => {
+  const f = await fixture(t);
+  const path = join(f.dataDirectory, "producer.json");
+  await rm(path);
+  try {
+    await symlink(f.qualification, path, "file");
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+    t.skip("Windows denied creation of the file symlink fixture");
+    return;
+  }
   await assert.rejects(createPublicationEvidence(f), { code: "PUBLICATION_EVIDENCE_INPUT" });
   assert.ok((await readFile(f.qualification)).length > 0);
 });
