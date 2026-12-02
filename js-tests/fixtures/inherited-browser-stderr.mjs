@@ -1,9 +1,9 @@
 // A finite test-owned writer models inherited stderr without launching an updater.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
-import { createConnection, createServer } from "node:net";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -28,20 +28,33 @@ async function joinWriter(pid) {
   throw new Error("Test-owned stderr writer did not exit after its gate closed.");
 }
 
-async function runWriter(port, token) {
-  const connection = createConnection({ host: "127.0.0.1", port: Number(port) });
-  // The failsafe also bounds this writer if the runner itself crashes.
-  const deadline = setTimeout(() => process.exit(2), 10_000);
-  connection.once("connect", () => {
-    connection.write(JSON.stringify({ token, pid: process.pid }) + "\n");
-    process.send({ ready: true });
-  });
-  connection.once("end", () => { clearTimeout(deadline); connection.end(); });
-  connection.once("error", () => process.exit(3));
+async function waitForRelease(path) {
+  for (;;) {
+    try { await access(path); return; }
+    catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    await delay(20);
+  }
 }
 
-async function runBrowser(port, token, pageUrl, scenario) {
-  const writer = spawn(process.execPath, [fixture, "writer", port, token], {
+async function runWriter(directory) {
+  // The failsafe also bounds this writer if the runner itself crashes.
+  const deadline = setTimeout(() => process.exit(2), 10_000);
+  try {
+    await writeFile(join(directory, "writer.pid"), String(process.pid), { flag: "wx" });
+    await new Promise((resolve, reject) => {
+      process.send({ ready: true }, error => error ? reject(error) : resolve());
+    });
+    await waitForRelease(join(directory, "release"));
+  } finally { clearTimeout(deadline); }
+}
+
+async function runBrowser(directory, pageUrl, scenario) {
+  const writer = spawn(process.execPath, [fixture, "writer", directory], {
+    // On Windows an ordinary child is killed when its parent's job closes.
+    // The test requires this writer to outlive the browser with stderr open.
+    detached: process.platform === "win32",
     stdio: ["ignore", "ignore", 2, "ipc"],
   });
   await new Promise((resolve, reject) => {
@@ -60,36 +73,18 @@ async function runBrowser(port, token, pageUrl, scenario) {
   setInterval(() => {}, 1_000);
 }
 
-async function runHarness(scenario) {
+async function observeCapture(server, directory, scenario) {
   const notes = [];
-  const token = randomUUID();
-  let writer;
-  let writerPid;
   let profile;
-  const gate = createServer((connection) => {
-    let message = "";
-    connection.setEncoding("utf8");
-    connection.on("data", (chunk) => {
-      message += chunk;
-      if (!message.endsWith("\n")) return;
-      const record = JSON.parse(message);
-      assert.equal(record.token, token);
-      assert(Number.isInteger(record.pid));
-      writer = connection;
-      writerPid = record.pid;
-    });
-  });
-  await new Promise((resolve) => gate.listen(0, "127.0.0.1", resolve));
-  const server = await startBrowserServer(["runtime/runtime.html"]);
   let outcome;
   try {
     const result = await runBrowserPage({
       server, executable: process.execPath, page: "runtime/runtime.html", version: process.version,
       browser: {
         name: "InheritedStderrBrowser",
-        argumentsFor(directory, url) {
-          profile = directory;
-          return [fixture, "browser", String(gate.address().port), token, url,
+        argumentsFor(profileDirectory, url) {
+          profile = profileDirectory;
+          return [fixture, "browser", directory, url,
             scenario === "captured-success" ? "success" : scenario];
         },
       },
@@ -99,19 +94,30 @@ async function runHarness(scenario) {
     outcome = { result, notes };
   } catch (error) {
     outcome = { failureKind: error.diagnostics?.failureKind, diagnostics: error.diagnostics };
-  } finally {
-    outcome.writerStillAlive = processExists(writerPid);
-    try { await access(profile); outcome.profileRemoved = false; }
-    catch (error) {
-      if (error.code !== "ENOENT") throw error;
-      outcome.profileRemoved = true;
-    }
-    writer.end();
-    await joinWriter(writerPid);
-    outcome.writerJoined = true;
-    await new Promise((resolve, reject) => gate.close((error) => error ? reject(error) : resolve()));
-    await server.close();
   }
+  const writerPid = Number(await readFile(join(directory, "writer.pid"), "utf8"));
+  assert(Number.isInteger(writerPid) && writerPid > 0);
+  outcome.writerStillAlive = processExists(writerPid);
+  await writeFile(join(directory, "release"), "", { flag: "wx" });
+  await joinWriter(writerPid);
+  outcome.writerJoined = true;
+  try { await access(profile); outcome.profileRemoved = false; }
+  catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    outcome.profileRemoved = true;
+  }
+  return outcome;
+}
+
+async function runHarness(scenario) {
+  const directory = await mkdtemp(join(tmpdir(), "tabgrad-stderr-writer-"));
+  let outcome;
+  try {
+    const server = await startBrowserServer(["runtime/runtime.html"]);
+    try { outcome = await observeCapture(server, directory, scenario); }
+    finally { await server.close(); }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+
   // Do not emit ephemeral paths or the gate/run tokens in fixture output.
   if (outcome.diagnostics !== undefined) {
     const { failureKind, process: processState, terminationFailure, standardErrorClosedEarly,
