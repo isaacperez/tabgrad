@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 
 const page = "dtype/conformance.html";
+const compactOracleAsset = "helpers/compact-float-oracle.json";
+const promotionOracleAsset = "helpers/promotion-gt-oracle.json";
+const compactOraclePath = fileURLToPath(new URL(`../js-tests/browser/${compactOracleAsset}`, import.meta.url));
+const promotionOraclePath = fileURLToPath(new URL(`../js-tests/browser/${promotionOracleAsset}`, import.meta.url));
 const assets = ["dtype/conformance.mjs", "dtype/python-worker.mjs", "dtype/gpu-device.mjs", "dtype/restrict-gpu.mjs",
-  "helpers/compact-float-cases.mjs", "helpers/compact-float-oracle.json", "helpers/cpu-profile.mjs", "helpers/gpu-dispatch-cases.mjs",
-  "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", "helpers/promotion-gt-oracle.json",
+  "helpers/compact-float-cases.mjs", compactOracleAsset, "helpers/cpu-profile.mjs", "helpers/gpu-dispatch-cases.mjs",
+  "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", promotionOracleAsset,
   "helpers/integer-argmax-cases.mjs",
   "helpers/index-selection-cases.mjs",
   "helpers/bfloat16-cases.mjs", "helpers/float16-values.mjs", "helpers/float16-sum-cases.mjs", "helpers/float16-matrix-oracle.mjs",
@@ -47,6 +53,19 @@ export function validateCompactFloatOracle(profile, oracle) {
   return oracle;
 }
 
+/** Substitute only the oracle files owned by the shared conformance fixture. */
+export function startDTypeConformanceServer(compactOracleBytes, { distributionDirectory, crossOriginIsolation, reads }) {
+  return startBrowserServer([page], { assets, crossOriginIsolation, distributionDirectory,
+    readAsset(path) {
+      reads.push(path.split(sep).join("/"));
+      if (path === promotionOraclePath) {
+        return readFile(new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url));
+      }
+      return path === compactOraclePath ? compactOracleBytes : readFile(path);
+    },
+  });
+}
+
 /** Source and installed consumers share full-output and resource assertions. */
 export async function runDTypeConformance({ browser, executable, version, language, device,
   distributionDirectory, reportNote, profile = binary16, variant, booleanMask = false, integerArgmax = false, indexSelection = false }) {
@@ -60,16 +79,8 @@ export async function runDTypeConformance({ browser, executable, version, langua
   const bytes = Buffer.from(JSON.stringify(oracle));
   const { sums, matrices } = compactArithmeticCases(arithmetic);
   const reads = [];
-  const server = await startBrowserServer([page], { assets, crossOriginIsolation: device === "webgpu",
-    ...(distributionDirectory === undefined ? {} : { distributionDirectory }),
-    readAsset(path) {
-      reads.push(String(path));
-      if (String(path).endsWith("/helpers/promotion-gt-oracle.json")) {
-        return readFile(new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url));
-      }
-      return String(path).endsWith("/helpers/compact-float-oracle.json") ? bytes : readFile(path);
-    },
-  });
+  const server = await startDTypeConformanceServer(bytes, { distributionDirectory,
+    crossOriginIsolation: device === "webgpu", reads });
   const observations = [];
   try {
     for (const grid of device === "webgpu" ? [false, true] : [false]) {
