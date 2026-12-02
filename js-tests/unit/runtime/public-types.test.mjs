@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -222,9 +223,12 @@ x.backward(undefined, { retain: false });
     moduleResolution: ts.ModuleResolutionKind.NodeNext, lib: ["lib.es2022.d.ts", "lib.dom.d.ts"] };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (path, languageVersion, ...rest) => path === filename
+  const sourceIdentity = path => host.getCanonicalFileName(path.replaceAll(sep, "/"));
+  const virtualSource = sourceIdentity(filename);
+  host.getSourceFile = (path, languageVersion, ...rest) => sourceIdentity(path) === virtualSource
     ? ts.createSourceFile(path, source, languageVersion) : original(path, languageVersion, ...rest);
   const program = ts.createProgram({ rootNames: [filename], options, host });
+  assert.ok(program.getSourceFile(filename), "the compiler must read the in-memory consumer");
   assert.deepEqual(ts.getPreEmitDiagnostics(program).map((diagnostic) =>
     ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), []);
 });

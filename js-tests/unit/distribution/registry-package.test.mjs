@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
-import { delimiter, join, resolve } from "node:path";
+import { access, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { packageFixture } from "../../fixtures/package-candidate.mjs";
+import { packageNpmFixture, preparedPackageNpm } from "../../fixtures/package-npm-client.mjs";
 import { packageRegistry } from "../../fixtures/package-registry.mjs";
 import { createRegistryPackageApplication, registryEnvironment, validateRegistryPlan } from "../../../scripts/package-registry.mjs";
 import { qualifyPackage, parsePackageArguments } from "../../../scripts/run-package-browser-tests.mjs";
@@ -147,27 +148,19 @@ async function withEnvironment(values, work) {
 }
 
 async function npmWrapper(input, source, before = "") {
-  let actual;
-  for (const directory of process.env.PATH.split(delimiter)) {
-    const candidate = resolve(directory, "npm");
-    try { await access(candidate); actual = candidate; break; } catch { /* Next prepared path. */ }
-  }
-  assert.ok(actual, "Prepared npm is unavailable");
+  const actual = await preparedPackageNpm();
   const directory = join(input.directory, "commands");
   const observations = join(input.directory, "client-observations.jsonl");
-  await mkdir(directory);
   const script = `#!/usr/bin/env node
 const fs = require('node:fs'); const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(observations)}, JSON.stringify({args, cwd:process.cwd(), injected:process.env.NODE_OPTIONS, token:process.env.NPM_TOKEN})+'\\n');
 ${before}
-const result = spawnSync(${JSON.stringify(actual)}, args, {stdio:'inherit'});
+const result = spawnSync(${JSON.stringify(actual.command)}, [...${JSON.stringify(actual.args)}, ...args], {stdio:'inherit'});
 ${source}
 process.exit(result.status ?? 1);
 `;
-  await writeFile(join(directory, "npm"), script);
-  await chmod(join(directory, "npm"), 0o755);
-  return { directory, observations };
+  return { environment: await packageNpmFixture(directory, script), observations };
 }
 
 test("actual registry commands ignore hostile config, caches, identities and Node injection", async context => {
@@ -180,7 +173,7 @@ test("actual registry commands ignore hostile config, caches, identities and Nod
   await writeFile(join(hostile, "injection.cjs"), `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected')`);
   await writeFile(join(hostile, ".npmrc"), `registry=${other.origin}/\n@tabgrad:registry=${other.origin}/\n//127.0.0.1:${new URL(registry.origin).port}/:_authToken=synthetic-private-token\n`);
   const wrapper = await npmWrapper(input, "");
-  await withEnvironment({ PATH: `${wrapper.directory}${delimiter}${process.env.PATH}`, HOME: hostile,
+  await withEnvironment({ ...wrapper.environment, HOME: hostile,
     NPM_CONFIG_USERCONFIG: join(hostile, ".npmrc"), NPM_CONFIG_REGISTRY: `${other.origin}/`, NPM_CONFIG_CACHE: hostile,
     NPM_TOKEN: "synthetic-private-token", NODE_AUTH_TOKEN: "synthetic-private-token", GITHUB_TOKEN: "synthetic-private-token",
     NODE_OPTIONS: `--require=${join(hostile, "injection.cjs")}`, HTTPS_PROXY: other.origin, NO_PROXY: "*" }, async () => {
@@ -207,7 +200,7 @@ for (const [name, source, code] of [
     const input = await packageFixture(context);
     const registry = await packageRegistry(context, input);
     const wrapper = await npmWrapper(input, source);
-    await withEnvironment({ PATH: `${wrapper.directory}${delimiter}${process.env.PATH}` }, async () => {
+    await withEnvironment(wrapper.environment, async () => {
       await assert.rejects(createRegistryPackageApplication({ registryPlan: registry.plan, expected: input.expected }), { code });
     });
     await assert.rejects(access(input.lifecycleMarker));
@@ -219,7 +212,7 @@ test("registry success and failure remove owned applications/cache and preserve 
   const temporary = await mkdtemp(join(input.directory, "temporary-"));
   const good = await packageRegistry(context, input);
   const bad = await packageRegistry(context, input, { tags: { latest: "0.9.8" } });
-  await withEnvironment({ TMPDIR: temporary }, async () => {
+  await withEnvironment({ TMPDIR: temporary, TEMP: temporary, TMP: temporary }, async () => {
     const application = await createRegistryPackageApplication({ registryPlan: good.plan, expected: input.expected });
     await application.close();
     await assert.rejects(createRegistryPackageApplication({ registryPlan: bad.plan, expected: input.expected }));
@@ -359,7 +352,7 @@ test("npm rejects corrupted consumed cache even while its separate admitted arch
   const registry = await packageRegistry(context, input);
   const corrupt = `if(args[0]==='install'){const root=args[args.indexOf('--cache')+1]+'/_cacache/content-v2/sha512';for(const a of fs.readdirSync(root))for(const b of fs.readdirSync(root+'/'+a))for(const c of fs.readdirSync(root+'/'+a+'/'+b)){const p=root+'/'+a+'/'+b+'/'+c;const x=fs.readFileSync(p);if(x[0]===31&&x[1]===139)fs.appendFileSync(p,'changed');}}`;
   const wrapper = await npmWrapper(input, "", corrupt);
-  await withEnvironment({ PATH: `${wrapper.directory}${delimiter}${process.env.PATH}` }, async () => {
+  await withEnvironment(wrapper.environment, async () => {
     await assert.rejects(createRegistryPackageApplication({ registryPlan: registry.plan, expected: input.expected }), error => {
       assert.equal(error.code, "REGISTRY_CLIENT_FAILED");
       assert.equal(error.registry.phase, "registry-installation");
@@ -396,16 +389,14 @@ test("changing the repository npm selection does not silently qualify another ca
   const registry = await packageRegistry(context, input);
   const verifier = join(input.directory, "different-client-verifier");
   await mkdir(join(verifier, "scripts"), { recursive: true });
-  for (const name of ["package-registry", "package-registry-transport", "package-artifact"]) {
+  for (const name of ["package-registry", "package-registry-transport", "package-artifact", "package-npm"]) {
     await writeFile(join(verifier, `scripts/${name}.mjs`), await readFile(resolve(`scripts/${name}.mjs`)));
   }
   await writeFile(join(verifier, ".node-version"), process.version.slice(1));
   await writeFile(join(verifier, "package.json"), '{"packageManager":"npm@11.1.1"}');
-  const commands = join(input.directory, "different-client-commands"); await mkdir(commands);
-  await writeFile(join(commands, "npm"), '#!/usr/bin/env node\nconsole.log("11.1.1");\n');
-  await chmod(join(commands, "npm"), 0o755);
+  const environment = await packageNpmFixture(join(input.directory, "different-client-commands"), '#!/usr/bin/env node\nconsole.log("11.1.1");\n');
   const { createRegistryPackageApplication: otherClient } = await import(pathToFileURL(join(verifier, "scripts/package-registry.mjs")));
-  await withEnvironment({ PATH: `${commands}${delimiter}${process.env.PATH}` }, async () => {
+  await withEnvironment(environment, async () => {
     await assert.rejects(otherClient({ registryPlan: registry.plan, expected: input.expected }), { code: "REGISTRY_CLIENT_UNQUALIFIED" });
   });
   assert.deepEqual(registry.requests, []);
