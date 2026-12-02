@@ -19,7 +19,9 @@ async function sourceFixture(context, buildFails = false) {
   const source = join(directory, "source");
   await mkdir(join(source, "scripts"), { recursive: true });
   await mkdir(join(source, "docs/reference"), { recursive: true });
-  await copyFile(new URL("../../../scripts/package-distribution.mjs", import.meta.url), join(source, "scripts/package-distribution.mjs"));
+  for (const script of ["package-distribution", "package-npm", "package-artifact"]) {
+    await copyFile(new URL(`../../../scripts/${script}.mjs`, import.meta.url), join(source, `scripts/${script}.mjs`));
+  }
   await writeFile(join(source, ".node-version"), `${process.versions.node}\n`);
   await writeFile(join(source, ".gitignore"), "dist/\n");
   await writeFile(join(source, "LICENSE"), "synthetic package fixture\n");
