@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageNpmInvocation } from "./package-npm.mjs";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
 
@@ -12,6 +13,11 @@ function run(command, arguments_, cwd) {
   if (result.status !== 0) throw new Error(`${command} failed:\n${result.stdout}\n${result.stderr}`);
   if (result.stderr !== "") process.stderr.write(result.stderr);
   return result.stdout;
+}
+
+function runNpm(arguments_, cwd) {
+  const { command, args } = packageNpmInvocation(arguments_);
+  return run(command, args, cwd);
 }
 
 function cleanRevision() {
@@ -59,17 +65,17 @@ async function prepareCandidate(output) {
   const revision = cleanRevision();
   const metadata = JSON.parse(await readFile(join(repository, "package.json"), "utf8"));
   const nodeVersion = (await readFile(join(repository, ".node-version"), "utf8")).trim();
-  const npmVersion = run("npm", ["--version"], repository).trim();
+  const npmVersion = runNpm(["--version"], repository).trim();
   if (`npm@${npmVersion}` !== metadata.packageManager || process.version !== `v${nodeVersion}`) {
     throw new Error("Package preparation requires the repository-selected Node.js and npm versions.");
   }
   await mkdir(dirname(output), { recursive: true });
   await mkdir(output);
   try {
-    process.stderr.write(run("npm", ["run", "build", "--ignore-scripts"], repository));
+    process.stderr.write(runNpm(["run", "build", "--ignore-scripts"], repository));
     const cache = join(output, ".npm-cache");
     const packOptions = ["--offline", "--ignore-scripts", "--json", "--cache", cache];
-    const selection = packRecord(run("npm", ["pack", "--dry-run", ...packOptions], repository));
+    const selection = packRecord(runNpm(["pack", "--dry-run", ...packOptions], repository));
     const selectedPaths = new Set(selection.files.map(file => file.path));
     const packageDirectory = join(output, "package");
     await mkdir(packageDirectory);
@@ -85,7 +91,7 @@ async function prepareCandidate(output) {
       .replaceAll("https://github.com/isaacperez/tabgrad/blob/main/", `https://github.com/isaacperez/tabgrad/blob/${revision}/`);
     await writeFile(join(packageDirectory, "README.md"),
       `# Tabgrad ${metadata.version}\n\nSource commit: \`${revision}\`.\n\n${readme}`);
-    const packed = packRecord(run("npm", ["pack", ...packOptions, "--pack-destination", output], packageDirectory));
+    const packed = packRecord(runNpm(["pack", ...packOptions, "--pack-destination", output], packageDirectory));
     if (packed.name !== metadata.name || packed.version !== metadata.version
       || packed.files.length !== selection.files.length
       || !packed.files.every(file => selectedPaths.has(file.path))) {

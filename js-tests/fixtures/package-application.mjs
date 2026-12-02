@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PackageArtifactError, stagePackageArchive, verifyPackageDirectory } from "../../scripts/package-artifact.mjs";
+import { packageNpmInvocation } from "../../scripts/package-npm.mjs";
 
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -25,6 +26,11 @@ export function runPackageProcess(command, arguments_, cwd, { reportStderr = tru
   return result.stdout;
 }
 
+export function runPackageNpm(arguments_, cwd, processOptions) {
+  const { command, args } = packageNpmInvocation(arguments_);
+  return runPackageProcess(command, args, cwd, processOptions);
+}
+
 /**
  * Install outside the checkout with scripts disabled and an isolated cache.
  * Supplied archives require independently admitted evidence and use an owned
@@ -43,7 +49,7 @@ export async function createPackageApplication({ tarball: suppliedTarball, expec
     let packed, tarball, metadata, evidence;
     if (suppliedTarball === undefined) {
       assert.equal(expected, undefined, "A supplied archive is required with expected evidence.");
-      packed = JSON.parse(runPackageProcess("npm", [
+      packed = JSON.parse(runPackageNpm([
         "pack", "--offline", "--ignore-scripts", "--json", "--pack-destination", artifacts,
         "--cache", cache,
       ], repository))[0];
@@ -61,7 +67,7 @@ export async function createPackageApplication({ tarball: suppliedTarball, expec
     const globalConfiguration = join(directory, "global-npmrc");
     await writeFile(configuration, "");
     await writeFile(globalConfiguration, "");
-    runPackageProcess("npm", [
+    runPackageNpm([
       "install", tarball, "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
       "--package-lock=false", "--save=false", "--global=false", "--bin-links=false",
       "--userconfig", configuration, "--globalconfig", globalConfiguration, "--cache", cache,

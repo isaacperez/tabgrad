@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/p
 import { release, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createPackageApplication, runPackageProcess } from "../js-tests/fixtures/package-application.mjs";
+import { createPackageApplication, runPackageNpm, runPackageProcess } from "../js-tests/fixtures/package-application.mjs";
 import { checkPublicPackageEntries, checkPublicPackageTypes, checkPublicPackageCpuAssets } from "../js-tests/fixtures/package-consumer.mjs";
 import { PackageArtifactError, verifyPackageDirectory } from "./package-artifact.mjs";
 import { createRegistryPackageApplication } from "./package-registry.mjs";
@@ -275,7 +275,7 @@ export async function qualifyPackage(options) {
     report.candidate = { name: expected.name, version: expected.version, sourceRevision: expected.sourceRevision,
       private: expected.private, archive: { byteLength: expected.tarball.byteLength, sha256: expected.tarball.sha256,
         integrity: expected.tarball.integrity }, files: expected.files.length };
-    report.environment.npm = fixture.registry?.npm ?? runPackageProcess("npm", ["--version"], fixture.application, { reportStderr: false }).trim();
+    report.environment.npm = fixture.registry?.npm ?? runPackageNpm(["--version"], fixture.application, { reportStderr: false }).trim();
     report.checks.push("archive-identity", "archive-structure", "metadata-and-source", "installed-inventory");
     phase = "public-entries";
     await checkPublicPackageEntries(fixture); report.checks.push(phase);
