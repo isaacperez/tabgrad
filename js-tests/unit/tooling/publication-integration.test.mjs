@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { copyFile, lstat, mkdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { createFixtureLink } from "../../fixtures/filesystem-links.mjs";
 import { publicationServiceFixture } from "../../fixtures/publication-service.mjs";
 import { controlledConsumerReport } from "../../fixtures/package-provenance.mjs";
 import { humanPublicationFixture } from "../../fixtures/publication-human.mjs";
@@ -192,7 +193,7 @@ for (const failure of ["extra-member", "symlink", "artifact-replaced"]) test(`pe
   if (failure === "symlink") {
     const original = join(f.root, "permission-original.json");
     await rename(join(directory, "permission.json"), original);
-    await symlink(original, join(directory, "permission.json"));
+    if (!await createFixtureLink(t, original, join(directory, "permission.json"), "file")) return;
   }
   if (failure === "artifact-replaced") f.packets.get("permission").metadata.digest = `sha256:${"f".repeat(64)}`;
   const { receipt, failure: error } = await call(f);

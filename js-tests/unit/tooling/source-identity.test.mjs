@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createFixtureLink } from "../../fixtures/filesystem-links.mjs";
 import { fingerprintTypeScriptSources } from "../../../scripts/source-identity.mjs";
 
 /**
@@ -131,7 +132,8 @@ for (const kind of ["file", "directory", "dangling", "cycle", "excluded-extensio
         : kind === "dangling" ? join(outside.rootPath, "missing.ts")
           : join(outside.rootPath, "external.ts");
     const name = kind === "excluded-extension" ? "linked.md" : "linked.ts";
-    await fs.symlink(target, join(tree.rootPath, name), ["directory", "cycle"].includes(kind) ? "dir" : "file");
+    const type = kind === "directory" || kind === "cycle" ? "dir" : "file";
+    if (!await createFixtureLink(context, target, join(tree.rootPath, name), type)) return;
     await assert.rejects(fingerprintTypeScriptSources(tree.root),
       new RegExp(`Source identity does not allow symbolic links: ${name.replace(".", "\\.")}`));
   });

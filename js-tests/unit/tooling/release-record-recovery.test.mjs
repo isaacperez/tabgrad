@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { recoveryFixture, recoveryEvent, invokeRecovery, retainRecoveryOriginal } from "../../fixtures/release-record-recovery.mjs";
+import { observeRecorderGit } from "../../fixtures/release-record-git.mjs";
 import { releaseRecord } from "../../../scripts/release-record.mjs";
 import { canonicalBytes, planBytes, sha256 } from "../../../scripts/release-record-data.mjs";
 import { publicationRecord } from "../../../scripts/publication-record.mjs";
@@ -174,20 +175,18 @@ test("handoff validates every retained policy/decision/approval original and ref
 
 test("a push followed by unavailable readback preserves uncertain handoff without re-enrolling or retrying", async context => {
   const f = await recoveryFixture(context);
-  const wrapper = join(f.directory, "git-readback.mjs"), marker = join(f.directory, "pushed");
-  await writeFile(wrapper, `#!${process.execPath}\nimport {spawnSync} from 'node:child_process';
-import {existsSync,writeFileSync} from 'node:fs';
-const args=process.argv.slice(2), marker=${JSON.stringify(marker)};
-if(existsSync(marker) && args.includes('ls-remote')) process.exit(88);
-const r=spawnSync('git',args,{env:process.env,input:await new Promise(resolve=>{let s='';process.stdin.on('data',x=>s+=x);process.stdin.on('end',()=>resolve(s));}),encoding:'utf8'});
-if(args.includes('push')) writeFileSync(marker,'attempted');
-if(r.stdout) process.stdout.write(r.stdout); if(r.stderr) process.stderr.write(r.stderr); process.exit(r.status??89);\n`, { mode: 0o700 });
+  const executable = join(f.directory, "git-readback");
+  const log = join(f.directory, "git-readback.jsonl");
+  context.after(observeRecorderGit({ executable, mode: "readback", log }));
   let uncertain;
-  await assert.rejects(invokeRecovery(f, await recoveryEvent(f), { gitExecutable: wrapper }), error => {
+  await assert.rejects(invokeRecovery(f, await recoveryEvent(f), { gitExecutable: executable }), error => {
     assert.equal(error.code, "WRITE_UNCONFIRMED"); uncertain = error.receipt; return true;
   });
   assert.equal(uncertain.status, "unconfirmed"); assert.equal(uncertain.priorHead, f.expectedHead);
   assert.equal(git(f, ["rev-parse", f.config.ref]), uncertain.attemptedCommit);
+  const calls = (await readFile(log, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(calls.filter(({ args }) => args.includes("push")).length, 1);
+  assert.ok(calls.at(-1).args.includes("ls-remote"));
   const replay = await releaseRecord({ command: "read", config: { ...f.config, writerPolicy: f.nextWriterPolicy },
     expectedHead: uncertain.attemptedCommit, clock: f.recoveryClock });
   assert.equal(replay.checkpoint.sequence, f.decision.sequence + 1);
