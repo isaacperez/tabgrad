@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PackageArtifactError, packageArchiveIdentity, stagePackageArchive, validatePackageEvidence, verifyPackageDirectory } from "./package-artifact.mjs";
+import { packageNpmInvocation } from "./package-npm.mjs";
 import { downloadRegistryArchive, registryEndpoint as endpoint, registryTransport } from "./package-registry-transport.mjs";
 
 const qualifiedNpmVersion = "11.1.0";
@@ -55,7 +56,8 @@ async function npmClient(arguments_, context, online = false) {
     ...(online ? ["--prefer-online", "--proxy", transport.url, "--https-proxy", transport.url] : ["--offline"])];
   const stdout = [], stderr = [];
   let outputBytes = 0, timedOut = false, overflow = false;
-  const child = spawn("npm", [...arguments_, ...common], { cwd: context.application, env: environment, stdio: ["ignore", "pipe", "pipe"] });
+  const { command, args } = packageNpmInvocation([...arguments_, ...common]);
+  const child = spawn(command, args, { cwd: context.application, env: environment, stdio: ["ignore", "pipe", "pipe"] });
   const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, plan.clientTimeoutMs);
   const output = (bytes, stream) => {
     outputBytes += bytes.length;
