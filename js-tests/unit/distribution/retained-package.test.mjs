@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { test } from "node:test";
+import { createFixtureLink, directoryAliasType } from "../../fixtures/filesystem-links.mjs";
 import { createPackageApplication, runPackageProcess } from "../../fixtures/package-application.mjs";
 import { verifyPackageDirectory } from "../../../scripts/package-artifact.mjs";
 import { packageFixture, hash, archiveIdentity, sourceRevision } from "../../fixtures/package-candidate.mjs";
@@ -272,8 +273,10 @@ test("complete installed/static checks reject additions, omissions, changed byte
   await writeFile(join(tree, "dist/index.js"), "changed");
   await assert.rejects(verifyPackageDirectory(tree, input.expected.files), { code: "CONTENT_MISMATCH" });
   await rm(join(tree, "dist/index.js"));
-  await symlink(join(input.source, "dist/index.js"), join(tree, "dist/index.js"));
-  await assert.rejects(verifyPackageDirectory(tree, input.expected.files), { code: "CONTENT_MISMATCH" });
+  await context.test("rejects a linked installed file", async linkTest => {
+    if (!await createFixtureLink(linkTest, join(input.source, "dist/index.js"), join(tree, "dist/index.js"), "file")) return;
+    await assert.rejects(verifyPackageDirectory(tree, input.expected.files), { code: "CONTENT_MISMATCH" });
+  });
 });
 
 test("failure reports preserve observed admission but do not claim unavailable browser coverage", async context => {
@@ -310,7 +313,9 @@ test("retained qualification needs no verifier dist, build or matching checkout 
   await writeFile(join(verifier, "package.json"), JSON.stringify({ name: "unrelated-verifier", version: "99.0.0", private: true, type: "module" }));
   await writeFile(join(verifier, "scripts/package-distribution.mjs"), 'throw new Error("Source preparation must not execute");\n');
   await mkdir(join(verifier, "node_modules"));
-  for (const name of ["typescript", "pyodide"]) await symlink(join(repository, "node_modules", name), join(verifier, "node_modules", name), "dir");
+  for (const name of ["typescript", "pyodide"]) {
+    await symlink(join(repository, "node_modules", name), join(verifier, "node_modules", name), directoryAliasType);
+  }
   const report = await cliProbe(input, input.bytes, input.expected,
     { TABGRAD_BROWSER: "Chrome", TABGRAD_CHROME: join(input.directory, "absent-browser") },
     join(verifier, "scripts/run-package-browser-tests.mjs"));
