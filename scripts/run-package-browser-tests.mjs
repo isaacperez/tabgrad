@@ -1,4 +1,4 @@
-import { runPublicDTypeConformance } from "./dtype-conformance.mjs";
+import { dtypeConformancePage, runPublicDTypeConformance } from "./dtype-conformance.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -214,6 +214,13 @@ function parseExpectedEvidence(bytes) {
   catch { throw new PackageArtifactError("EVIDENCE_INVALID", "Expected candidate evidence is not valid JSON."); }
 }
 
+function browserStage(pageName) {
+  if (pageName === page) return "candidate";
+  if (dispatchPages.includes(pageName)) return "dispatch";
+  if (pageName === dtypeConformancePage) return "dtype-conformance";
+  return null;
+}
+
 function failureObservation(error, phase) {
   const failure = { phase, code: error instanceof PackageArtifactError ? error.code : "QUALIFICATION_FAILED",
     message: error instanceof PackageArtifactError ? error.message : "The selected qualification phase failed.",
@@ -221,9 +228,11 @@ function failureObservation(error, phase) {
   if (error instanceof BrowserRunError) {
     const diagnostics = error.diagnostics;
     failure.code = "BROWSER_FAILED";
-    failure.browser = { kind: diagnostics.failureKind, exitCode: diagnostics.process.exitCode,
+    failure.browser = { stage: browserStage(diagnostics.page), kind: diagnostics.failureKind, assetFailure: diagnostics.assetFailure,
+      exitCode: diagnostics.process.exitCode,
       signal: diagnostics.process.signal, standardErrorClosedEarly: diagnostics.standardErrorClosedEarly,
-      profileCleanupFailed: diagnostics.cleanupFailure !== null, terminationFailed: diagnostics.terminationFailure !== null };
+      profileCleanupFailed: diagnostics.cleanupFailure !== null, terminationFailed: diagnostics.terminationFailure !== null,
+      processExitFailed: diagnostics.processExitFailure !== null, diagnosticClosureFailed: diagnostics.diagnosticClosureFailure !== null };
   }
   return failure;
 }

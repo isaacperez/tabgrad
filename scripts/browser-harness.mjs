@@ -69,6 +69,7 @@ class ClassifiedBrowserFailure extends Error {
     super(message, options);
     this.name = "ClassifiedBrowserFailure";
     this.kind = kind;
+    this.assetFailure = options?.assetFailure ?? null;
   }
 }
 
@@ -141,13 +142,19 @@ function markPhase(run, phase) {
   });
 }
 
-function rejectRun(run, kind, message) {
+function rejectRun(run, kind, message, options) {
   if (run === undefined) {
     return;
   }
-  const failure = new ClassifiedBrowserFailure(kind, message);
+  const failure = new ClassifiedBrowserFailure(kind, message, options);
   run.navigation.reject(failure);
   run.result.reject(failure);
+}
+
+function rejectRequiredAsset(run, status, source, resource, message) {
+  if (run === undefined) return;
+  const assetFailure = { status, source, resource, phase: run.lastPhase };
+  rejectRun(run, "asset-loading", message, { assetFailure });
 }
 
 async function readRequestBody(request) {
@@ -232,7 +239,7 @@ export function browserVersion(executable) {
  * navigation/results. Repository fixture and Pyodide roots are module-owned.
  */
 async function handleBrowserRequest(request, response, requestPolicy) {
-  const { runs, activeToken, allowedPages, allowedAssets, isolationHeaders,
+  const { runs, activeToken, allowedPages, allowedAssets, knownResources, isolationHeaders,
     distributionDirectory, readAsset, assetHeaders } = requestPolicy;
   const requestUrl = new URL(request.url, "http://localhost");
   const pathname = requestUrl.pathname;
@@ -309,12 +316,14 @@ async function handleBrowserRequest(request, response, requestPolicy) {
   const isPage = allowedPages.has(requestedPage);
   const isFixtureAsset = allowedAssets.has(requestedPage);
   const isPyodide = pathname.startsWith("/pyodide/");
+  const assetSource = isPage ? "page" : isFixtureAsset ? "fixture" : isPyodide ? "pyodide" : "distribution";
+  const resource = knownResources.has(pathname) ? pathname : null;
   const sourceRoot = isPage || isFixtureAsset ? browserTestRoot : isPyodide ? pyodideRoot : distributionDirectory;
   const relativePath = isPyodide ? pathname.slice("/pyodide/".length) : requestedPage;
   if (isPyodide && !pyodideAssets.has(relativePath)) {
     ingress?.progress(observation, "asset-rejected");
     recordRequest(run, request, pathname, 404);
-    rejectRun(run, "asset-loading", `Unregistered Pyodide asset ${pathname}.`);
+    rejectRequiredAsset(run, 404, assetSource, resource, `Unregistered Pyodide asset ${pathname}.`);
     response.writeHead(404).end();
     return;
   }
@@ -327,7 +336,7 @@ async function handleBrowserRequest(request, response, requestPolicy) {
   ) {
     ingress?.progress(observation, "asset-rejected");
     recordRequest(run, request, pathname, 403);
-    rejectRun(run, "asset-loading", `Browser request for ${pathname} was forbidden.`);
+    rejectRequiredAsset(run, 403, assetSource, resource, `Browser request for ${pathname} was forbidden.`);
     response.writeHead(403).end();
     return;
   }
@@ -355,7 +364,7 @@ async function handleBrowserRequest(request, response, requestPolicy) {
     ingress?.progress(observation, "file-failed");
     recordRequest(run, request, pathname, 404);
     if (isPage || isRequiredAsset(pathname)) {
-      rejectRun(run, "asset-loading", `Required browser asset ${pathname} returned 404.`);
+      rejectRequiredAsset(run, 404, assetSource, resource, `Required browser asset ${pathname} returned 404.`);
     }
     response.writeHead(404).end();
   }
@@ -382,7 +391,7 @@ export async function startBrowserServer(
       }
     : {};
   const requestPolicy = {
-    runs, activeToken: undefined, allowedPages, allowedAssets,
+    runs, activeToken: undefined, allowedPages, allowedAssets, knownResources,
     isolationHeaders, distributionDirectory, readAsset, assetHeaders,
   };
   const server = createServer((request, response) =>
@@ -518,13 +527,17 @@ function failureDiagnostics({
   standardErrorClosedEarly,
   version,
   cleanupFailure,
+  diagnosticClosureFailure,
+  processExitFailure,
   terminationFailure,
   timeoutSnapshot,
 }) {
   return {
+    assetFailure: failure.assetFailure,
     browser: browser.name,
     browserVersion: version,
     cleanupFailure,
+    diagnosticClosureFailure,
     executable,
     failureKind: failure.kind,
     page,
@@ -533,6 +546,7 @@ function failureDiagnostics({
       exitCode: processState.exitCode,
       signal: processState.signal,
     },
+    processExitFailure,
     standardError,
     standardErrorTruncated,
     standardErrorClosedEarly,
@@ -540,6 +554,11 @@ function failureDiagnostics({
     timeoutSnapshot,
     ...registration.snapshot(),
   };
+}
+
+function cleanupErrorMessage(error) {
+  if (error === undefined) return null;
+  return error instanceof Error ? error.message : String(error);
 }
 
 function redactBrowserOutput(output, url, token, captureIncomplete) {
@@ -677,19 +696,18 @@ export async function runBrowserPage({
   const timeoutSnapshot = primaryFailure?.kind === "navigation-timeout" || primaryFailure?.kind === "application-timeout"
     ? await captureBrowserTimeoutSnapshot({ child, processState, registration, profile }) : undefined;
   registration.cancel();
-  let terminationFailure;
-  let terminationError;
+  let processExitError;
   try {
     await terminateBrowser(child);
   } catch (error) {
-    terminationError = error;
-    terminationFailure = error instanceof Error ? error.message : String(error);
+    processExitError = error;
   }
 
   // EOF belongs to all writers, which may include installed-browser services.
   // After joining our process, stop capture and join our own receiving handle.
   const standardErrorClosedEarly = !child.stderr.readableEnded;
   child.stderr.destroy();
+  let diagnosticClosureError;
   try {
     await withTimeout(
       processClosed.promise,
@@ -698,8 +716,7 @@ export async function runBrowserPage({
       "browser-termination",
     );
   } catch (error) {
-    terminationError ??= error;
-    terminationFailure ??= error instanceof Error ? error.message : String(error);
+    diagnosticClosureError = error;
   }
   if (standardErrorError !== undefined) {
     primaryFailure ??= new ClassifiedBrowserFailure(
@@ -713,21 +730,19 @@ export async function runBrowserPage({
     cleanupError = error;
   }
 
-  if (primaryFailure !== undefined || terminationFailure !== undefined || cleanupError !== undefined) {
+  const processExitFailure = cleanupErrorMessage(processExitError);
+  const diagnosticClosureFailure = cleanupErrorMessage(diagnosticClosureError);
+  const terminationFailure = processExitFailure ?? diagnosticClosureFailure;
+  const cleanupFailure = cleanupErrorMessage(cleanupError);
+  if (primaryFailure !== undefined || terminationFailure !== null || cleanupFailure !== null) {
     const failure = primaryFailure ?? new ClassifiedBrowserFailure(
-      cleanupError === undefined ? "browser-termination" : "profile-cleanup",
-      cleanupError === undefined
+      cleanupFailure === null ? "browser-termination" : "profile-cleanup",
+      cleanupFailure === null
         ? `Could not terminate ${browser.name}: ${terminationFailure}.`
-        : `Could not remove the ${browser.name} browser profile: ${
-          cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
-        }`,
+        : `Could not remove the ${browser.name} browser profile: ${cleanupFailure}`,
     );
-    const cleanupFailure = cleanupError === undefined
-      ? null
-      : cleanupError instanceof Error
-        ? cleanupError.message
-        : String(cleanupError);
-    const causes = [primaryFailure, terminationError, cleanupError].filter((error) => error !== undefined);
+    const causes = [primaryFailure, processExitError, diagnosticClosureError, cleanupError]
+      .filter((error) => error !== undefined);
     if (standardErrorError !== undefined && primaryFailure?.cause !== standardErrorError) {
       causes.push(standardErrorError);
     }
@@ -735,15 +750,17 @@ export async function runBrowserPage({
     const diagnostics = failureDiagnostics({
       browser,
       cleanupFailure,
+      diagnosticClosureFailure,
       executable,
       failure,
       page,
+      processExitFailure,
       processState,
       registration,
       standardError: redactBrowserOutput(standardError, url, token, standardErrorClosedEarly || standardErrorTruncated),
       standardErrorTruncated,
       standardErrorClosedEarly,
-      terminationFailure: terminationFailure ?? null,
+      terminationFailure,
       timeoutSnapshot,
       version,
     });

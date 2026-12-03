@@ -6,7 +6,7 @@ import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
-const page = "dtype/conformance.html";
+export const dtypeConformancePage = "dtype/conformance.html";
 const compactOracleAsset = "helpers/compact-float-oracle.json";
 const promotionOracleAsset = "helpers/promotion-gt-oracle.json";
 const compactOraclePath = fileURLToPath(new URL(`../js-tests/browser/${compactOracleAsset}`, import.meta.url));
@@ -57,7 +57,7 @@ export function validateCompactFloatOracle(profile, oracle) {
 
 /** Substitute only the oracle files owned by the shared conformance fixture. */
 export function startDTypeConformanceServer(compactOracleBytes, { distributionDirectory, crossOriginIsolation, reads }) {
-  return startBrowserServer([page], { assets, crossOriginIsolation, distributionDirectory,
+  return startBrowserServer([dtypeConformancePage], { assets, crossOriginIsolation, distributionDirectory,
     readAsset(path) {
       reads.push(path.split(sep).join("/"));
       if (path === promotionOraclePath) {
@@ -112,7 +112,7 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
   }
   const result = await runBrowserPage({
     ...browserOptions,
-    page,
+    page: dtypeConformancePage,
     parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
       booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
       ...(variant === undefined ? {} : { variant }),
