@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { startDTypeConformanceServer, validateCompactFloatOracle } from "../../../scripts/dtype-conformance.mjs";
+import { planPythonComparisonBatches, selectPythonComparisonBatch } from "../../browser/helpers/comparison-batches.mjs";
 
 test("the compact oracle admits another format and rejects invalid data before browser startup", () => {
   const profile = { dtype: "bfloat16", fractionBits: 7 };
@@ -26,6 +27,23 @@ test("the compact oracle admits another format and rejects invalid data before b
   assert.throws(() => validateCompactFloatOracle(profile, {
     ...oracle, pointwise: { ...oracle.pointwise, left: [0x10000] },
   }), /16-bit words/);
+});
+
+test("managed WebGPU comparison batches preserve every reference row in order", async () => {
+  const oracle = JSON.parse(await readFile(new URL("../../fixtures/promotion-gt-oracle.json", import.meta.url), "utf8"));
+  const batches = planPythonComparisonBatches(oracle);
+  const selected = batches.map(({ id, checks }) => {
+    const batch = selectPythonComparisonBatch(oracle, id);
+    assert.equal(batch.checks, checks);
+    return batch.rows;
+  });
+  assert.equal(new Set(batches.map(({ id }) => id)).size, batches.length);
+  assert.deepEqual(batches.map(({ checks }) => checks), [128, 88, 128, 128, 128, 36]);
+  for (const family of ["pairs", "scalars", "integer_rounding"]) {
+    assert.deepEqual(selected.flatMap(rows => rows[family]), oracle[family]);
+  }
+  assert.throws(() => selectPythonComparisonBatch(oracle, "pairs:1"), /Unknown Python comparison batch/);
+  assert.throws(() => planPythonComparisonBatches({ ...oracle, scalars: [] }), /Missing comparison rows for scalars/);
 });
 
 test("the conformance server substitutes only the registered oracle fixture paths", async t => {
