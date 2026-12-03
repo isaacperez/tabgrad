@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -16,14 +16,16 @@ import { publicationConsumerArguments } from "../../../scripts/release-publicati
 const repository = fileURLToPath(new URL("../../..", import.meta.url));
 const driver = join(repository, "scripts/run-package-browser-tests.mjs");
 
-async function cliProbe(fixture, bytes = fixture.bytes, expected = fixture.expected, environment = {}, command = driver) {
+async function cliProbe(fixture, bytes = fixture.bytes, expected = fixture.expected, environment = {}, command = driver,
+  { preload, privateMarker } = {}) {
   const input = join(fixture.directory, "supplied input.tgz");
   const evidence = join(fixture.directory, "expected evidence.json");
   const temporary = await mkdtemp(join(fixture.directory, "probe-"));
   await writeFile(input, bytes);
   const evidenceBytes = typeof expected === "string" ? expected : JSON.stringify(expected);
   await writeFile(evidence, evidenceBytes);
-  const result = spawnSync(process.execPath, [command, "--tarball", input, "--expected", evidence], {
+  const nodeArguments = preload === undefined ? [] : ["--import", preload];
+  const result = spawnSync(process.execPath, [...nodeArguments, command, "--tarball", input, "--expected", evidence], {
     cwd: fixture.directory, encoding: "utf8", env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary, ...environment },
   });
   assert.ifError(result.error);
@@ -32,6 +34,7 @@ async function cliProbe(fixture, bytes = fixture.bytes, expected = fixture.expec
   assert.equal(result.status, report.status === "passed" ? 0 : 1);
   assert.ok(!result.stdout.includes(fixture.directory));
   assert.ok(!result.stderr.includes(fixture.directory));
+  if (privateMarker !== undefined) assert.ok(!(result.stdout + result.stderr).includes(privateMarker));
   assert.deepEqual(await readdir(temporary), [], "failed or successful qualification leaked owned temporary state");
   assert.deepEqual(await readFile(input), bytes);
   assert.equal(await readFile(evidence, "utf8"), evidenceBytes);
@@ -339,19 +342,37 @@ test("invalid expected JSON is reported before admission and preserves both inpu
 
 test("browser process failures keep a useful classification without raw private output", async context => {
   const input = await packageFixture(context, { fullRuntime: true });
-  const browser = join(input.directory, "controlled-browser");
-  await writeFile(browser, `#!/usr/bin/env node
-if (process.argv.includes('--version')) console.log('Synthetic browser 1');
-else { process.stderr.write(${JSON.stringify(input.directory)}); process.exit(17); }
-`);
-  await chmod(browser, 0o755);
-  const report = await cliProbe(input, input.bytes, input.expected, { TABGRAD_BROWSER: "Chrome", TABGRAD_CHROME: browser });
+  const report = await probePackageBrowser(input, "exit");
   assert.equal(report.failure.code, "BROWSER_FAILED");
   assert.equal(report.failure.phase, "Chrome-direct");
   assert.equal(report.failure.browser.kind, "browser-process");
+  assert.equal(report.failure.browser.stage, "candidate");
+  assert.equal(report.failure.browser.assetFailure, null);
   assert.equal(report.failure.browser.exitCode, 17);
   assert.equal(report.failure.browser.profileCleanupFailed, false);
   assert.equal(report.failure.browser.terminationFailed, false);
+  assert.equal(report.failure.browser.processExitFailed, false);
+  assert.equal(report.failure.browser.diagnosticClosureFailed, false);
   assert.ok(report.checks.includes("static-inventory"));
   assert.deepEqual(report.profiles, []);
+});
+
+function probePackageBrowser(input, mode) {
+  const loader = new URL("../../fixtures/package-browser-launcher.mjs", import.meta.url);
+  return cliProbe(input, input.bytes, input.expected, { TABGRAD_BROWSER: "Chrome", TABGRAD_TEST_BROWSER_MODE: mode },
+    driver, { preload: loader.href, privateMarker: "tabgrad-private-fixture-marker" });
+}
+
+test("package asset reports distinguish candidate and dtype failures without raw request paths", async context => {
+  const input = await packageFixture(context, { fullRuntime: true });
+  for (const [mode, stage] of [["candidate", "candidate"], ["dtype", "dtype-conformance"]]) {
+    const report = await probePackageBrowser(input, mode);
+    assert.equal(report.failure.phase, "Chrome-direct");
+    assert.equal(report.failure.browser.stage, stage);
+    assert.equal(report.failure.browser.kind, "asset-loading");
+    assert.deepEqual(report.failure.browser.assetFailure,
+      { status: 404, source: "distribution", resource: null, phase: "application-started" });
+    assert.equal(report.failure.browser.profileCleanupFailed, false);
+    assert.deepEqual(report.profiles, []);
+  }
 });

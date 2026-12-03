@@ -181,8 +181,8 @@ function fixtureBrowser(script, onArguments = undefined) {
 }
 
 async function runFixtureBrowser(script, options = {}) {
-  const { onArguments, ...runOptions } = options;
-  const server = await startBrowserServer(["runtime/runtime.html"]);
+  const { onArguments, serverOptions, ...runOptions } = options;
+  const server = await startBrowserServer(["runtime/runtime.html"], serverOptions);
   try {
     return await runBrowserPage({
       applicationTimeoutMilliseconds: 500,
@@ -695,6 +695,53 @@ await post("/__result", { ok: true });
     }),
   );
 });
+
+test("the rejection records the registered asset even after the request history fills", async () => {
+  await assert.rejects(runFixtureBrowser(`
+await fetch(pageUrl);
+await Promise.all(Array.from({ length: 64 }, () => fetch(new URL("/optional-fixture.txt", pageUrl))));
+await post("/__phase", { phase: "application-started" });
+await fetch(new URL("/runtime/missing-oracle.json?private=fixture", pageUrl));
+setInterval(() => {}, 1_000);
+`, { serverOptions: { assets: ["runtime/missing-oracle.json"] } }),
+  expectBrowserFailure("asset-loading", error => {
+    assert.equal(error.diagnostics.requestsTruncated, true);
+    assert.deepEqual(error.diagnostics.assetFailure, { status: 404, source: "fixture",
+      resource: "/runtime/missing-oracle.json", phase: "application-started" });
+  }));
+});
+
+for (const hideExit of [false, true]) {
+  test(hideExit ? "process exit and diagnostic closure failures retain both causes" : "diagnostic closure failure is visible on its own", async context => {
+    const emit = ChildProcess.prototype.emit;
+    context.mock.method(ChildProcess.prototype, "emit", function(event, ...args) {
+      if (this.spawnargs?.[3]?.includes("tabgrad-close-notification-fixture")
+        && (event === "close" || (hideExit && event === "exit"))) return true;
+      return emit.call(this, event, ...args);
+    });
+    await assert.rejects(runFixtureBrowser(`
+// tabgrad-close-notification-fixture
+await fetch(pageUrl);
+await post("/__result", { ok: true });
+setInterval(() => {}, 1_000);
+`), expectBrowserFailure("browser-termination", error => {
+      assert.equal(error.diagnostics.lastPhase, "result-received");
+      assert.equal(error.diagnostics.cleanupFailure, null);
+      assert.match(error.diagnostics.diagnosticClosureFailure, /local diagnostic handle closure timed out after 2000 ms/);
+      if (hideExit) {
+        assert.match(error.diagnostics.processExitFailure, /process exit after SIGKILL timed out after 2000 ms/);
+        assert.equal(error.diagnostics.terminationFailure, error.diagnostics.processExitFailure);
+        assert(error.cause instanceof AggregateError);
+        assert.deepEqual(error.cause.errors.map(cause => cause.message),
+          [error.diagnostics.processExitFailure, error.diagnostics.diagnosticClosureFailure]);
+      } else {
+        assert.equal(error.diagnostics.processExitFailure, null);
+        assert.equal(error.diagnostics.terminationFailure, error.diagnostics.diagnosticClosureFailure);
+        assert.equal(error.cause.message, error.diagnostics.diagnosticClosureFailure);
+      }
+    }));
+  });
+}
 
 test("cleanup failure does not replace the primary browser failure", async () => {
   await assert.rejects(
