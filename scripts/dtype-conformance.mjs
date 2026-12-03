@@ -158,6 +158,13 @@ export async function runDTypeConformance({ browser, executable, version, langua
         }
       }
     }
+    if (splitComparisons) {
+      const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+      for (const grid of [false, true]) {
+        assert.deepEqual(observations.filter(result => result.grid === grid).map(result => result.comparison), expected,
+          `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+      }
+    }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")
       || path.includes("/frontends/python/") || path.endsWith("/python.js") || path.endsWith("/python/bootstrap.py")),
     "Direct JavaScript conformance must not load the Python frontend or interpreter.");
