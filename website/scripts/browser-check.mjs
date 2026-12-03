@@ -15,11 +15,29 @@ import { exampleSource } from "../src/playground/presets.ts";
 import { inlineCodeParts } from "../src/playground/inline-code.ts";
 const fixture = "website-smoke.html";
 const distributionDirectory = join(websiteRoot, "dist");
-const layoutPlan = {
-  routes: (await outputFiles(distributionDirectory)).filter(file => file.endsWith(".html"))
-    .map(file => "/" + file.replace(/index\.html$/, "")),
-  widths: [320, 768, 1280],
-};
+const applicationTimeoutMilliseconds = 150_000;
+const routesPerLayoutBatch = 128;
+const layoutWidths = [320, 768, 1280];
+const routes = (await outputFiles(distributionDirectory)).filter(file => file.endsWith(".html"))
+  .map(file => "/" + file.replace(/(^|\/)index\.html$/, "$1")).sort();
+assert.ok(routes.length > 0, "Build the website before checking its route inventory");
+assert.equal(new Set(routes).size, routes.length, "the route inventory must be unique");
+
+/** @param {string[]} batchRoutes */
+function viewportPairs(batchRoutes) {
+  return batchRoutes.flatMap(path => layoutWidths.map(width => ({ path, width })));
+}
+
+const layoutBatches = [];
+const layoutManifests = new Map();
+for (let offset = 0; offset < routes.length; offset += routesPerLayoutBatch) {
+  const name = `website-layout-${layoutBatches.length + 1}`;
+  const batchRoutes = routes.slice(offset, offset + routesPerLayoutBatch);
+  layoutBatches.push({ page: `${name}.html`, routes: batchRoutes });
+  layoutManifests.set(`/${name}.json`, Buffer.from(JSON.stringify({ routes: batchRoutes, widths: layoutWidths })));
+}
+const fixtureNames = [fixture, ...layoutBatches.map(batch => batch.page)];
+const fixturePaths = new Set(fixtureNames.map(name => join(repositoryRoot, "js-tests", "browser", name)));
 const requestedAssets = new Set();
 const native = nativeAssets(process.env.TABGRAD_WEBSITE_NATIVE_ORIGIN, distributionDirectory);
 const prepared = JSON.parse(await readFile(join(websiteRoot, ".generated/site-data.json"), "utf8"));
@@ -60,11 +78,12 @@ const diagnosticsPath = `/playground/executor-${sha256(diagnosticsSource)}.worke
  * @param {string} path @returns {Promise<Buffer>}
  */
 async function readAsset(path) {
+  if (fixturePaths.has(path)) return readFile(join(websiteRoot, "tests/browser.html"));
+  const layoutManifest = layoutManifests.get("/" + relative(distributionDirectory, path).replaceAll("\\", "/"));
+  if (layoutManifest) return layoutManifest;
   if (path === join(websiteRoot, "dist/__example_checks.mjs")) return readFile(join(websiteRoot, "tests/example-checks.mjs"));
-  if (path.endsWith("/js-tests/browser/" + fixture)) return readFile(join(websiteRoot, "tests/browser.html"));
   if (path === join(websiteRoot, "dist", diagnosticsPath.slice(1))) return Buffer.from(diagnosticsSource);
   if (path === join(websiteRoot, "dist/__diagnostics-worker.json")) return Buffer.from(JSON.stringify({url:diagnosticsPath}));
-  if (path === join(websiteRoot, "dist/__routes.json")) return Buffer.from(JSON.stringify(layoutPlan));
   if (path === join(websiteRoot, "dist/__release-support.json")) return Buffer.from(JSON.stringify(supportExpectation));
   if (path === join(websiteRoot, "dist/__examples.json")) {
     const catalog = JSON.parse(await readFile(join(websiteRoot, "src/playground/examples.json"), "utf8"));
@@ -80,19 +99,19 @@ async function readAsset(path) {
   if (native.read) return native.read(path);
   return readFile((await stat(path)).isDirectory() ? join(path, "index.html") : path);
 }
-const server = await startBrowserServer([fixture], {
+const server = await startBrowserServer(fixtureNames, {
   distributionDirectory, readAsset,
   assetHeaders(path, body) {
     // The fixture drives the app; app and worker retain the preview's real CSP.
-    if (path === "/" + fixture || path === "/__examples.json") return { "content-type": contentType(path) };
-    if (native.read && ![diagnosticsPath, "/__diagnostics-worker.json", "/__routes.json", "/__blog-example.json", "/__requests.json", "/__example_checks.mjs", "/__release-support.json"].includes(path)) return native.headers(path);
+    if (fixtureNames.includes(path.slice(1)) || path === "/__examples.json") return { "content-type": contentType(path) };
+    if (native.read && !layoutManifests.has(path) && ![diagnosticsPath, "/__diagnostics-worker.json", "/__blog-example.json", "/__requests.json", "/__example_checks.mjs", "/__release-support.json"].includes(path)) return native.headers(path);
     const html = path.endsWith("/") || path.endsWith(".html");
     return { "content-type": contentType(html ? "index.html" : path), ...deliveryHeaders(path, html ? body.toString("utf8") : "") };
   },
 });
 try {
   if (process.argv.includes("--serve")) {
-    console.log(`${server.origin}/${fixture}`);
+    for (const page of fixtureNames) console.log(`${server.origin}/${page}`);
     process.once("SIGINT", () => server.close());
     process.once("SIGTERM", () => server.close());
   } else {
@@ -101,18 +120,34 @@ try {
       requestedAssets.clear();
       const executable = await resolveBrowser(browser);
       const version = browserVersion(executable);
-      const result = await runBrowserPage({ server, browser, executable, version, page: fixture,
-        applicationTimeoutMilliseconds: 150000,
+      const browserRun = { server, browser, executable, version, applicationTimeoutMilliseconds };
+      const interactionsStarted = performance.now();
+      const result = await runBrowserPage({ ...browserRun, page: fixture,
         validateResult(report) {
           assert.equal(report.passed, true, report.error);
           assert.equal(report.cases.length, 13);
-          assert.deepEqual(report.cases.at(-1).pageRender, layoutPlan.routes.flatMap(path =>
-            layoutPlan.widths.map(width => ({ path, width }))), "every emitted route was checked at every layout width");
           return report;
         },
       });
+      console.log(`${browser.name}: ${fixture} passed (${result.cases.length} cases in ${Math.round(performance.now() - interactionsStarted)} ms)`);
+      const pageRender = [];
+      let layoutMilliseconds = 0;
+      for (const batch of layoutBatches) {
+        console.log(`${browser.name}: ${batch.page} started (${batch.routes.length} routes)`);
+        const layout = await runBrowserPage({ ...browserRun, page: batch.page,
+          validateResult(report) {
+            assert.equal(report.passed, true, report.error);
+            assert.deepEqual(report.pageRender, viewportPairs(batch.routes), "every route in the batch was checked at every layout width");
+            return report;
+          },
+        });
+        pageRender.push(...layout.pageRender);
+        layoutMilliseconds += layout.layoutMilliseconds;
+        console.log(`${browser.name}: ${batch.page} passed (${layout.pageRender.length} static viewport checks in ${layout.layoutMilliseconds} ms)`);
+      }
+      assert.deepEqual(pageRender, viewportPairs(routes), "every emitted route was checked at every layout width");
+      Object.assign(result.cases.at(-1), { pageRender, layoutMilliseconds });
       reports.push({ browser: browser.name, version, result });
-      const { pageRender, layoutMilliseconds } = result.cases.at(-1);
       console.log(`${version}: website CPU integration passed (${pageRender.length} static viewport checks in ${layoutMilliseconds} ms)`);
     }
     await writeChanged(join(websiteRoot, `.generated/${native.read ? "native-" : ""}browser-check.json`), JSON.stringify(reports, null, 2) + "\n");

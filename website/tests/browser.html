@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Website CPU integration</title>
 <h1>Website CPU integration</h1><pre id="result">Running…</pre>
-<iframe title="Built website under test" src="/playground/" style="width:100%;height:700px"></iframe>
+<iframe title="Built website under test" style="width:100%;height:700px"></iframe>
 <script type="module">
 import { checkEditablePythonExamples } from '/__example_checks.mjs';
 // Test the built UI and its real released CPU artifacts, not a second executor.
@@ -829,8 +829,8 @@ async function checkBusyChooserFocus(frame) {
   frame.style.width = initialWidth;
   await until(() => frame.contentWindow.getComputedStyle(summary).display === 'none' ? chooser.open : !chooser.open, 'busy focus check restores initial layout');
 }
-try {
-  await phase("application-started");
+async function checkInteractive() {
+  frame.src = '/playground/';
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");
   await checkThemeAppearance(frame);
@@ -1542,15 +1542,24 @@ try {
   const sponsorshipNavigation = await checkSponsorshipNavigation(frame);
   frame.src = selectedExampleUrl;
   await until(() => frame.contentDocument?.querySelector('[data-example="matrix-products"][aria-pressed="true"]') && frame.contentDocument.querySelector('[data-run-language="javascript"][aria-selected="true"]') && frame.contentDocument.querySelector('[data-run-device="webgpu"][aria-pressed="true"]'), 'a fresh page restores selection from the address');
-
+  results.push({ name: "primary/project pages and documentation at ten widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });
   await phase("runtime-finished");
-  const pageRender = [];
-  const { routes: builtRoutes, widths: layoutWidths } = await (await fetch('/__routes.json')).json();
+  return { passed: true, cases: results };
+}
+
+async function checkLayout() {
+  const manifest = window.location.pathname.replace(/\.html$/, '.json');
+  const { routes: builtRoutes, widths: layoutWidths } = await (await fetch(manifest)).json();
   assert(Array.isArray(builtRoutes) && builtRoutes.length > 0, 'the render inventory comes from the built HTML files');
+  await phase("assets-loaded");
+  await phase("runtime-started");
+  frame.style.width = `${layoutWidths.at(-1)}px`;
+  const pageRender = [];
   const layoutStarted = performance.now();
   for (const path of builtRoutes) {
+    const previous = frame.contentDocument;
     frame.src = path;
-    await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('h1'), `built page ${path}`);
+    await until(() => frame.contentDocument !== previous && frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('h1'), `built page ${path}`);
     const document = frame.contentDocument;
     await document.fonts.ready;
     for (const source of document.querySelectorAll('details.diagram-source')) {
@@ -1580,13 +1589,17 @@ try {
     }
   }
   const layoutMilliseconds = Math.round(performance.now() - layoutStarted);
-  results.push({ name: "primary/project pages and documentation at ten widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, pageRender, layoutMilliseconds, footerNavigation, sponsorshipNavigation });
-  const report = { passed: true, cases: results };
-  document.querySelector("#result").textContent = JSON.stringify(report, null, 2);
-  if (token) await fetch(`/__result?token=${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify(report) });
-} catch (error) {
-  const report = { passed: false, error: String(error), cases: results };
-  document.querySelector("#result").textContent = JSON.stringify(report, null, 2);
-  if (token) await fetch(`/__result?token=${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify(report) });
+  await phase("runtime-finished");
+  return { passed: true, pageRender, layoutMilliseconds };
 }
+
+let report;
+try {
+  await phase("application-started");
+  report = window.location.pathname.startsWith('/website-layout-') ? await checkLayout() : await checkInteractive();
+} catch (error) {
+  report = { passed: false, error: String(error), cases: results };
+}
+document.querySelector("#result").textContent = JSON.stringify(report, null, 2);
+if (token) await fetch(`/__result?token=${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify(report) });
 </script></html>

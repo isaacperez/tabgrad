@@ -385,7 +385,7 @@ checks follow the existing `TABGRAD_BROWSER`, `TABGRAD_CHROME` and
 | `npm --prefix website run test:browser` | Run the built UI's eight CPU examples and lifecycle/error controls in installed Chrome and Firefox |
 | `npm --prefix website run test:gpu` | Explicit physical WebGPU check of the built UI: eight JavaScript/Python programs, public resource feedback, cancellation and recovery; installed nonfallback Chrome by default (`TABGRAD_BROWSER`), secure isolated loopback hosting; unavailable hardware fails |
 | `npm --prefix website run test:cdn` | Explicit live-network check of the documented JavaScript and Python HTML/CPU examples against jsDelivr in installed Chrome and Firefox |
-| `node website/scripts/browser-check.mjs --serve` | Expose the same test fixture on an ephemeral loopback port for interactive browser inspection |
+| `node website/scripts/browser-check.mjs --serve` | Expose the CPU integration and static layout fixtures on an ephemeral loopback port for interactive browser inspection |
 
 `test:cdn` reads the exact HTML block from the browser package guide and adds
 only test reporting after its cleanup. A controlled module that throws on
