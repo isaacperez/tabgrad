@@ -10,6 +10,7 @@
 
       const parameters = new URLSearchParams(location.search);
       const token = parameters.get("token");
+      const scenario = parameters.get("scenario");
       const lifetime = new AbortController();
       const worker = new Worker("/python/python-worker.mjs", { type: "module" });
       const channel = new MessageChannel();
@@ -56,7 +57,7 @@
         await send("/__phase", { phase: "application-started" });
         worker.postMessage({ port: channel.port2,
           disableJspi: parameters.get("jspi") === "disabled",
-          variant: parameters.get("variant") ?? "simd128", gate }, [channel.port2]);
+          variant: parameters.get("variant") ?? "simd128", gate, scenario }, [channel.port2]);
         const environment = await ready;
         await send("/__phase", { phase: "assets-loaded" });
         const preparing = client.runPythonAsync("pass");
@@ -142,10 +143,11 @@ assert session.diagnostics().liveRequestLeases == 0
           await client.close();
         }
         const result = await finished;
+        if (result.scenario !== scenario) throw new Error("Worker completed a different scenario.");
         if (output.join("\n") !== "[4.0, 6.0]") throw new Error("Unexpected printed result.");
         await send("/__phase", { phase: "runtime-finished" });
         await send("/__result", { ok: true, ...environment, answer: result.answer,
-          selectedVariant: result.selectedVariant, gated: gate !== undefined });
+          selectedVariant: result.selectedVariant, gated: gate !== undefined, scenario: result.scenario });
       } catch (error) {
         failed(error);
         await send("/__result", { ok: false, error: { message: String(error), stack: error?.stack } });
