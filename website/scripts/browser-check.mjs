@@ -14,8 +14,14 @@ import { integrationGuides } from "./integration-files.mjs";
 import { exampleSource } from "../src/playground/presets.ts";
 import { inlineCodeParts } from "../src/playground/inline-code.ts";
 const fixture = "website-smoke.html";
+const distributionDirectory = join(websiteRoot, "dist");
+const layoutPlan = {
+  routes: (await outputFiles(distributionDirectory)).filter(file => file.endsWith(".html"))
+    .map(file => "/" + file.replace(/index\.html$/, "")),
+  widths: [320, 768, 1280],
+};
 const requestedAssets = new Set();
-const native = nativeAssets(process.env.TABGRAD_WEBSITE_NATIVE_ORIGIN, join(websiteRoot, "dist"));
+const native = nativeAssets(process.env.TABGRAD_WEBSITE_NATIVE_ORIGIN, distributionDirectory);
 const prepared = JSON.parse(await readFile(join(websiteRoot, ".generated/site-data.json"), "utf8"));
 assert.equal(prepared.runtimeVersion, runtimeVersion, "Build the selected website before browser qualification");
 const releaseData = await loadReleaseData(repositoryRoot, runtimeVersion, { release: releaseInput?.release,
@@ -58,10 +64,7 @@ async function readAsset(path) {
   if (path.endsWith("/js-tests/browser/" + fixture)) return readFile(join(websiteRoot, "tests/browser.html"));
   if (path === join(websiteRoot, "dist", diagnosticsPath.slice(1))) return Buffer.from(diagnosticsSource);
   if (path === join(websiteRoot, "dist/__diagnostics-worker.json")) return Buffer.from(JSON.stringify({url:diagnosticsPath}));
-  if (path === join(websiteRoot, "dist/__routes.json")) {
-    const files = await outputFiles(join(websiteRoot, "dist"));
-    return Buffer.from(JSON.stringify(files.filter(file => file.endsWith(".html")).map(file => "/" + file.replace(/index\.html$/, ""))));
-  }
+  if (path === join(websiteRoot, "dist/__routes.json")) return Buffer.from(JSON.stringify(layoutPlan));
   if (path === join(websiteRoot, "dist/__release-support.json")) return Buffer.from(JSON.stringify(supportExpectation));
   if (path === join(websiteRoot, "dist/__examples.json")) {
     const catalog = JSON.parse(await readFile(join(websiteRoot, "src/playground/examples.json"), "utf8"));
@@ -78,7 +81,7 @@ async function readAsset(path) {
   return readFile((await stat(path)).isDirectory() ? join(path, "index.html") : path);
 }
 const server = await startBrowserServer([fixture], {
-  distributionDirectory: join(websiteRoot, "dist"), readAsset,
+  distributionDirectory, readAsset,
   assetHeaders(path, body) {
     // The fixture drives the app; app and worker retain the preview's real CSP.
     if (path === "/" + fixture || path === "/__examples.json") return { "content-type": contentType(path) };
@@ -100,10 +103,17 @@ try {
       const version = browserVersion(executable);
       const result = await runBrowserPage({ server, browser, executable, version, page: fixture,
         applicationTimeoutMilliseconds: 150000,
-        validateResult(report) { assert.equal(report.passed, true, report.error); assert.equal(report.cases.length, 13); return report; },
+        validateResult(report) {
+          assert.equal(report.passed, true, report.error);
+          assert.equal(report.cases.length, 13);
+          assert.deepEqual(report.cases.at(-1).pageRender, layoutPlan.routes.flatMap(path =>
+            layoutPlan.widths.map(width => ({ path, width }))), "every emitted route was checked at every layout width");
+          return report;
+        },
       });
       reports.push({ browser: browser.name, version, result });
-      console.log(`${version}: website CPU integration passed`);
+      const { pageRender, layoutMilliseconds } = result.cases.at(-1);
+      console.log(`${version}: website CPU integration passed (${pageRender.length} static viewport checks in ${layoutMilliseconds} ms)`);
     }
     await writeChanged(join(websiteRoot, `.generated/${native.read ? "native-" : ""}browser-check.json`), JSON.stringify(reports, null, 2) + "\n");
     await server.close();
