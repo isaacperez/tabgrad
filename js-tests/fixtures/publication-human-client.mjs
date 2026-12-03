@@ -1,6 +1,7 @@
 /** Controlled external effects around the actual human child implementation. */
 import assert from "node:assert/strict";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import fs, { appendFile, readFile, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { runHumanClient } from "../../scripts/publication-human.mjs";
 import { identifyPublicationClient, runPublicationProcess } from "../../scripts/publication-client.mjs";
@@ -23,7 +24,24 @@ process.send = (message, callback) => {
   return sent;
 };
 
+function modelOwnedDirectoryMode(directory) {
+  const lstat = fs.lstat;
+  fs.lstat = async (path, ...options) => {
+    const stats = await lstat(path, ...options);
+    if (path === directory && options.length === 0 && stats.isDirectory() && !stats.isSymbolicLink()) {
+      stats.mode = (stats.mode & ~0o777) | 0o700;
+    }
+    return stats;
+  };
+  syncBuiltinESMExports();
+  return () => {
+    fs.lstat = lstat;
+    syncBuiltinESMExports();
+  };
+}
+
 process.once("message", async message => {
+  let restoreLstat;
   try {
     assert.equal(process.env.GH_TOKEN, undefined); assert.equal(process.env.GITHUB_TOKEN, undefined);
     assert.equal(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, undefined); assert.equal(process.env.NODE_OPTIONS, undefined);
@@ -33,6 +51,12 @@ process.once("message", async message => {
         undefined, "human-terminal-exit");
       receipt.status = "passed"; receipt.cleanup = "completed";
       send({ kind: "receipt", session: message.session, receipt }); process.disconnect(); return;
+    }
+    // This fake-only child exercises the downstream POSIX publication flow.
+    // Preserve the actual Windows mode in the refusal control and terminal tests.
+    if (process.platform === "win32" && typeof message?.directory === "string" &&
+        !config.useHostDirectoryMode && !config.actual && !config.terminal && !config.webTerminal) {
+      restoreLstat = modelOwnedDirectoryMode(message.directory);
     }
     await runHumanClient(message, {
       identifyClient: async (...args) => {
@@ -75,5 +99,12 @@ process.once("message", async message => {
         return result();
       },
     });
-  } catch { process.exitCode = 1; if (process.connected) process.disconnect(); }
+  } catch (error) {
+    process.exitCode = 1;
+    try {
+      if (config.useHostDirectoryMode && error?.code === "PUBLICATION_HUMAN_DIRECTORY") {
+        await trace("directory-mode-rejected");
+      }
+    } finally { if (process.connected) process.disconnect(); }
+  } finally { restoreLstat?.(); }
 });

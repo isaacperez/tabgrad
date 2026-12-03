@@ -4,6 +4,7 @@ import * as io from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
+import { createFixtureLink, directoryAliasType } from "../../fixtures/filesystem-links.mjs";
 import { canonicalBytes, sha256 } from "../../../scripts/release-record-data.mjs";
 import { publicationRecordConfig } from "../../../scripts/publication-controller.mjs";
 import { historyContext, historyDispatch, historyInputLimit, materializeHistory,
@@ -171,11 +172,15 @@ test("existing destinations and foreign files survive failure", async t => {
 
 test("preparation cannot add outputs to its selected original directory, including aliases", async t => {
   const f = await fixture(t), alias = join(f.root, "alias");
-  await io.symlink(f.directory, alias);
   const before = await io.readdir(f.directory);
-  for (const output of [f.directory, join(f.directory, "prepared"), join(alias, "prepared")]) {
+  for (const output of [f.directory, join(f.directory, "prepared")]) {
     await assert.rejects(prepareHistory({ ...f, output, source, expiresAt, now }), /PUBLICATION_HISTORY_OUTPUT/);
   }
+  await t.test("rejects output through a directory alias", async linkTest => {
+    if (!await createFixtureLink(linkTest, f.directory, alias, directoryAliasType)) return;
+    const output = join(alias, "prepared");
+    await assert.rejects(prepareHistory({ ...f, output, source, expiresAt, now }), /PUBLICATION_HISTORY_OUTPUT/);
+  });
   assert.deepEqual(await io.readdir(f.directory), before);
 });
 
@@ -185,9 +190,11 @@ test("the shared reader rejects symlinks, nonregular, changed and unrecognized o
   await io.writeFile(path, "changed");
   await assert.rejects(prepareHistory({ ...f, source, expiresAt, now }), /PUBLICATION_HISTORY_CHANGED/);
   await io.rm(path);
-  await io.symlink(join(f.root, "absent"), path);
-  await assert.rejects(prepareHistory({ ...f, source, expiresAt, now }), /PUBLICATION_INPUT_INVALID/);
-  await io.rm(path);
+  await t.test("rejects a linked original", async linkTest => {
+    if (!await createFixtureLink(linkTest, join(f.root, "absent"), path, "file")) return;
+    await assert.rejects(prepareHistory({ ...f, source, expiresAt, now }), /PUBLICATION_INPUT_INVALID/);
+    await io.rm(path);
+  });
   await io.mkdir(path);
   await assert.rejects(prepareHistory({ ...f, source, expiresAt, now }), /PUBLICATION_INPUT_INVALID/);
   await io.rm(path, { recursive: true });
