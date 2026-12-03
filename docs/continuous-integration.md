@@ -131,9 +131,10 @@ substitute. Physical GPU and live-CDN qualification remain explicit checks.
 
 After runtime and representative interaction checks, the CPU fixture checks
 static geometry at three widths for every emitted route. It observes the
-iframe's actual viewport before reading geometry. Representative checks still
-wait for rendering when they exercise paint or resize effects. The browser
-driver compares the complete route and width report with the output inventory.
+iframe's actual viewport before reading geometry. Pages with a runner still
+wait for rendering because the editor and chooser update on resize, as do
+representative checks that exercise paint or resize effects. The browser driver
+compares the complete route and width report with the output inventory.
 
 Ordinary checks use the reserved origin `https://example.invalid/` without
 hosting secrets or artifact publication. An explicitly enabled manual main run
