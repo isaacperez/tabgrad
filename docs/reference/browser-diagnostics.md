@@ -55,6 +55,9 @@ Then compare three sources:
    observations before cancellation and cleanup. Top-level `process`,
    `processExitFailure`, `diagnosticClosureFailure` and `cleanupFailure`
    describe the process, diagnostic channel and profile cleanup separately.
+   The process join observes the child's `exit` event. Local diagnostic
+   closure observes `close` on the stderr receiver, even after a failed
+   process join.
    `terminationFailure` still reports the first failure of the first two.
 
 A required asset rejection also reports `assetFailure` with its HTTP status,
