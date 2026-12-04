@@ -42,7 +42,11 @@ for (const name of ["fallback", "registry", "candidate", "cleanup"]) test(`pre-p
 test("collection rejects overlapping output or foreign repository before any consumer execution", async t => {
   const f = await releasePreparationFixture(t); let calls = 0;
   const ports = { ...options(f), run: async () => { calls++; } };
-  await assert.rejects(collectReleaseQualification(f.data, join(f.data, "output"), {}, ports), { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  const nested = join(f.data, "output");
+  for (const output of [f.data, nested]) {
+    await assert.rejects(collectReleaseQualification(f.data, output, {}, ports), { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  }
+  await assert.rejects(readdir(nested), { code: "ENOENT" });
   await assert.rejects(collectReleaseQualification(f.data, join(f.directory, "physical"), {}, { ...ports, repository: "other/repository" }),
     { code: "PUBLICATION_PHYSICAL_REPOSITORY" }); assert.equal(calls, 0);
 });
@@ -81,6 +85,15 @@ test("post-npm collection performs a separate registry installation and construc
     checks: ["exact-registry-metadata", "channel", "dependency-boundary", "downloaded-archive-identity", "approved-cache-population",
       "named-registry-installation", "consumed-archive-integrity", "installed-inventory"] };
   const output = join(f.directory, "registry-physical");
+  const nested = join(f.root, "output");
+  let rejectedCalls = 0;
+  for (const overlap of [f.root, nested]) {
+    await assert.rejects(collectRegistryQualification(f.root, overlap, {}, {
+      ...options(f), run: async () => { rejectedCalls++; },
+    }), { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  }
+  assert.equal(rejectedCalls, 0);
+  await assert.rejects(readdir(nested), { code: "ENOENT" });
   await collectRegistryQualification(f.root, output, {}, { ...options(f), run: async (_file, args) => {
     assert.ok(args.includes("--registry-plan")); assert.equal(args.includes("--tarball"), false);
     const registryPlan = JSON.parse(await readFile(args[args.indexOf("--registry-plan") + 1]));
