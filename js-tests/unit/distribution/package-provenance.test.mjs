@@ -245,7 +245,8 @@ test("null or multiple client results never become verified evidence", async con
 test("CLI diagnostics exclude input paths and raw client failures", async context => {
   const f = await provenanceFixture(context); f.model.mode = "reject"; await f.save();
   const planPath = join(f.directory, "private-plan.json"); await writeFile(planPath, JSON.stringify(f.paths.plan));
-  const x = spawnSync(process.execPath, ["scripts/package-provenance.mjs", planPath, f.paths.archive, f.paths.inventory,
+  const preload = `data:text/javascript,${encodeURIComponent(f.adapterSetup)}`;
+  const x = spawnSync(process.execPath, ["--import", preload, "scripts/package-provenance.mjs", planPath, f.paths.archive, f.paths.inventory,
     f.paths.staticDirectory, f.paths.archiveBundle, f.paths.inventoryBundle, f.paths.trustRoot, f.paths.ciEvidence],
   { encoding: "utf8" });
   assert.equal(x.status, 1); assert.equal(x.stderr, "");
