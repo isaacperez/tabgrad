@@ -55,6 +55,8 @@ export const browserDefinitions = Object.freeze([
   {
     name: "Firefox",
     environmentVariable: "TABGRAD_FIREFOX",
+    // Applying a pending update can hand off the process before the fixture runs.
+    environment: { MOZ_DISABLE_UPDATE_PROCESSING: "1" },
     candidates: process.platform === "darwin"
       ? ["/Applications/Firefox.app/Contents/MacOS/firefox"]
       : ["/usr/bin/firefox"],
@@ -614,6 +616,7 @@ export async function runBrowserPage({
   registration.result.catch(() => {});
 
   const child = spawn(executable, browser.argumentsFor(profile, url.href), {
+    env: { ...process.env, ...browser.environment },
     stdio: ["ignore", "ignore", "pipe"],
   });
   const processState = { error: null, exitCode: null, signal: null, spawnObserved: false };

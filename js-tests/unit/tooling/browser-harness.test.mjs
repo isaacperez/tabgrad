@@ -199,6 +199,28 @@ async function runFixtureBrowser(script, options = {}) {
   }
 }
 
+test("only disposable Firefox page processes suppress startup updates", async () => {
+  const key = "MOZ_DISABLE_UPDATE_PROCESSING";
+  const inherited = process.env[key];
+  process.env[key] = "parent-value";
+  try {
+    const script = `
+      await fetch(pageUrl);
+      await post("/__result", { updateProcessing: process.env.MOZ_DISABLE_UPDATE_PROCESSING });
+    `;
+    for (const [name, expected] of [["Firefox", "1"], ["Chrome", "parent-value"]]) {
+      const definition = browserDefinitions.find(candidate => candidate.name === name);
+      const { argumentsFor } = fixtureBrowser(script);
+      const result = await runFixtureBrowser(script, { browser: { ...definition, argumentsFor } });
+      assert.deepEqual(result, { updateProcessing: expected });
+      assert.equal(process.env[key], "parent-value");
+    }
+  } finally {
+    if (inherited === undefined) delete process.env[key];
+    else process.env[key] = inherited;
+  }
+});
+
 function expectBrowserFailure(expectedKind, inspect = undefined) {
   return (error) => {
     assert(error instanceof BrowserRunError);

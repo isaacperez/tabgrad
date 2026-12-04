@@ -176,6 +176,11 @@ apply only to the launched test instance; they do not change the user's browser
 settings, GPU selection or sandbox. On macOS, the same instance uses a mock
 keychain rather than depending on access to the user's real keychain.
 
+The harness sets [`MOZ_DISABLE_UPDATE_PROCESSING`](https://bugzilla.mozilla.org/show_bug.cgi?id=2055849)
+for disposable Firefox page processes. A pending browser update can take over
+startup before Firefox opens the test page. This setting applies to the test
+process's startup. Ordinary Firefox launches handle updates as usual.
+
 The browser sequence also checks the Python script binding with the locked
 Pyodide assets from `node_modules/pyodide/`. Each browser runs ordinary Python
 observation and lifecycle checks in two fresh profiles: unmodified JSPI
