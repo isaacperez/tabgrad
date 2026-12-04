@@ -64,11 +64,11 @@ own runtime handles and release them when their Python owners disappear.
 Pending arithmetic and accepted observations also retain the storage they
 need. Its final owner releases it once, after applicable physical work ends.
 
-Existing addition still requires exactly equal shapes. Views with the same
-element count but different shapes cannot be added until explicitly viewed to
-the same shape. Addition creates independent output storage. Observation uses
-the existing `tolist()` or asynchronous `toArray()` entry and returns owned
-copies, so changing a returned container cannot mutate shared storage.
+Contiguous float32 views can be added when their shapes
+[broadcast](python-tensors.md#admit-addition). Adding a `(2, 1)` view to a
+`(1, 3)` view produces a `(2, 3)` result. Addition creates independent output
+storage. Observing with `tolist()` or asynchronous `toArray()` returns an owned
+copy, so changing a returned container cannot mutate shared storage.
 
 Within a managed Python entry, the browser integration suite exercises:
 

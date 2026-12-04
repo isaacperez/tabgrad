@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "version": "0.8.0",
+  "baseline": "57d4384dc2d7ec9dd312e6cdd6db33a76e5ca9a4",
+  "documents": [
+    {
+      "source": "docs/reference/tensor-view.md",
+      "baselineSha256": "9f1499d532dcc501b7ca855b3b3f3910c01250a4cea3c9268503a4963924c6b3",
+      "replacements": [
+        {
+          "find": "Existing addition still requires exactly equal shapes. Views with the same\nelement count but different shapes cannot be added until explicitly viewed to\nthe same shape. Addition creates independent output storage. Observation uses\nthe existing `tolist()` or asynchronous `toArray()` entry and returns owned\ncopies, so changing a returned container cannot mutate shared storage.",
+          "replace": "Contiguous float32 views can be added when their shapes\n[broadcast](python-tensors.md#admit-addition). Adding a `(2, 1)` view to a\n`(1, 3)` view produces a `(2, 3)` result. Addition creates independent output\nstorage. Observing with `tolist()` or asynchronous `toArray()` returns an owned\ncopy, so changing a returned container cannot mutate shared storage."
+        }
+      ]
+    },
+    {
+      "source": "docs/reference/functional-gradients.md",
+      "baselineSha256": "500480e42b41103d0c1b4bc9a6b21fa7566c22b1f23e7ddf7026beb38dbaa89f",
+      "replacements": [
+        {
+          "find": "This reference defines differentiation through contiguous CPU or WebGPU float32 addition,\nmultiplication, [2D matrix products](tensor-matmul.md), total sum, shape-only\nviews and [index selection](python-tensors.md#select-values-along-an-axis).\nIt is for Python and JavaScript\nusers who need gradients of one output with respect to named inputs. The result\nis a vector-Jacobian product: an incoming tensor weights the output elements,\nand the returned tensors describe that weighted output's sensitivity to each\nrequested input. The runtime does not construct a full Jacobian matrix.",
+          "replace": "This reference defines differentiation through contiguous CPU or WebGPU float32 addition,\nmultiplication, [2D matrix products](tensor-matmul.md), total sum, shape-only\nviews, [index selection](python-tensors.md#select-values-along-an-axis) and the\nselected branches of [`where`](python-tensors.md#select-with-a-boolean-mask).\nThe boolean mask has no gradient.\n\nPython and JavaScript can compute gradients of one output with respect to\nnamed inputs. The result is a vector-Jacobian product. An incoming tensor\nweights the output elements, and the returned tensors describe that weighted\noutput's sensitivity to each requested input. The runtime does not construct\na full Jacobian matrix."
+        }
+      ]
+    },
+    {
+      "source": "docs/reference/backward-gradients.md",
+      "baselineSha256": "924d9df52c221001aaf154a7dabd41a1fb8f9ed71c68a74e3751c71a43d967e1",
+      "replacements": [
+        {
+          "find": "This reference defines first-order backward and gradient associations for\ncontiguous CPU or WebGPU float32 addition, multiplication, [2D matrix products](tensor-matmul.md),\ntotal sum, shape-only views, [index selection](python-tensors.md#select-values-along-an-axis)\nand supported copy history. The [gradient-state architecture](../architecture/cpu-gradient-state.md)\nowns identity, retention, progress and cycle responsibilities; the\n[compatibility record](../compatibility.md#cpu-backward-evidence) bounds native correspondence.",
+          "replace": "This reference defines first-order backward and gradient associations for\ncontiguous CPU or WebGPU float32 addition, multiplication, [2D matrix products](tensor-matmul.md),\ntotal sum, shape-only views, [index selection](python-tensors.md#select-values-along-an-axis),\nthe selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask)\nand supported copy history. The boolean mask has no gradient. The\n[gradient-state architecture](../architecture/cpu-gradient-state.md)\nowns identity, retention, progress and cycle responsibilities; the\n[compatibility record](../compatibility.md#cpu-backward-evidence) bounds native correspondence."
+        }
+      ]
+    }
+  ]
+}

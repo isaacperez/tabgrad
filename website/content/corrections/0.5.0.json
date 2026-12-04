@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "version": "0.5.0",
+  "baseline": "8530655714fa048826736db83b92d038a504440c",
+  "documents": [
+    {
+      "source": "docs/reference/tensor-view.md",
+      "baselineSha256": "2d89e4fe4122beb30249f7306269bf24f4e4b087ec1e3d81f09e7787442d3c14",
+      "replacements": [
+        {
+          "find": "Existing addition still requires exactly equal shapes. Views with the same\nelement count but different shapes cannot be added until explicitly viewed to\nthe same shape. Addition creates independent output storage. Observation uses\nthe existing `tolist()` or asynchronous `toArray()` entry and returns owned\ncopies, so changing a returned container cannot mutate shared storage.",
+          "replace": "Contiguous float32 views can be added when their shapes\n[broadcast](python-tensors.md#admit-addition). Adding a `(2, 1)` view to a\n`(1, 3)` view produces a `(2, 3)` result. Addition creates independent output\nstorage. Observing with `tolist()` or asynchronous `toArray()` returns an owned\ncopy, so changing a returned container cannot mutate shared storage."
+        }
+      ]
+    }
+  ]
+}
