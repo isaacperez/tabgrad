@@ -4,15 +4,17 @@ import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
+import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
-const page = "dtype/conformance.html";
+export const dtypeConformancePage = "dtype/conformance.html";
 const compactOracleAsset = "helpers/compact-float-oracle.json";
 const promotionOracleAsset = "helpers/promotion-gt-oracle.json";
 const compactOraclePath = fileURLToPath(new URL(`../js-tests/browser/${compactOracleAsset}`, import.meta.url));
 const promotionOraclePath = fileURLToPath(new URL(`../js-tests/browser/${promotionOracleAsset}`, import.meta.url));
+const promotionOracleSource = new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url);
 const assets = ["dtype/conformance.mjs", "dtype/python-worker.mjs", "dtype/gpu-device.mjs", "dtype/restrict-gpu.mjs",
   "helpers/compact-float-cases.mjs", compactOracleAsset, "helpers/cpu-profile.mjs", "helpers/gpu-dispatch-cases.mjs",
-  "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", promotionOracleAsset,
+  "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", "helpers/comparison-batches.mjs", promotionOracleAsset,
   "helpers/integer-argmax-cases.mjs",
   "helpers/index-selection-cases.mjs",
   "helpers/bfloat16-cases.mjs", "helpers/float16-values.mjs", "helpers/float16-sum-cases.mjs", "helpers/float16-matrix-oracle.mjs",
@@ -55,15 +57,71 @@ export function validateCompactFloatOracle(profile, oracle) {
 
 /** Substitute only the oracle files owned by the shared conformance fixture. */
 export function startDTypeConformanceServer(compactOracleBytes, { distributionDirectory, crossOriginIsolation, reads }) {
-  return startBrowserServer([page], { assets, crossOriginIsolation, distributionDirectory,
+  return startBrowserServer([dtypeConformancePage], { assets, crossOriginIsolation, distributionDirectory,
     readAsset(path) {
       reads.push(path.split(sep).join("/"));
       if (path === promotionOraclePath) {
-        return readFile(new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url));
+        return readFile(promotionOracleSource);
       }
       return path === compactOraclePath ? compactOracleBytes : readFile(path);
     },
   });
+}
+
+function validateConformanceResult(result, parameters, expected) {
+  const { language, device, grid, dtype, booleanMask, integerArgmax, indexSelection, variant } = parameters;
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.deepEqual(
+    { language: result.language, device: result.device, grid: result.grid, dtype: result.dtype, booleanMask: result.booleanMask,
+      integerArgmax: result.integerArgmax, indexSelection: result.indexSelection },
+    { language, device, grid, dtype, booleanMask, integerArgmax, indexSelection },
+  );
+  assert.deepEqual(result.comparison, expected.comparison);
+  assert.deepEqual(result.cases, expected.cases);
+  for (const name of ["liveTensorHandles", "liveTensorValues", "liveAllocationBytes", "liveRequestLeases"]) {
+    assert.equal(result.final[name], 0, name);
+  }
+  if (language === "python") {
+    assert.equal(result.pyodide, "314.0.6");
+    assert.equal(result.worker, true);
+    assert.equal(result.jspiAvailable, false);
+  }
+  if (device === "webgpu") {
+    assert.equal(result.beforeClose.webgpu.adapter.isFallbackAdapter, false);
+    if (grid) assert.equal(result.beforeClose.webgpu.limits.maxComputeWorkgroupsPerDimension, 17);
+    assert.ok(result.beforeClose.webgpu.kernelCalls > 0, "Selected GPU performs the numerical work.");
+    assert.equal(result.beforeClose.kernelCalls, 0, "Selected GPU does not fall back to CPU kernels.");
+    assert.ok(result.beforeClose.webgpu.peakOwnedBufferBytes <= 128 * 1024 ** 2);
+    for (const name of ["ownedBufferBytes", "pendingSubmissions", "unknownCompletionBytes"]) {
+      assert.equal(result.final.webgpu[name], 0, name);
+    }
+  } else {
+    assert.equal(result.beforeClose.webgpu, null);
+    assert.ok(result.beforeClose.kernelCalls > 0);
+    if (variant !== undefined) assert.equal(result.beforeClose.selectedVariant, variant);
+  }
+}
+
+async function runConformanceProfile(browserOptions, parameters, expected) {
+  const { language, device, dtype, grid, booleanMask, integerArgmax, indexSelection, fractionBits, arithmetic, variant } = parameters;
+  const { comparison } = expected;
+  if (comparison !== undefined) {
+    const report = browserOptions.reportNote ?? (message => process.stdout.write(message));
+    const mode = grid ? "grid 17" : "unrestricted";
+    report(`${browserOptions.browser.name} Python WebGPU ${comparison.id} (${mode})\n`);
+  }
+  const result = await runBrowserPage({
+    ...browserOptions,
+    page: dtypeConformancePage,
+    parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
+      booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
+      ...(variant === undefined ? {} : { variant }),
+      ...(comparison === undefined ? {} : { comparison: comparison.id }) },
+    validateResult(result) { validateConformanceResult(result, parameters, expected); },
+  });
+  return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
+    variant: result.beforeClose.selectedVariant, cases: result.cases, beforeClose: result.beforeClose, final: result.final,
+    ...(result.comparison === undefined ? {} : { comparison: result.comparison }) };
 }
 
 /** Source and installed consumers share full-output and resource assertions. */
@@ -78,47 +136,34 @@ export async function runDTypeConformance({ browser, executable, version, langua
     ? JSON.parse(await readFile(new URL(`../js-tests/fixtures/${dtype}-oracle.json`, import.meta.url), "utf8")) : profile.oracle);
   const bytes = Buffer.from(JSON.stringify(oracle));
   const { sums, matrices } = compactArithmeticCases(arithmetic);
+  const cases = { construction: oracle.construction.words.length, pointwise: oracle.pointwise.left.length,
+    broadcasts: 10, oddDense: 2, channelCompositions: 1, totalSums: sums.length, matrixProducts: matrices.length };
+  const splitComparisons = language === "python" && device === "webgpu" && booleanMask;
+  const batches = splitComparisons
+    ? planPythonComparisonBatches(JSON.parse(await readFile(promotionOracleSource, "utf8"))) : [];
   const reads = [];
   const server = await startDTypeConformanceServer(bytes, { distributionDirectory,
     crossOriginIsolation: device === "webgpu", reads });
   const observations = [];
   try {
+    const browserOptions = { server, browser, executable, version, reportNote };
     for (const grid of device === "webgpu" ? [false, true] : [false]) {
-      await runBrowserPage({ server, browser, executable, version, page, parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic, booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
-        ...(variant === undefined ? {} : { variant }) }, reportNote,
-        validateResult(result) {
-          assert.equal(result.ok, true, JSON.stringify(result.error));
-          assert.equal(result.language, language); assert.equal(result.device, device);
-          assert.equal(result.grid, grid); assert.equal(result.dtype, dtype);
-          assert.equal(result.booleanMask, booleanMask);
-          assert.equal(result.integerArgmax, integerArgmax);
-          assert.equal(result.indexSelection, indexSelection);
-          assert.deepEqual(result.cases, { construction: oracle.construction.words.length, pointwise: oracle.pointwise.left.length,
-            broadcasts: 10, oddDense: 2, channelCompositions: 1, totalSums: sums.length, matrixProducts: matrices.length });
-          for (const name of ["liveTensorHandles", "liveTensorValues", "liveAllocationBytes", "liveRequestLeases"]) {
-            assert.equal(result.final[name], 0, name);
-          }
-          if (language === "python") {
-            assert.equal(result.pyodide, "314.0.6"); assert.equal(result.worker, true); assert.equal(result.jspiAvailable, false);
-          }
-          if (device === "webgpu") {
-            assert.equal(result.beforeClose.webgpu.adapter.isFallbackAdapter, false);
-            if (grid) assert.equal(result.beforeClose.webgpu.limits.maxComputeWorkgroupsPerDimension, 17);
-            assert.ok(result.beforeClose.webgpu.kernelCalls > 0, "Selected GPU performs the numerical work.");
-            assert.equal(result.beforeClose.kernelCalls, 0, "Selected GPU does not fall back to CPU kernels.");
-            assert.ok(result.beforeClose.webgpu.peakOwnedBufferBytes <= 128 * 1024 ** 2);
-            for (const name of ["ownedBufferBytes", "pendingSubmissions", "unknownCompletionBytes"]) {
-              assert.equal(result.final.webgpu[name], 0, name);
-            }
-          } else {
-            assert.equal(result.beforeClose.webgpu, null);
-            assert.ok(result.beforeClose.kernelCalls > 0);
-            if (variant !== undefined) assert.equal(result.beforeClose.selectedVariant, variant);
-          }
-          observations.push({ browser: browser.name, version, language, device, dtype, grid, variant: result.beforeClose.selectedVariant, cases: result.cases,
-            beforeClose: result.beforeClose, final: result.final });
-        },
-      });
+      const parameters = { language, device, dtype, fractionBits, grid, arithmetic, booleanMask, integerArgmax, indexSelection, variant };
+      const comparison = splitComparisons ? { id: "fixed", checks: 0 } : undefined;
+      observations.push(await runConformanceProfile(browserOptions, parameters, { cases, comparison }));
+      if (splitComparisons) {
+        const batchParameters = { ...parameters, booleanMask: false, integerArgmax: false, indexSelection: false };
+        for (const { id, checks } of batches) {
+          observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, comparison: { id, checks } }));
+        }
+      }
+    }
+    if (splitComparisons) {
+      const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+      for (const grid of [false, true]) {
+        assert.deepEqual(observations.filter(result => result.grid === grid).map(result => result.comparison), expected,
+          `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+      }
     }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")
       || path.includes("/frontends/python/") || path.endsWith("/python.js") || path.endsWith("/python/bootstrap.py")),

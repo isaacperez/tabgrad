@@ -75,7 +75,7 @@ export async function checkJavaScriptComparison(session, device, reference, grid
   } finally { for (const tensor of [indices, thresholds, mask, score, fallback, selected]) tensor.close(); }
 }
 
-export function pythonComparisonSource(device, reference) {
+export function pythonComparisonSource(device, reference, { includeFixedTail = true, expectedChecks } = {}) {
   return `
 import torch
 from json import loads
@@ -96,6 +96,7 @@ def check_comparisons():
         'wrapped_half': 1 - 2**-13, 'wrapped_bfloat': 1 - 2**-10,
         'negative_zero': -0., 'nan': nan, 'inf': inf, 'complex': 2 + 0j, 'string': '1',
     }
+    checked = 0
 
     def value(dtype, form, left):
         data = values[dtype][0] if form == 'scalar' else [] if form == 'empty' else values[dtype]
@@ -107,6 +108,7 @@ def check_comparisons():
         return result
 
     def check(expected, compare, *args):
+        nonlocal checked
         try:
             actual = compare(*args)
         except (TypeError, RuntimeError, OverflowError, ValueError, NotImplementedError) as error:
@@ -116,6 +118,7 @@ def check_comparisons():
             assert actual.dtype is torch.bool and not actual.requires_grad
             assert list(actual.shape) == expected['shape']
             assert actual.tolist() == expected['values'], (args, expected, actual.tolist())
+        checked += 1
 
     for row in reference['pairs']:
         a = value(*row['left'], True)
@@ -131,7 +134,15 @@ def check_comparisons():
         b = torch.tensor([int(row['first'])], dtype=getattr(torch, row['target']), **options)
         check(row['gt'], torch.gt, a, b)
         check(row['lt'], torch.gt, b, a)
+${expectedChecks === undefined ? "" : `    assert checked == ${JSON.stringify(expectedChecks)}, checked\n`}
+${includeFixedTail ? pythonFixedComparisons : ""}
 
+check_comparisons()
+del check_comparisons
+`;
+}
+
+const pythonFixedComparisons = `
     class Integer(int):
         def __int__(self):
             raise AssertionError('int override ran')
@@ -156,11 +167,7 @@ def check_comparisons():
         rounded = torch.tensor(near, dtype=torch.float32, **options)
         assert upper.gt(near).tolist() == [expected]
         assert upper.gt(rounded).tolist() == [True]
-
-check_comparisons()
-del check_comparisons
 `;
-}
 
 export const wrappedComparison = Object.freeze({
   setup: `

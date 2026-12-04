@@ -3,7 +3,47 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { startDTypeConformanceServer, validateCompactFloatOracle } from "../../../scripts/dtype-conformance.mjs";
+import { runDTypeConformance, startDTypeConformanceServer, validateCompactFloatOracle } from "../../../scripts/dtype-conformance.mjs";
+import { planPythonComparisonBatches, selectPythonComparisonBatch } from "../../browser/helpers/comparison-batches.mjs";
+import { compactArithmeticCases } from "../../browser/helpers/compact-float-cases.mjs";
+
+const expectedComparisonChecks = new Map([
+  ["fixed", 0], ["pairs:0", 128], ["pairs:128", 88], ["scalars:0", 128], ["scalars:64", 128],
+  ["scalars:128", 128], ["integer_rounding:0", 36],
+]);
+const reportFixtureResult = `
+const url = new URL(process.argv[1]);
+if (!(await fetch(url)).ok) throw Error("Fixture could not navigate");
+const resultUrl = new URL("/__result", url);
+resultUrl.searchParams.set("token", url.searchParams.get("token"));
+const response = await fetch(resultUrl, { method: "POST",
+  headers: { "content-type": "application/json" }, body: process.argv[2] });
+if (!response.ok) throw Error("Fixture could not report its result");
+setInterval(() => {}, 1000);
+`;
+
+function comparisonBrowser({ cases, omitResultFor }) {
+  const resources = { liveTensorHandles: 0, liveTensorValues: 0, liveAllocationBytes: 0, liveRequestLeases: 0 };
+  return {
+    name: "fixture",
+    argumentsFor(_profile, address) {
+      const parameters = new URL(address).searchParams;
+      const id = parameters.get("comparison");
+      const grid = parameters.get("grid") === "true";
+      const result = {
+        ok: true, language: "python", device: "webgpu", dtype: "float16", grid,
+        booleanMask: id === "fixed", integerArgmax: id === "fixed", indexSelection: id === "fixed",
+        pyodide: "314.0.6", worker: true, jspiAvailable: false,
+        cases: id === "fixed" ? cases : null,
+        comparison: id === omitResultFor ? undefined : { id, checks: expectedComparisonChecks.get(id) },
+        beforeClose: { kernelCalls: 0, webgpu: { adapter: { isFallbackAdapter: false }, kernelCalls: 1,
+          limits: { maxComputeWorkgroupsPerDimension: grid ? 17 : 65535 }, peakOwnedBufferBytes: 128 } },
+        final: { ...resources, webgpu: { ownedBufferBytes: 0, pendingSubmissions: 0, unknownCompletionBytes: 0 } },
+      };
+      return ["--input-type=module", "--eval", reportFixtureResult, "--", address, JSON.stringify(result)];
+    },
+  };
+}
 
 test("the compact oracle admits another format and rejects invalid data before browser startup", () => {
   const profile = { dtype: "bfloat16", fractionBits: 7 };
@@ -26,6 +66,36 @@ test("the compact oracle admits another format and rejects invalid data before b
   assert.throws(() => validateCompactFloatOracle(profile, {
     ...oracle, pointwise: { ...oracle.pointwise, left: [0x10000] },
   }), /16-bit words/);
+});
+
+test("managed WebGPU comparison batches preserve every reference row in order", async () => {
+  const oracle = JSON.parse(await readFile(new URL("../../fixtures/promotion-gt-oracle.json", import.meta.url), "utf8"));
+  const batches = planPythonComparisonBatches(oracle);
+  const selected = batches.map(({ id, checks }) => {
+    const batch = selectPythonComparisonBatch(oracle, id);
+    assert.equal(batch.checks, checks);
+    return batch.rows;
+  });
+  assert.equal(new Set(batches.map(({ id }) => id)).size, batches.length);
+  assert.deepEqual(batches.map(({ checks }) => checks), [128, 88, 128, 128, 128, 36]);
+  for (const family of ["pairs", "scalars", "integer_rounding"]) {
+    assert.deepEqual(selected.flatMap(rows => rows[family]), oracle[family]);
+  }
+  assert.throws(() => selectPythonComparisonBatch(oracle, "pairs:1"), /Unknown Python comparison batch/);
+  assert.throws(() => planPythonComparisonBatches({ ...oracle, scalars: [] }), /Missing comparison rows for scalars/);
+});
+
+test("the WebGPU driver requires every successful comparison session in both dispatch modes", async () => {
+  const { sums, matrices } = compactArithmeticCases("float16");
+  const cases = { construction: 992, pointwise: 8976, broadcasts: 10, oddDense: 2, channelCompositions: 1,
+    totalSums: sums.length, matrixProducts: matrices.length };
+  const options = { executable: process.execPath, language: "python", device: "webgpu",
+    booleanMask: true, integerArgmax: true, indexSelection: true, reportNote() {} };
+  const results = await runDTypeConformance({ ...options, browser: comparisonBrowser({ cases }) });
+  assert.deepEqual(results.map(({ grid, comparison }) => [grid, comparison]),
+    [false, true].flatMap(grid => [...expectedComparisonChecks].map(([id, checks]) => [grid, { id, checks }])));
+  await assert.rejects(runDTypeConformance({ ...options, browser: comparisonBrowser({ cases, omitResultFor: "pairs:0" }) }),
+    /failed during application-result/);
 });
 
 test("the conformance server substitutes only the registered oracle fixture paths", async t => {

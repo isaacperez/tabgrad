@@ -53,7 +53,21 @@ Then compare three sources:
    empty history alone does not prove that no request arrived.
 3. `timeoutSnapshot`, present for navigation/application timeout, preserves
    observations before cancellation and cleanup. Top-level `process`,
-   `terminationFailure` and `cleanupFailure` instead describe final cleanup.
+   `processExitFailure`, `diagnosticClosureFailure` and `cleanupFailure`
+   describe the process, diagnostic channel and profile cleanup separately.
+   `terminationFailure` still reports the first failure of the first two.
+
+A required asset rejection also reports `assetFailure` with its HTTP status,
+source and lifecycle phase at the time of rejection. The resource is the
+registered route when known and `null` otherwise. This observation is kept
+even when the request history reaches its limit.
+
+The installed-package CLI retains its browser profile label, such as
+`Firefox-direct`. Its `failure.browser.stage` identifies the candidate,
+dispatch or dtype conformance step that failed, and `failure.browser.assetFailure`
+reports the bounded asset observation when relevant. The public JSON includes
+booleans for both closure failures. It omits arbitrary request paths, query
+strings and raw diagnostic messages.
 
 A later successful run does not explain an earlier failed one. In particular,
 none of these records proves a browser startup defect, an OS deadlock or a

@@ -2,8 +2,30 @@ import { attachPython } from '/python.js';
 import { checkResidentMatrixTransfers, compactPythonSource } from '/helpers/compact-float-cases.mjs';
 import { pythonBooleanMaskSource } from '/helpers/boolean-mask-cases.mjs';
 import { pythonComparisonSource, wrappedComparison } from '/helpers/comparison-cases.mjs';
+import { selectPythonComparisonBatch } from '/helpers/comparison-batches.mjs';
 import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
 import { pythonBadSelectionCopySource, pythonIndexSelectionSource } from "/helpers/index-selection-cases.mjs";
+
+async function checkComparisonBatch(binding, data) {
+  const { rows, checks } = selectPythonComparisonBatch(data.comparisonReference, data.comparison);
+  await binding.runPythonAsync(pythonComparisonSource(data.device, rows, {
+    includeFixedTail: false, expectedChecks: checks,
+  }));
+  return { id: data.comparison, checks };
+}
+
+async function checkCompactCases(binding, data) {
+  const { source, composition, counts } = compactPythonSource(data.reference, data.device, data.dtype, data.fractionBits, data.arithmetic);
+  await binding.runPythonAsync(source);
+  if (composition) {
+    const before = binding.diagnostics();
+    await binding.runPythonAsync(composition);
+    checkResidentMatrixTransfers(data.device, before, binding.diagnostics());
+  }
+  return { construction: data.reference.construction.words.length, pointwise: data.reference.pointwise.left.length,
+    broadcasts: 10, oddDense: 2, channelCompositions: 1, ...counts };
+}
+
 addEventListener('message', async ({ data }) => {
   let binding;
   try {
@@ -17,16 +39,16 @@ addEventListener('message', async ({ data }) => {
       selectCpuProfile(data.variant);
     }
     binding = await attachPython(interpreter, data.webgpu ? { webgpu: data.webgpu } : {});
-    const { source, composition, counts } = compactPythonSource(data.reference, data.device, data.dtype, data.fractionBits, data.arithmetic);
-    await binding.runPythonAsync(source);
-    if (composition) {
-      const before = binding.diagnostics();
-      await binding.runPythonAsync(composition);
-      checkResidentMatrixTransfers(data.device, before, binding.diagnostics());
-    }
+    const comparisonBatch = data.comparison !== null && data.comparison !== "fixed";
+    const cases = comparisonBatch ? null : await checkCompactCases(binding, data);
+    let comparison;
+    if (comparisonBatch) comparison = await checkComparisonBatch(binding, data);
     if (data.booleanMask) {
       await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
-      await binding.runPythonAsync(pythonComparisonSource(data.device, data.comparisonReference));
+      const fixedOnly = data.comparison === "fixed";
+      const rows = fixedOnly ? { pairs: [], scalars: [], integer_rounding: [] } : data.comparisonReference;
+      await binding.runPythonAsync(pythonComparisonSource(data.device, rows));
+      if (fixedOnly) comparison = { id: "fixed", checks: 0 };
       if (data.device === "webgpu") {
         await binding.runPythonAsync(wrappedComparison.setup);
         const before = binding.diagnostics().webgpu;
@@ -60,9 +82,7 @@ addEventListener('message', async ({ data }) => {
     const beforeClose = binding.diagnostics();
     await binding.close();
     postMessage({ ok: true, pyodide: interpreter.version, worker: true, jspiAvailable: false,
-      cases: { construction: data.reference.construction.words.length, pointwise: data.reference.pointwise.left.length,
-        broadcasts: 10, oddDense: 2, channelCompositions: 1, ...counts },
-      beforeClose, final: binding.diagnostics(), booleanMask: data.booleanMask });
+      cases, comparison, beforeClose, final: binding.diagnostics(), booleanMask: data.booleanMask });
   } catch (error) { postMessage({ ok: false, error: String(error) }); }
   finally { await binding?.close(); }
 }, { once: true });
