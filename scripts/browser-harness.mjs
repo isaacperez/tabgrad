@@ -620,7 +620,6 @@ export async function runBrowserPage({
     stdio: ["ignore", "ignore", "pipe"],
   });
   const processState = { error: null, exitCode: null, signal: null, spawnObserved: false };
-  const processClosed = createDeferred();
   const prematureExit = new Promise((_, reject) => {
     child.once("spawn", () => {
       processState.spawnObserved = true;
@@ -640,15 +639,16 @@ export async function runBrowserPage({
         ),
       );
     });
-    child.once("close", () => processClosed.resolve());
   });
   prematureExit.catch(() => {});
 
   let standardError = "";
   let standardErrorTruncated = false;
   let standardErrorError;
+  const stderrClosed = createDeferred();
   const diagnosticFailure = createDeferred();
   diagnosticFailure.promise.catch(() => {});
+  child.stderr.once("close", stderrClosed.resolve);
   child.stderr.setEncoding("utf8");
   child.stderr.on("error", (error) => {
     standardErrorError = error;
@@ -707,19 +707,21 @@ export async function runBrowserPage({
   }
 
   // EOF belongs to all writers, which may include installed-browser services.
-  // After joining our process, stop capture and join our own receiving handle.
+  // Stop capture after the process join attempt and observe our receiver directly.
   const standardErrorClosedEarly = !child.stderr.readableEnded;
   child.stderr.destroy();
   let diagnosticClosureError;
   try {
     await withTimeout(
-      processClosed.promise,
+      stderrClosed.promise,
       2_000,
       `${browser.name} local diagnostic handle closure`,
       "browser-termination",
     );
   } catch (error) {
     diagnosticClosureError = error;
+  } finally {
+    child.stderr.removeListener("close", stderrClosed.resolve);
   }
   if (standardErrorError !== undefined) {
     primaryFailure ??= new ClassifiedBrowserFailure(

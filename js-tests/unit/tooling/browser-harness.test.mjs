@@ -733,12 +733,29 @@ setInterval(() => {}, 1_000);
   }));
 });
 
-for (const hideExit of [false, true]) {
-  test(hideExit ? "process exit and diagnostic closure failures retain both causes" : "diagnostic closure failure is visible on its own", async context => {
+for (const { name, hideExit, hideStderrClose } of [
+  { name: "process exit failure does not hide observed stderr closure", hideExit: true, hideStderrClose: false },
+  { name: "diagnostic closure failure is visible on its own", hideExit: false, hideStderrClose: true },
+  { name: "process exit and diagnostic closure failures retain both causes", hideExit: true, hideStderrClose: true },
+]) {
+  test(name, async context => {
+    let stderrCloseObserved = false;
     const emit = ChildProcess.prototype.emit;
     context.mock.method(ChildProcess.prototype, "emit", function(event, ...args) {
-      if (this.spawnargs?.[3]?.includes("tabgrad-close-notification-fixture")
-        && (event === "close" || (hideExit && event === "exit"))) return true;
+      if (this.spawnargs?.[3]?.includes("tabgrad-close-notification-fixture")) {
+        // The aggregate child close also depends on the exit notification.
+        if (hideExit && (event === "exit" || event === "close")) return true;
+        if (event === "spawn") {
+          this.stderr.once("close", () => { stderrCloseObserved = true; });
+          if (hideStderrClose) {
+            const emitStderr = this.stderr.emit;
+            context.mock.method(this.stderr, "emit", function(event, ...args) {
+              if (event === "close") return true;
+              return emitStderr.call(this, event, ...args);
+            });
+          }
+        }
+      }
       return emit.call(this, event, ...args);
     });
     await assert.rejects(runFixtureBrowser(`
@@ -749,17 +766,25 @@ setInterval(() => {}, 1_000);
 `), expectBrowserFailure("browser-termination", error => {
       assert.equal(error.diagnostics.lastPhase, "result-received");
       assert.equal(error.diagnostics.cleanupFailure, null);
-      assert.match(error.diagnostics.diagnosticClosureFailure, /local diagnostic handle closure timed out after 2000 ms/);
+      assert.equal(stderrCloseObserved, !hideStderrClose);
+      if (hideStderrClose) {
+        assert.match(error.diagnostics.diagnosticClosureFailure, /local diagnostic handle closure timed out after 2000 ms/);
+      } else {
+        assert.equal(error.diagnostics.diagnosticClosureFailure, null);
+      }
       if (hideExit) {
         assert.match(error.diagnostics.processExitFailure, /process exit after SIGKILL timed out after 2000 ms/);
-        assert.equal(error.diagnostics.terminationFailure, error.diagnostics.processExitFailure);
-        assert(error.cause instanceof AggregateError);
-        assert.deepEqual(error.cause.errors.map(cause => cause.message),
-          [error.diagnostics.processExitFailure, error.diagnostics.diagnosticClosureFailure]);
       } else {
         assert.equal(error.diagnostics.processExitFailure, null);
-        assert.equal(error.diagnostics.terminationFailure, error.diagnostics.diagnosticClosureFailure);
-        assert.equal(error.cause.message, error.diagnostics.diagnosticClosureFailure);
+      }
+      const failures = [error.diagnostics.processExitFailure, error.diagnostics.diagnosticClosureFailure]
+        .filter(failure => failure !== null);
+      assert.equal(error.diagnostics.terminationFailure, failures[0]);
+      if (hideExit && hideStderrClose) {
+        assert(error.cause instanceof AggregateError);
+        assert.deepEqual(error.cause.errors.map(cause => cause.message), failures);
+      } else {
+        assert.equal(error.cause.message, failures[0]);
       }
     }));
   });
