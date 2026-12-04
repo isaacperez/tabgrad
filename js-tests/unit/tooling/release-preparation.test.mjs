@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { releasePreparationFixture } from "../../fixtures/release-preparation.mjs";
@@ -176,13 +175,14 @@ test("generated snapshot reaches the actual precheck role and cannot bypass prot
   await writeFile(model, JSON.stringify(rows));
   await writeFile(wrapper, `import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+${f.adapterSetup}
 const values = new Map(JSON.parse(readFileSync(${JSON.stringify(model)})));
 globalThis.fetch = async (url, options) => {
   assert.equal(options.method, "GET"); assert.equal(url.origin, "https://api.github.com");
   const route = url.pathname.slice("/repos/example/project".length) + url.search;
   assert.ok(values.has(route), route); return new Response(JSON.stringify(values.get(route)));
 };
-const { publicationRole } = await import(${JSON.stringify(fileURLToPath(new URL("../../../scripts/release-publication.mjs", import.meta.url)))});
+const { publicationRole } = await import(${JSON.stringify(new URL("../../../scripts/release-publication.mjs", import.meta.url).href)});
 try { console.log(JSON.stringify(await publicationRole(process.argv[2], process.argv[3]))); }
 catch (error) { console.log(JSON.stringify({code:error.code})); process.exitCode=1; }
 `);

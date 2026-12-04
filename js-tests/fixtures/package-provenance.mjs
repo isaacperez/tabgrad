@@ -1,4 +1,6 @@
-import { chmod, readFile, writeFile } from "node:fs/promises";
+import childProcess from "node:child_process";
+import { readFile, realpath, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { packageFixture, hash, sourceRevision } from "./package-candidate.mjs";
 
@@ -47,8 +49,7 @@ export function controlledVerifiedResult(identity, subject) {
       runDetails: { builder: { id: identity.signerUri }, metadata: { invocationId: invocation } } } } };
 }
 
-const adapterSource = `#!NODE
-import { readFileSync, writeFileSync } from "node:fs";
+const adapterSource = `import { readFileSync, writeFileSync } from "node:fs";
 const model = JSON.parse(readFileSync(new URL("./client-model.json", import.meta.url)));
 if (process.argv[2] === "--version") { console.log("gh version " + (model.version ?? "2.102.0") + " (controlled adapter)"); }
 else {
@@ -65,6 +66,46 @@ else {
 }
 `;
 
+const fixtureAdapterOwners = new Set();
+let restoreSpawn;
+
+/** Launch only registered synthetic scripts through Node, preserving the supervised process and its options. */
+export async function installProvenanceFixtureLauncher(clientPath) {
+  const adapters = new Set();
+  async function addAdapter(path) {
+    const resolved = await realpath(path);
+    adapters.add(path);
+    adapters.add(resolved);
+  }
+  await addAdapter(clientPath);
+  if (fixtureAdapterOwners.size === 0) {
+    const spawn = childProcess.spawn;
+    childProcess.spawn = (executable, ...parameters) => {
+      for (const owner of fixtureAdapterOwners) {
+        if (owner.has(executable)) {
+          const [arguments_, options] = parameters;
+          return spawn(process.execPath, [executable, ...arguments_], options);
+        }
+      }
+      return spawn(executable, ...parameters);
+    };
+    syncBuiltinESMExports();
+    restoreSpawn = () => {
+      childProcess.spawn = spawn;
+      syncBuiltinESMExports();
+    };
+  }
+  fixtureAdapterOwners.add(adapters);
+  return {
+    addAdapter,
+    restore() {
+      if (!fixtureAdapterOwners.delete(adapters) || fixtureAdapterOwners.size > 0) return;
+      restoreSpawn();
+      restoreSpawn = undefined;
+    },
+  };
+}
+
 export async function provenanceFixture(context) {
   const fixture = await packageFixture(context);
   const c = fixture.expected;
@@ -76,9 +117,15 @@ export async function provenanceFixture(context) {
   const inventory = join(fixture.directory, "candidate.json");
   const bytes = Buffer.from(`${JSON.stringify(candidate, null, 2)}\n`);
   await writeFile(inventory, bytes);
-  const clientPath = join(fixture.directory, "client.mjs");
-  const clientBytes = adapterSource.replace("#!NODE", `#!${process.execPath}`);
-  await writeFile(clientPath, clientBytes); await chmod(clientPath, 0o700);
+  const adapter = join(fixture.directory, "client.mjs");
+  await writeFile(adapter, adapterSource);
+  const clientPath = await realpath(adapter);
+  const launcher = await installProvenanceFixtureLauncher(clientPath);
+  context.after(launcher.restore);
+  const adapterSetup = `
+import { installProvenanceFixtureLauncher } from ${JSON.stringify(import.meta.url)};
+await installProvenanceFixtureLauncher(${JSON.stringify(clientPath)});
+`;
   const trustRoot = join(fixture.directory, "trusted-root.jsonl");
   const root = '{"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1"}\n';
   await writeFile(trustRoot, root);
@@ -90,7 +137,7 @@ export async function provenanceFixture(context) {
   const ciEvidence = join(fixture.directory, "ci-evidence.json");
   await writeFile(ciEvidence, JSON.stringify(ci));
   const plan = { schemaVersion: 1, expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    trustRootSha256: hash(root), client: { path: clientPath, version: "2.102.0", sha256: hash(clientBytes) },
+    trustRootSha256: hash(root), client: { path: clientPath, version: "2.102.0", sha256: hash(adapterSource) },
     limits: { timeoutMs: 10000, maxOutputBytes: 50000 }, identity, candidate: expectedCandidate,
     ciEvidenceSha256: hash(JSON.stringify(ci)), inventorySubject: "candidate.json" };
   const archiveSubject = { name: `pkg:npm/%40tabgrad/retained-fixture@${candidate.version}`, digest: { sha512: archiveSha512 } };
@@ -100,7 +147,7 @@ export async function provenanceFixture(context) {
   const inventoryBundle = join(fixture.directory, "inventory-proof.json");
   const paths = { plan, archive: fixture.tarball, inventory, staticDirectory: join(fixture.source, "dist"),
     archiveBundle, inventoryBundle, trustRoot, ciEvidence };
-  const result = { ...fixture, candidate, bytes, ci, model, paths,
+  const result = { ...fixture, candidate, bytes, ci, model, paths, adapterSetup, addAdapter: launcher.addAdapter,
     async save() {
       for (const [kind, path] of [["archive", archiveBundle], ["inventory", inventoryBundle]]) {
         await writeFile(path, JSON.stringify({ dsseEnvelope: { payloadType: "application/vnd.in-toto+json",

@@ -1,14 +1,32 @@
 import assert from "node:assert/strict";
+import childProcess, { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { readFile, writeFile, access, unlink } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { provenanceFixture, producerIdentity, controlledVerifiedResult } from "../../fixtures/package-provenance.mjs";
+import { provenanceFixture, producerIdentity, controlledVerifiedResult, installProvenanceFixtureLauncher } from "../../fixtures/package-provenance.mjs";
 import { hash } from "../../fixtures/package-candidate.mjs";
 import { validateProvenancePlan, readProducerInventory, verifyProducerIdentity, verifyOriginalProof,
   verifyPackageProvenance } from "../../../scripts/package-provenance.mjs";
-import { provenanceEnvironment } from "../../../scripts/provenance-client.mjs";
+import { provenanceEnvironment, runProvenanceClient } from "../../../scripts/provenance-client.mjs";
 import { verifyClientFixtureIdentity } from "../../../scripts/qualify-provenance-client.mjs";
+
+test("overlapping controlled launchers keep live clients callable and restore spawn", async context => {
+  const directory = await mkdtemp(join(tmpdir(), "tabgrad-provenance-launchers-"));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const spawn = childProcess.spawn;
+  const firstPath = join(directory, "first.mjs"), secondPath = join(directory, "second.mjs");
+  await writeFile(firstPath, "");
+  await writeFile(secondPath, "console.log('second');");
+  const first = await installProvenanceFixtureLauncher(firstPath);
+  const second = await installProvenanceFixtureLauncher(secondPath);
+  first.restore();
+  try {
+    const result = await runProvenanceClient(secondPath, [], { directory, timeoutMs: 2000, maxOutputBytes: 1024 });
+    assert.equal(result.trim(), "second");
+  } finally { second.restore(); }
+  assert.equal(childProcess.spawn, spawn);
+});
 
 test("controlled adapter composes exact retained bytes, two proofs and policy without executing the package", async context => {
   const f = await provenanceFixture(context);
@@ -245,7 +263,8 @@ test("null or multiple client results never become verified evidence", async con
 test("CLI diagnostics exclude input paths and raw client failures", async context => {
   const f = await provenanceFixture(context); f.model.mode = "reject"; await f.save();
   const planPath = join(f.directory, "private-plan.json"); await writeFile(planPath, JSON.stringify(f.paths.plan));
-  const x = spawnSync(process.execPath, ["scripts/package-provenance.mjs", planPath, f.paths.archive, f.paths.inventory,
+  const preload = `data:text/javascript,${encodeURIComponent(f.adapterSetup)}`;
+  const x = spawnSync(process.execPath, ["--import", preload, "scripts/package-provenance.mjs", planPath, f.paths.archive, f.paths.inventory,
     f.paths.staticDirectory, f.paths.archiveBundle, f.paths.inventoryBundle, f.paths.trustRoot, f.paths.ciEvidence],
   { encoding: "utf8" });
   assert.equal(x.status, 1); assert.equal(x.stderr, "");

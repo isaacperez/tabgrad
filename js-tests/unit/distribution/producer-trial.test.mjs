@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, cp, mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { controlledConsumerReport as qualification, controlledVerifiedResult, provenanceFixture } from "../../fixtures/package-provenance.mjs";
@@ -184,9 +184,11 @@ async function verificationFixture(t) {
   const client = join(f.rootDirectory, "client"); await mkdir(client);
   const source = (await readFile(f.paths.plan.client.path, "utf8"))
     .replace('else {\n  writeFileSync', 'else if (process.argv[2] === "attestation" && process.argv[3] === "trusted-root") { process.stdout.write(model.root); }\nelse {\n  writeFileSync');
-  await writeFile(join(client, "gh"), source); await chmod(join(client, "gh"), 0o700);
+  const clientPath = join(client, "gh");
+  await writeFile(clientPath, source);
+  await f.addAdapter(clientPath);
   await writeFile(join(client, "client-model.json"), JSON.stringify({ ...f.model, root: root.toString() }));
-  await writeFile(join(client, "client.json"), JSON.stringify({ path: join(client, "gh"), version: "2.102.0",
+  await writeFile(join(client, "client.json"), JSON.stringify({ path: clientPath, version: "2.102.0",
     sha256: hash(source), sourceArchiveSha256: "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386" }));
   const dataArtifact = artifact(f.context);
   const proofArtifact = { ...dataArtifact, id: 72, name: "tabgrad-producer-proofs-131-1", digest: `sha256:${"e".repeat(64)}` };
