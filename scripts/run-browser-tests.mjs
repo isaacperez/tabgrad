@@ -41,15 +41,30 @@ function assertRuntimeResult(result, variant) {
   );
 }
 
-function assertPythonWorkerResult(result, jspi, gated, variant = "simd128") {
+function assertPythonWorkerResult(result, { jspi, gate, variant }, scenario) {
   assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(result.scenario, scenario);
   assert.equal(result.answer, 43);
   assert.equal(result.pyodide, "314.0.6");
   assert.equal(result.worker, true);
-  assert.equal(result.isolated, gated);
-  assert.equal(result.gated, gated);
-  assert.equal(result.selectedVariant, variant);
+  assert.equal(result.isolated, gate === "shared");
+  assert.equal(result.gated, gate === "shared");
+  assert.equal(result.selectedVariant, variant ?? "simd128");
   if (jspi === "disabled") assert.equal(result.jspiAvailable, false);
+}
+
+async function runPythonWorkerScenarios(browserOptions, profile) {
+  for (const scenario of ["protocol-and-numerics", "gradients-and-lifetime", "optimizer-lifecycle"]) {
+    await runBrowserPage({
+      ...browserOptions,
+      page: "python/python-worker.html",
+      parameters: { ...profile, scenario },
+      validateResult(result) { assertPythonWorkerResult(result, profile, scenario); },
+    });
+    const { jspi, gate, variant = "simd128" } = profile;
+    const isolation = gate === "shared" ? "isolated, shared gate" : "no isolation";
+    process.stdout.write(`PASS ${browserOptions.browser.name} Python worker ${scenario} (${jspi} JSPI, ${isolation}, ${variant})\n`);
+  }
 }
 
 const server = await startBrowserServer(["runtime/runtime.html", "python/python-lifecycle.html", "python/python-worker.html"], {
@@ -100,22 +115,14 @@ try {
         },
       });
       process.stdout.write(`PASS ${browser.name} Python observation and lifecycle (${jspi} JSPI profile)\n`);
-      await runBrowserPage({
-        server, browser, executable, page: "python/python-worker.html", parameters: { jspi }, version,
-        validateResult(result) { assertPythonWorkerResult(result, jspi, false); },
-      });
-      process.stdout.write(`PASS ${browser.name} Python worker (${jspi} JSPI profile, no isolation)\n`);
+      await runPythonWorkerScenarios({ server, browser, executable, version }, { jspi });
     }
     const isolatedServer = await startBrowserServer(["python/python-worker.html", "webgpu/shared-failure.html"], {
       ...workerServerOptions, crossOriginIsolation: true,
     });
     try {
-      await runBrowserPage({
-        server: isolatedServer, browser, executable, page: "python/python-worker.html",
-        parameters: { jspi: "disabled", gate: "shared" }, version,
-        validateResult(result) { assertPythonWorkerResult(result, "disabled", true); },
-      });
-      process.stdout.write(`PASS ${browser.name} host admission and close while Python worker is parked\n`);
+      await runPythonWorkerScenarios({ server: isolatedServer, browser, executable, version },
+        { jspi: "disabled", gate: "shared" });
       await runBrowserPage({
         server: isolatedServer, browser, executable, page: "webgpu/shared-failure.html", parameters: {}, version,
         validateResult(result) { assert.equal(result.ok, true, JSON.stringify(result.error)); },
@@ -125,12 +132,8 @@ try {
     // The disabled-JSPI worker above already requires the default SIMD profile.
     const scalarServer = await startBrowserServer(["python/python-worker.html"], workerServerOptions);
     try {
-      await runBrowserPage({
-        server: scalarServer, browser, executable, page: "python/python-worker.html",
-        parameters: { jspi: "disabled", variant: "scalar" }, version,
-        validateResult(result) { assertPythonWorkerResult(result, "disabled", false, "scalar"); },
-      });
-      process.stdout.write(`PASS ${browser.name} Python worker scalar (no JSPI or isolation)\n`);
+      await runPythonWorkerScenarios({ server: scalarServer, browser, executable, version },
+        { jspi: "disabled", variant: "scalar" });
     } finally { await scalarServer.close(); }
   }
 } finally {

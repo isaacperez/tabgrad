@@ -12,10 +12,61 @@ import { getTestTensorVersion, getTestRuntimeOwnership, getTestRuntimeSemanticOw
 import { pythonSGDHostChecks, checkPythonSGDFixedOwners, checkPythonSGDTeardown } from "/helpers/sgd-lifetime.mjs";
 import { pythonBackwardLifetimeChecks, checkPythonBackwardFaults, checkPythonBackwardAliasFault, checkPythonFinalizationFault } from "/helpers/backward-lifetime.mjs";
 
+async function checkNumerics({ binding, oracle }) {
+  await binding.runPythonAsync(pythonViewMetadataChecks(oracle));
+  await binding.runPythonAsync(pythonViewBoundaryChecks());
+  await binding.runPythonAsync(pythonMatrixChecks(oracle));
+  await binding.runPythonAsync(pythonMatrixNumericalChecks());
+  await binding.runPythonAsync(pythonBroadcastChecks(oracle.broadcastCases, "cpu", oracle.broadcastCompositions));
+  const readmeResponse = await fetch("/helpers/readme-example.py");
+  if (!readmeResponse.ok) throw new Error("README Python example is unavailable");
+  await binding.runPythonAsync(pythonReadmeCheck(await readmeResponse.text()));
+}
+
+async function checkGradients({ binding, oracle }) {
+  await binding.runPythonAsync(pythonFunctionalIdentityChecks(oracle));
+  await binding.runPythonAsync(pythonGradientProvenanceChecks(oracle));
+  await binding.runPythonAsync(pythonSumGradientAliasChecks(oracle));
+  await binding.runPythonAsync(pythonBackwardChecks(oracle));
+  await binding.runPythonAsync(pythonBackwardLifetimeChecks);
+  const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
+  await checkPythonBackwardFaults(binding, WebAssemblyCpuBackend);
+}
+
+async function checkOptimizer({ binding, interpreter, oracle }) {
+  await binding.runPythonAsync(pythonSGDChecks(oracle));
+  await binding.runPythonAsync(pythonSGDHostChecks);
+  for (const length of [32, 4096, 65536]) {
+    await checkPythonSGDFixedOwners(binding, interpreter, length, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership);
+  }
+}
+
+async function checkBackwardTeardown(interpreter) {
+  const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
+  const aliasBinding = await attachPython(interpreter);
+  try { await checkPythonBackwardAliasFault(aliasBinding, WebAssemblyCpuBackend); }
+  finally { await aliasBinding.close(); }
+  const finalizationBinding = await attachPython(interpreter);
+  await checkPythonFinalizationFault(finalizationBinding, WebAssemblyCpuBackend);
+}
+
+async function checkOptimizerTeardown(interpreter) {
+  const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
+  await checkPythonSGDTeardown(attachPython, interpreter, WebAssemblyCpuBackend, getTestRuntimeSemanticOwnership);
+}
+
+const scenarios = new Map([
+  ["protocol-and-numerics", { run: checkNumerics }],
+  ["gradients-and-lifetime", { run: checkGradients, teardown: checkBackwardTeardown }],
+  ["optimizer-lifecycle", { run: checkOptimizer, teardown: checkOptimizerTeardown }],
+]);
+
 async function start(event) {
-  const { port, disableJspi, gate, variant } = event.data;
+  const { port, disableJspi, gate, variant, scenario } = event.data;
   const lifetime = new AbortController();
   try {
+    const checks = scenarios.get(scenario);
+    if (!checks) throw new Error(`Unknown Python worker scenario: ${scenario}`);
     if (disableJspi) {
       for (const name of ["Suspending", "promising", "Suspender"]) {
         if (!Reflect.deleteProperty(WebAssembly, name) || name in WebAssembly) {
@@ -79,35 +130,12 @@ except JsException as error:
 else:
     raise AssertionError('A stale wrapper acquired the new managed context')
 `);
-      const backwardOracle = await (await fetch('/helpers/python-copy-oracle.json')).json();
-      await replacement.runPythonAsync(pythonViewMetadataChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonViewBoundaryChecks());
-      await replacement.runPythonAsync(pythonMatrixChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonMatrixNumericalChecks());
-      await replacement.runPythonAsync(pythonBroadcastChecks(backwardOracle.broadcastCases, "cpu", backwardOracle.broadcastCompositions));
-      const readmeResponse = await fetch("/helpers/readme-example.py");
-      if (!readmeResponse.ok) throw new Error("README Python example is unavailable");
-      await replacement.runPythonAsync(pythonReadmeCheck(await readmeResponse.text()));
-      await replacement.runPythonAsync(pythonFunctionalIdentityChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonGradientProvenanceChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonSumGradientAliasChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonBackwardChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonSGDChecks(backwardOracle));
-      await replacement.runPythonAsync(pythonSGDHostChecks);
-      for (const length of [32, 4096, 65536]) await checkPythonSGDFixedOwners(replacement, interpreter, length, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership);
-      await replacement.runPythonAsync(pythonBackwardLifetimeChecks);
-      const { WebAssemblyCpuBackend } = await import('/backends/cpu/cpu-backend.js');
-      await checkPythonBackwardFaults(replacement, WebAssemblyCpuBackend);
+      const oracle = await (await fetch("/helpers/python-copy-oracle.json")).json();
+      await checks.run({ binding: replacement, interpreter, oracle });
     } finally { await replacement.close(); }
-    const { WebAssemblyCpuBackend } = await import('/backends/cpu/cpu-backend.js');
-    const aliasBinding = await attachPython(interpreter);
-    try { await checkPythonBackwardAliasFault(aliasBinding, WebAssemblyCpuBackend); }
-    finally { await aliasBinding.close(); }
-    const finalizationBinding = await attachPython(interpreter);
-    await checkPythonFinalizationFault(finalizationBinding, WebAssemblyCpuBackend);
-    await checkPythonSGDTeardown(attachPython, interpreter, WebAssemblyCpuBackend, getTestRuntimeSemanticOwnership);
+    await checks.teardown?.(interpreter);
     if (gate !== undefined) interpreter.unregisterJsModule("_test_worker_gate");
-    postMessage({ kind: "finished", answer, diagnostics,
+    postMessage({ kind: "finished", answer, diagnostics, scenario,
       selectedVariant: interpreter.runPython("selected_variant") });
   } catch (error) {
     lifetime.abort(error);
