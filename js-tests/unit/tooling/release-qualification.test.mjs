@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createFixtureLink, directoryAliasType } from "../../fixtures/filesystem-links.mjs";
 import { releasePreparationFixture } from "../../fixtures/release-preparation.mjs";
 import { collectReleaseQualification, collectRegistryQualification, publishReleaseQualification } from "../../../scripts/release-qualification.mjs";
 import { selectReleaseInputs, composeReleaseInputs } from "../../../scripts/prepare-release.mjs";
@@ -43,10 +44,18 @@ test("collection rejects overlapping output or foreign repository before any con
   const f = await releasePreparationFixture(t); let calls = 0;
   const ports = { ...options(f), run: async () => { calls++; } };
   const nested = join(f.data, "output");
-  for (const output of [f.data, nested]) {
+  for (const output of [f.directory, f.data, nested]) {
     await assert.rejects(collectReleaseQualification(f.data, output, {}, ports), { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
   }
+  await t.test("refuses an alias of the archive input before creating output", async linkTest => {
+    const alias = join(f.directory, "archive-input-alias");
+    if (!await createFixtureLink(linkTest, f.data, alias, directoryAliasType)) return;
+    await assert.rejects(collectReleaseQualification(f.data, join(alias, "output"), {}, ports),
+      { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  });
   await assert.rejects(readdir(nested), { code: "ENOENT" });
+  await assert.rejects(collectReleaseQualification(f.data, nested, {}, { ...ports, repository: "other/repository" }),
+    { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
   await assert.rejects(collectReleaseQualification(f.data, join(f.directory, "physical"), {}, { ...ports, repository: "other/repository" }),
     { code: "PUBLICATION_PHYSICAL_REPOSITORY" }); assert.equal(calls, 0);
 });
@@ -78,8 +87,10 @@ test("post-npm collection performs a separate registry installation and construc
   await mkdir(join(f.root, "admission/input"), { recursive: true });
   const raw = await readFile(join(f.root, "input/plan.json")), plan = JSON.parse(raw);
   await writeFile(join(f.root, "admission/input/plan.json"), raw);
-  await writeFile(join(f.root, "admission/admission.json"), canonicalBytes({ status: "passed", planSha256: result.plan_sha256,
-    context: { revision: f.environment.GITHUB_SHA, attempt: "1", runId: "301" } }));
+  const admissionPath = join(f.root, "admission/admission.json");
+  const admission = { status: "passed", planSha256: result.plan_sha256,
+    context: { revision: f.environment.GITHUB_SHA, attempt: "1", runId: "301" } };
+  await writeFile(admissionPath, canonicalBytes(admission));
   const report = structuredClone(f.gpu); report.input = "registry-version"; report.checks.push("supplied-archive-installation");
   report.registry = { status: "passed", npm: "11.1.0", channel: "latest", transport: { rejected: 0 }, consumedArchive: { ...f.candidate.tarball },
     checks: ["exact-registry-metadata", "channel", "dependency-boundary", "downloaded-archive-identity", "approved-cache-population",
@@ -87,11 +98,22 @@ test("post-npm collection performs a separate registry installation and construc
   const output = join(f.directory, "registry-physical");
   const nested = join(f.root, "output");
   let rejectedCalls = 0;
-  for (const overlap of [f.root, nested]) {
-    await assert.rejects(collectRegistryQualification(f.root, overlap, {}, {
-      ...options(f), run: async () => { rejectedCalls++; },
-    }), { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  const rejectionPorts = { ...options(f), run: async () => { rejectedCalls++; } };
+  for (const overlap of [f.directory, f.root, nested]) {
+    await assert.rejects(collectRegistryQualification(f.root, overlap, {}, rejectionPorts),
+      { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
   }
+  await t.test("refuses an alias of the registry input before creating output", async linkTest => {
+    const alias = join(f.directory, "registry-input-alias");
+    if (!await createFixtureLink(linkTest, f.root, alias, directoryAliasType)) return;
+    await assert.rejects(collectRegistryQualification(f.root, join(alias, "output"), {}, rejectionPorts),
+      { code: "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP" });
+  });
+  await assert.rejects(collectRegistryQualification(f.root, nested, {}, { ...rejectionPorts, repository: "other/repository" }),
+    { code: "PUBLICATION_PHYSICAL_REPOSITORY" });
+  await writeFile(admissionPath, canonicalBytes({ ...admission, status: "failed" }));
+  await assert.rejects(collectRegistryQualification(f.root, nested, {}, rejectionPorts), { code: "PUBLICATION_ADMISSION_HANDOFF" });
+  await writeFile(admissionPath, canonicalBytes(admission));
   assert.equal(rejectedCalls, 0);
   await assert.rejects(readdir(nested), { code: "ENOENT" });
   await collectRegistryQualification(f.root, output, {}, { ...options(f), run: async (_file, args) => {
