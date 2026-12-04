@@ -66,26 +66,42 @@ else {
 }
 `;
 
-/** Launch only the synthetic script through Node, preserving the supervised process and its options. */
+const fixtureAdapterOwners = new Set();
+let restoreSpawn;
+
+/** Launch only registered synthetic scripts through Node, preserving the supervised process and its options. */
 export async function installProvenanceFixtureLauncher(clientPath) {
   const adapters = new Set();
   async function addAdapter(path) {
+    const resolved = await realpath(path);
     adapters.add(path);
-    adapters.add(await realpath(path));
+    adapters.add(resolved);
   }
   await addAdapter(clientPath);
-  const spawn = childProcess.spawn;
-  childProcess.spawn = (executable, ...parameters) => {
-    if (!adapters.has(executable)) return spawn(executable, ...parameters);
-    const [arguments_, options] = parameters;
-    return spawn(process.execPath, [executable, ...arguments_], options);
-  };
-  syncBuiltinESMExports();
+  if (fixtureAdapterOwners.size === 0) {
+    const spawn = childProcess.spawn;
+    childProcess.spawn = (executable, ...parameters) => {
+      for (const owner of fixtureAdapterOwners) {
+        if (owner.has(executable)) {
+          const [arguments_, options] = parameters;
+          return spawn(process.execPath, [executable, ...arguments_], options);
+        }
+      }
+      return spawn(executable, ...parameters);
+    };
+    syncBuiltinESMExports();
+    restoreSpawn = () => {
+      childProcess.spawn = spawn;
+      syncBuiltinESMExports();
+    };
+  }
+  fixtureAdapterOwners.add(adapters);
   return {
     addAdapter,
     restore() {
-      childProcess.spawn = spawn;
-      syncBuiltinESMExports();
+      if (!fixtureAdapterOwners.delete(adapters) || fixtureAdapterOwners.size > 0) return;
+      restoreSpawn();
+      restoreSpawn = undefined;
     },
   };
 }
