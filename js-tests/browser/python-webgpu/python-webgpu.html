@@ -4,58 +4,32 @@
   <body>
     <script type="module">
       import { connectPythonWorker, createWebGpuWorker } from "/python.js";
-      import { checkPythonGpuSGDResources } from "/helpers/gpu-sgd-cases.mjs";
-      const token = new URLSearchParams(location.search).get("token");
-      const lifetime = new AbortController();
-      let worker;
-      let controller;
-      const events = new Map();
-      function next(kind) { return new Promise((resolve, reject) => { events.set(kind, { resolve, reject }); }); }
-      function failed(error) {
-        lifetime.abort(error);
-        for (const event of events.values()) event.reject(error);
-        events.clear();
-      }
-      async function send(endpoint, value) {
-        const response = await fetch(`${endpoint}?token=${encodeURIComponent(token)}`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
-        });
-        if (!response.ok) throw new Error(`Reporting failed: ${response.status}`);
-      }
-      try {
-        await send("/__phase", { phase: "application-started" });
-        controller = await createWebGpuWorker({ signal: lifetime.signal });
-        worker = new Worker("/python-webgpu/python-webgpu.mjs", { type: "module" });
-        const channel = new MessageChannel();
-        const client = connectPythonWorker(channel.port1, lifetime.signal);
-        const ready = next("ready");
-        const finished = next("finished");
-        void finished.catch(() => undefined);
-        worker.addEventListener("error", (event) => failed(new Error(event.message)));
-        worker.addEventListener("message", ({ data }) => {
-          if (data.kind === "failure") { failed(new Error(data.message)); return; }
-          const event = events.get(data.kind);
-          events.delete(data.kind);
-          event?.resolve(data);
-        });
-        worker.postMessage({ port: channel.port2, webgpu: controller.connection, numericalCorpus: true }, [channel.port2, ...controller.transferables]);
-        const environment = await ready;
-        await send("/__phase", { phase: "assets-loaded" });
-        await send("/__phase", { phase: "runtime-started" });
-        await client.runPythonAsync(`
-import torch, gc
+      import { checkPythonGpuSGDCycle, checkPythonGpuSGDResources } from "/helpers/gpu-sgd-cases.mjs";
+      import { gpuSgdResourceProfiles } from "/helpers/gpu-sgd-profiles.mjs";
+      const parameters = new URLSearchParams(location.search);
+      const token = parameters.get("token");
+      const scenario = parameters.get("scenario");
+      const scripts = new Map([
+        ["functional-values", `
 import _test_grad
+await eval_code_async(str(_test_grad.values), globals=globals())
+`],
+        ["functional-ownership", `
+import _test_grad
+await eval_code_async(str(_test_grad.ownership), globals=globals())
+`],
+        ["matrix", `
 import _test_matrix
-import _test_broadcast
-import _test_view
-import _test_copy
-import _test_backward
-import _test_sgd
-from pyodide.code import eval_code_async
-await eval_code_async(str(_test_grad.source), globals=globals())
 await eval_code_async(str(_test_matrix.source), globals=globals())
+`],
+        ["views-and-broadcast", `
+import _test_broadcast
 await eval_code_async(str(_test_broadcast.source), globals=globals())
+import _test_view
 await eval_code_async(str(_test_view.source), globals=globals())
+`],
+        ["copy-and-backward", `
+import _test_copy
 await eval_code_async(str(_test_copy.source), globals=globals())
 def check_gradient_device_errors():
     p = torch.tensor([2., 3.], dtype=torch.float32, device='webgpu', requires_grad=True)
@@ -74,27 +48,10 @@ def check_gradient_device_errors():
     assert p.grad is old
 check_gradient_device_errors()
 gc.collect()
+import _test_backward
 await eval_code_async(str(_test_backward.source), globals=globals())
-await eval_code_async(str(_test_sgd.source), globals=globals())
-def check_mixed_sgd():
-    p = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
-    q = torch.tensor([3.], dtype=torch.float32, device='webgpu', requires_grad=True)
-    pg = torch.tensor([4.], dtype=torch.float32)
-    qg = torch.tensor([6.], dtype=torch.float32, device='webgpu')
-    p.grad = pg; q.grad = qg
-    optimizer = torch.optim.SGD([{'params': [p, q], 'lr': .125}])
-    before = torch._runtime_session.diagnostics().webgpu.readbackBytes
-    optimizer.step()
-    assert torch._runtime_session.diagnostics().webgpu.readbackBytes == before
-    assert p.tolist() == [1.5] and q.tolist() == [2.25]
-    optimizer.zero_grad(False)
-    assert p.grad is pg and q.grad is qg
-    assert pg.device == torch.device('cpu') and qg.device == torch.device('webgpu')
-    assert pg.tolist() == [0.] and qg.tolist() == [0.]
-check_mixed_sgd()
-gc.collect()
-session = torch._runtime_session
-gpu = torch.device('webgpu')
+`],
+        ["device-and-branching", `
 assert gpu.type == 'webgpu' and gpu.index is None and str(gpu) == 'webgpu'
 assert gpu == torch.device('webgpu') and hash(gpu) == hash(torch.device('webgpu'))
 assert torch.tensor(3., dtype=torch.float32).device == torch.device('cpu')
@@ -142,6 +99,8 @@ def check_functional_subset():
     assert gradient.tolist() == [4., 6.] and repeated.tolist() == [4., 6.]
     assert x.grad is None
 check_functional_subset()
+`],
+        ["multiplication", `
 def check_multiplication():
     import struct, _test_mul
     left, right = _test_mul.left.to_py(), _test_mul.right.to_py()
@@ -178,6 +137,8 @@ def check_multiplication():
         * torch.tensor([5., 2., -1.], dtype=torch.float32, device=gpu)).sum().tolist() == 0.
     assert session.diagnostics().liveRequestLeases == 0
 check_multiplication()
+`],
+        ["sum-and-addition", `
 def check_total_sum():
     import struct, _test_sum
     cases = _test_sum.cases.to_py()
@@ -216,6 +177,8 @@ def check_numerical_transport():
         for bits, reference in zip(actual, expected):
             assert bits == reference or (bits & 0x7fffffff) > 0x7f800000 and (reference & 0x7fffffff) > 0x7f800000
 check_numerical_transport()
+`],
+        ["uninterrupted-observation", `
 def check_uninterrupted_observation():
     import _test_gpu_observers
     before = _test_gpu_observers.count()
@@ -229,13 +192,89 @@ def check_uninterrupted_observation():
             assert session.diagnostics().liveRequestLeases == 0
     assert _test_gpu_observers.count() == before
 check_uninterrupted_observation()
+`],
+        ["optimizer", `
+import _test_sgd
+await eval_code_async(str(_test_sgd.source), globals=globals())
+def check_mixed_sgd():
+    p = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
+    q = torch.tensor([3.], dtype=torch.float32, device='webgpu', requires_grad=True)
+    pg = torch.tensor([4.], dtype=torch.float32)
+    qg = torch.tensor([6.], dtype=torch.float32, device='webgpu')
+    p.grad = pg; q.grad = qg
+    optimizer = torch.optim.SGD([{'params': [p, q], 'lr': .125}])
+    before = torch._runtime_session.diagnostics().webgpu.readbackBytes
+    optimizer.step()
+    assert torch._runtime_session.diagnostics().webgpu.readbackBytes == before
+    assert p.tolist() == [1.5] and q.tolist() == [2.25]
+    optimizer.zero_grad(False)
+    assert p.grad is pg and q.grad is qg
+    assert pg.device == torch.device('cpu') and qg.device == torch.device('webgpu')
+    assert pg.tolist() == [0.] and qg.tolist() == [0.]
+check_mixed_sgd()
+gc.collect()
+`],
+      ]);
+      const imports = `
+import torch, gc
+from pyodide.code import eval_code_async
+session = torch._runtime_session
+gpu = torch.device('webgpu')
+`;
+      const verifyRetired = `
 gc.collect()
 assert session.diagnostics().liveRequestLeases == 0
 assert session.diagnostics().liveTensorHandles == 0
 assert session.diagnostics().webgpu.ownedBufferBytes == 0
-`);
-        // The last work in this entry has no tensor observation to drive it.
-        await client.runPythonAsync(`
+`;
+      const lifetime = new AbortController();
+      let worker;
+      let controller;
+      const events = new Map();
+      function next(kind) { return new Promise((resolve, reject) => { events.set(kind, { resolve, reject }); }); }
+      function failed(error) {
+        lifetime.abort(error);
+        for (const event of events.values()) event.reject(error);
+        events.clear();
+      }
+      async function send(endpoint, value) {
+        const response = await fetch(`${endpoint}?token=${encodeURIComponent(token)}`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
+        });
+        if (!response.ok) throw new Error(`Reporting failed: ${response.status}`);
+      }
+      try {
+        const source = scripts.get(scenario);
+        const resources = gpuSgdResourceProfiles.has(scenario);
+        if (!source && !resources && scenario !== "sgd-cycle" && scenario !== "effect-cleanup")
+          throw new Error("Unknown managed WebGPU scenario");
+        await send("/__phase", { phase: "application-started" });
+        controller = await createWebGpuWorker({ signal: lifetime.signal });
+        worker = new Worker("/python-webgpu/python-webgpu.mjs", { type: "module" });
+        const channel = new MessageChannel();
+        const client = connectPythonWorker(channel.port1, lifetime.signal);
+        const ready = next("ready");
+        const finished = next("finished");
+        void finished.catch(() => undefined);
+        worker.addEventListener("error", (event) => failed(new Error(event.message)));
+        worker.addEventListener("message", ({ data }) => {
+          if (data.kind === "failure") { failed(new Error(data.message)); return; }
+          const event = events.get(data.kind);
+          events.delete(data.kind);
+          event?.resolve(data);
+        });
+        worker.postMessage({ port: channel.port2, webgpu: controller.connection, numericalCorpus: true }, [channel.port2, ...controller.transferables]);
+        const environment = await ready;
+        await send("/__phase", { phase: "assets-loaded" });
+        await send("/__phase", { phase: "runtime-started" });
+        let sgdResources, sgdCycle;
+        if (source) await client.runPythonAsync(imports + source + verifyRetired);
+        else if (resources) sgdResources = await checkPythonGpuSGDResources(client, () => next("sgd-checkpoint"), scenario);
+        else if (scenario === "sgd-cycle") sgdCycle = await checkPythonGpuSGDCycle(client, () => next("sgd-checkpoint"));
+        else {
+          await client.runPythonAsync(imports);
+          // The last work in this entry has no tensor observation to drive it.
+          await client.runPythonAsync(`
 def dropped_gpu_copy():
     x = torch.tensor([2., 3.], dtype=torch.float32, device='webgpu')
     p = torch.tensor([0., 0.], dtype=torch.float32, device='webgpu')
@@ -243,9 +282,9 @@ def dropped_gpu_copy():
 dropped_gpu_copy()
 gc.collect()
 `);
-        await client.runPythonAsync("gc.collect(); assert session.diagnostics().liveRequestLeases == 0; assert session.diagnostics().liveTensorHandles == 0; assert session.diagnostics().webgpu.ownedBufferBytes == 0");
-        // Gradient acquisition remains mandatory after its association and wrappers disappear.
-        await client.runPythonAsync(`
+          await client.runPythonAsync(verifyRetired);
+          // Gradient acquisition remains mandatory after its association and wrappers disappear.
+          await client.runPythonAsync(`
 def dropped_gpu_backward():
     p = torch.tensor([2., 3.], dtype=torch.float32, device='webgpu', requires_grad=True)
     (p*p).sum().backward()
@@ -253,18 +292,18 @@ def dropped_gpu_backward():
 dropped_gpu_backward()
 gc.collect()
 `);
-        await client.runPythonAsync("gc.collect(); assert session.diagnostics().liveRequestLeases == 0; assert session.diagnostics().liveTensorHandles == 0; assert session.diagnostics().webgpu.ownedBufferBytes == 0");
-        const sgdResources = await checkPythonGpuSGDResources(client, () => next("sgd-checkpoint"));
+          await client.runPythonAsync(verifyRetired);
+        }
         await client.close();
         const result = await finished;
         if (result.diagnostics.webgpu.state !== "closed") throw new Error("Graceful GPU close was classified as loss.");
         await controller.close();
         await send("/__phase", { phase: "runtime-finished" });
-        await send("/__result", { ok: true, ...environment, diagnostics: result.diagnostics, sgdResources });
+        await send("/__result", { ok: true, scenario, ...environment, diagnostics: result.diagnostics, sgdResources, sgdCycle });
       } catch (error) {
         failed(error);
         await controller?.close().catch(() => undefined);
-        await send("/__result", { ok: false, error: { message: String(error), stack: error?.stack } });
+        await send("/__result", { ok: false, scenario, error: { message: String(error), stack: error?.stack } });
       } finally { worker?.terminate(); }
     </script>
   </body>

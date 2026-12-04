@@ -679,6 +679,14 @@ Small correctness cases and the bounded 65,536-element
 repetition check establish contracts, not quantitative speed, heap or VRAM
 growth. No interpreter, package or browser is downloaded by this command.
 
+The direct JavaScript and managed Python runtime suites run independent
+fixture groups in separate browser sessions with a 30-second application
+deadline per session. The runner validates the requested group in each
+result. Each SGD cohort keeps its optimizer, aliases and checkpoints in one
+session. The Python repeated-observation check keeps all reads in one
+managed entry, and dropped-effect checks retain their original following
+cleanup entry in the same interpreter.
+
 Delete `node_modules/`, `target/`, `dist/`, or `test-results/` only when their
 corresponding disposable local state must be rebuilt. Each path is ignored.
 Do not use a broad recursive deletion against the repository root. The

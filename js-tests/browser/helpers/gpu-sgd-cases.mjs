@@ -1,5 +1,6 @@
 import { coefficientTriples, exactCoefficientAddition } from "./float32-coefficient-oracle.mjs";
 import { equivalentBits } from "./float32-addition-oracle.mjs";
+import { gpuSgdResourceCases } from "./gpu-sgd-profiles.mjs";
 import { completeRuntimeSession } from "/runtime/runtime.js";
 import { getTestRuntimeOwnership, getTestRuntimeSemanticOwnership } from "/testing.js";
 
@@ -138,12 +139,10 @@ async function trainingCohort(session, { payload = 65, parameters = 1, groups = 
 }
 
 /** One independent dimension per row; these are structural controls, not timings. */
-export async function checkGpuSGDResources(session) {
+export async function checkGpuSGDResources(session, scenario) {
   const rows = [];
-  for (const [dimension, values] of Object.entries({ payload: [0, 1, 65, 4096], parameters: [1, 4, 16],
-    groups: [1, 4, 16], duplicates: [1, 4, 16], aliases: [0, 1, 4], depth: [1, 8, 32],
-    pending: [1, 4, 16], repetitions: [1, 8, 32] })) {
-    for (const value of values) rows.push({ dimension, value, ...await trainingCohort(session, { [dimension]: value }) });
+  for (const { dimension, value } of gpuSgdResourceCases(scenario)) {
+    rows.push({ dimension, value, ...await trainingCohort(session, { [dimension]: value }) });
   }
   return rows;
 }
@@ -222,49 +221,49 @@ async function pythonCheckpoint(client, nextCheckpoint) {
   return (await delivered).snapshot;
 }
 
-export async function checkPythonGpuSGDResources(client, nextCheckpoint) {
+export async function checkPythonGpuSGDResources(client, nextCheckpoint, scenario) {
   const defaults = { payload: 65, parameters: 1, groups: 1, duplicates: 1, aliases: 0,
     depth: 1, pending: 1, repetitions: 32 };
   const rows = [];
-  for (const [dimension, values] of Object.entries({ payload: [0, 1, 65, 4096], parameters: [1, 4, 16],
-    groups: [1, 4, 16], duplicates: [1, 4, 16], aliases: [0, 1, 4], depth: [1, 8, 32],
-    pending: [1, 4, 16], repetitions: [1, 8, 32] })) {
-    for (const value of values) {
-      const config = { ...defaults, [dimension]: value };
-      await client.runPythonAsync(pythonSGDResourceSetup(config));
-      let baseline;
-      const checkpoints = [];
-      try {
-        let iteration = 0;
-        while (iteration < config.repetitions) {
-          const count = iteration < 2 ? 1 : Math.min(config.pending, config.repetitions - iteration);
-          await client.runPythonAsync(`_sgd_train(${count})`);
-          iteration += count;
-          const current = await pythonCheckpoint(client, nextCheckpoint);
-          if (iteration === 2) baseline = current;
-          if (iteration > 2) check(JSON.stringify(current) === JSON.stringify(baseline),
-            `Python SGD completed cohort grew: ${JSON.stringify({ dimension, value, iteration, current, baseline })}`);
-          check(current.history.nodes === 0 && current.history.saves === 0, "Python SGD retained transient history");
-          check(current.ownership.pendingCopies === 0 && current.ownership.undeliveredEffects === 0
-            && current.physical.pending === 0 && current.physical.unknown === 0, "Managed SGD entry did not drain");
-          check(current.physical.ownedBytes <= config.parameters * Math.max(1, config.payload) * 8,
-            "Python SGD retained more than its parameter and gradient backings");
-          if (iteration <= 2 || iteration === config.repetitions) checkpoints.push({ iteration, ...current });
-        }
-      } finally {
-        await client.runPythonAsync(pythonSGDResourceCleanup);
-        const retired = await pythonCheckpoint(client, nextCheckpoint);
-        check(Object.values(retired.ownership).every(value => value === 0), "Python SGD collection left owners");
-        check(retired.physical.ownedBytes === 0, "Python SGD collection left buffers");
+  for (const { dimension, value } of gpuSgdResourceCases(scenario)) {
+    const config = { ...defaults, [dimension]: value };
+    await client.runPythonAsync(pythonSGDResourceSetup(config));
+    let baseline;
+    const checkpoints = [];
+    try {
+      let iteration = 0;
+      while (iteration < config.repetitions) {
+        const count = iteration < 2 ? 1 : Math.min(config.pending, config.repetitions - iteration);
+        await client.runPythonAsync(`_sgd_train(${count})`);
+        iteration += count;
+        const current = await pythonCheckpoint(client, nextCheckpoint);
+        if (iteration === 2) baseline = current;
+        if (iteration > 2) check(JSON.stringify(current) === JSON.stringify(baseline),
+          `Python SGD completed cohort grew: ${JSON.stringify({ dimension, value, iteration, current, baseline })}`);
+        check(current.history.nodes === 0 && current.history.saves === 0, "Python SGD retained transient history");
+        check(current.ownership.pendingCopies === 0 && current.ownership.undeliveredEffects === 0
+          && current.physical.pending === 0 && current.physical.unknown === 0, "Managed SGD entry did not drain");
+        check(current.physical.ownedBytes <= config.parameters * Math.max(1, config.payload) * 8,
+          "Python SGD retained more than its parameter and gradient backings");
+        if (iteration <= 2 || iteration === config.repetitions) checkpoints.push({ iteration, ...current });
       }
-      rows.push({ dimension, value, checkpoints });
+    } finally {
+      await client.runPythonAsync(pythonSGDResourceCleanup);
+      const retired = await pythonCheckpoint(client, nextCheckpoint);
+      check(Object.values(retired.ownership).every(value => value === 0), "Python SGD collection left owners");
+      check(retired.physical.ownedBytes === 0, "Python SGD collection left buffers");
     }
+    rows.push({ dimension, value, checkpoints });
   }
+  return rows;
+}
+
+export async function checkPythonGpuSGDCycle(client, nextCheckpoint) {
   await client.runPythonAsync(pythonSGDCycleCollection);
   const unrooted = await pythonCheckpoint(client, nextCheckpoint);
   check(Object.values(unrooted.ownership).every(value => value === 0) && unrooted.physical.ownedBytes === 0,
     "Actual unrooted Python SGD cycle remained live");
-  return { cohorts: rows, unrooted };
+  return unrooted;
 }
 
 async function coefficientCase(session, parameters, gradients, alpha) {
