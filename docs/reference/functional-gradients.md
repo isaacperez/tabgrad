@@ -2,12 +2,15 @@
 
 This reference defines differentiation through contiguous CPU or WebGPU float32 addition,
 multiplication, [2D matrix products](tensor-matmul.md), total sum, shape-only
-views and [index selection](python-tensors.md#select-values-along-an-axis).
-It is for Python and JavaScript
-users who need gradients of one output with respect to named inputs. The result
-is a vector-Jacobian product: an incoming tensor weights the output elements,
-and the returned tensors describe that weighted output's sensitivity to each
-requested input. The runtime does not construct a full Jacobian matrix.
+views, [index selection](python-tensors.md#select-values-along-an-axis) and the
+selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask).
+The boolean mask has no gradient.
+
+Python and JavaScript can compute gradients of one output with respect to
+named inputs. The result is a vector-Jacobian product. An incoming tensor
+weights the output elements, and the returned tensors describe that weighted
+output's sensitivity to each requested input. The runtime does not construct
+a full Jacobian matrix.
 
 All numerical operands and the seed belong to one selected device; there is no
 transfer or fallback. GPU use requires an explicitly enabled

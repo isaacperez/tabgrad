@@ -3,7 +3,7 @@
   "releases": [
     {
       "version": "0.8.0",
-      "source": "candidate",
+      "source": "57d4384dc2d7ec9dd312e6cdd6db33a76e5ca9a4",
       "documentation": {
         "directories": ["concepts", "architecture", "components", "flows"],
         "individual": [

@@ -2,8 +2,10 @@
 
 This reference defines first-order backward and gradient associations for
 contiguous CPU or WebGPU float32 addition, multiplication, [2D matrix products](tensor-matmul.md),
-total sum, shape-only views, [index selection](python-tensors.md#select-values-along-an-axis)
-and supported copy history. The [gradient-state architecture](../architecture/cpu-gradient-state.md)
+total sum, shape-only views, [index selection](python-tensors.md#select-values-along-an-axis),
+the selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask)
+and supported copy history. The boolean mask has no gradient. The
+[gradient-state architecture](../architecture/cpu-gradient-state.md)
 owns identity, retention, progress and cycle responsibilities; the
 [compatibility record](../compatibility.md#cpu-backward-evidence) bounds native correspondence.
 
