@@ -1,6 +1,6 @@
 /** Collect before publication; publish only a separately inspected, already collected report. */
 import { mkdir, readFile, writeFile, realpath } from "node:fs/promises";
-import { isAbsolute, join, resolve, dirname, basename, relative } from "node:path";
+import { isAbsolute, join, resolve, dirname, basename, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
 import { requirePublication, validatePublicationPlan } from "./publication-plan.mjs";
@@ -35,7 +35,7 @@ export async function collectReleaseQualification(dataDirectory, output, environ
   requirePublication(isAbsolute(dataDirectory) && isAbsolute(output), "PUBLICATION_PHYSICAL_INPUT_INVALID");
   const inputRoot = await realpath(dataDirectory), target = join(await realpath(dirname(output)), basename(output));
   const inside = relative(inputRoot, target);
-  requirePublication(inside !== "" && (inside.startsWith("../") || isAbsolute(inside)), "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP");
+  requirePublication(inside.startsWith(`..${sep}`) || isAbsolute(inside), "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP");
   const inventory = await publicationFile(join(dataDirectory, "candidate.json"), 2 * 1024 * 1024);
   const candidate = readProducerInventory(inventory);
   const producer = JSON.parse(await publicationFile(join(dataDirectory, "producer.json"), 65536));
@@ -80,7 +80,7 @@ export async function collectRegistryQualification(root, output, environment = p
   "PUBLICATION_ADMISSION_HANDOFF");
   const inputRoot = await realpath(root), target = join(await realpath(dirname(output)), basename(output));
   const inside = relative(inputRoot, target);
-  requirePublication(inside !== "" && (inside.startsWith("../") || isAbsolute(inside)), "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP");
+  requirePublication(inside.startsWith(`..${sep}`) || isAbsolute(inside), "PUBLICATION_PHYSICAL_OUTPUT_OVERLAP");
   await mkdir(output, { mode: 0o700 }); await mkdir(join(output, "home"), { mode: 0o700 });
   await writeFile(join(output, "empty-gitconfig"), "", { flag: "wx", mode: 0o600 });
   const registryPlan = { schemaVersion: 1, registry: plan.npm.registry, channel: plan.npm.channel,
