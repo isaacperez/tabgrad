@@ -54,7 +54,7 @@ function assertPythonWorkerResult(result, { jspi, gate, variant }, scenario) {
 }
 
 async function runPythonWorkerScenarios(browserOptions, profile) {
-  for (const scenario of ["protocol-and-numerics", "gradients-and-lifetime"]) {
+  for (const scenario of ["protocol-and-numerics", "gradients-and-lifetime", "optimizer-lifecycle"]) {
     await runBrowserPage({
       ...browserOptions,
       page: "python/python-worker.html",

@@ -84,7 +84,8 @@ print(result.tolist())
 assert session.diagnostics().kernelCalls == 1
 assert session.diagnostics().liveRequestLeases == 0
 `);
-        await client.runPythonAsync(`
+        if (scenario === "protocol-and-numerics") {
+          await client.runPythonAsync(`
 assert result.sum().tolist() == 10.
 assert (result * result).tolist() == [16., 36.]
 assert result.mul(other=result).sum().tolist() == 52.
@@ -97,7 +98,7 @@ assert torch.sum(input=result.view(1, 2)).tolist() == 10.
 assert torch.tensor([[], []], dtype=torch.float32).sum().tolist() == 0.
 assert torch.tensor(3, dtype=torch.float32).sum().tolist() == 3.
 `);
-        await client.runPythonAsync(`
+          await client.runPythonAsync(`
 for input_data, expected_shape, expected in [
     (2, (), 4.),
     ([[1, 2], [3, 4]], (2, 2), [[2., 4.], [6., 8.]]),
@@ -113,9 +114,10 @@ for input_data, expected_shape, expected in [
     del rank_result, rank_input
 assert session.diagnostics().liveRequestLeases == 0
 `);
-        await client.runPythonAsync(pythonNoGradChecks);
-        await client.runPythonAsync(await pythonCopyChecks());
-        await client.runPythonAsync(pythonGradientProgressChecks(await loadGradientProgressOracle()));
+          await client.runPythonAsync(pythonNoGradChecks);
+          await client.runPythonAsync(await pythonCopyChecks());
+          await client.runPythonAsync(pythonGradientProgressChecks(await loadGradientProgressOracle()));
+        }
         try {
           await client.runPythonAsync("raise ValueError('controlled script failure')");
           throw new Error("Python failure was reported as success.");

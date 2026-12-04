@@ -12,7 +12,7 @@ import { getTestTensorVersion, getTestRuntimeOwnership, getTestRuntimeSemanticOw
 import { pythonSGDHostChecks, checkPythonSGDFixedOwners, checkPythonSGDTeardown } from "/helpers/sgd-lifetime.mjs";
 import { pythonBackwardLifetimeChecks, checkPythonBackwardFaults, checkPythonBackwardAliasFault, checkPythonFinalizationFault } from "/helpers/backward-lifetime.mjs";
 
-async function checkNumerics(binding, oracle) {
+async function checkNumerics({ binding, oracle }) {
   await binding.runPythonAsync(pythonViewMetadataChecks(oracle));
   await binding.runPythonAsync(pythonViewBoundaryChecks());
   await binding.runPythonAsync(pythonMatrixChecks(oracle));
@@ -23,38 +23,50 @@ async function checkNumerics(binding, oracle) {
   await binding.runPythonAsync(pythonReadmeCheck(await readmeResponse.text()));
 }
 
-async function checkGradients(binding, interpreter, oracle) {
+async function checkGradients({ binding, oracle }) {
   await binding.runPythonAsync(pythonFunctionalIdentityChecks(oracle));
   await binding.runPythonAsync(pythonGradientProvenanceChecks(oracle));
   await binding.runPythonAsync(pythonSumGradientAliasChecks(oracle));
   await binding.runPythonAsync(pythonBackwardChecks(oracle));
-  await binding.runPythonAsync(pythonSGDChecks(oracle));
-  await binding.runPythonAsync(pythonSGDHostChecks);
-  for (const length of [32, 4096, 65536]) {
-    await checkPythonSGDFixedOwners(binding, interpreter, length, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership);
-  }
   await binding.runPythonAsync(pythonBackwardLifetimeChecks);
   const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
   await checkPythonBackwardFaults(binding, WebAssemblyCpuBackend);
 }
 
-async function checkTeardown(interpreter) {
+async function checkOptimizer({ binding, interpreter, oracle }) {
+  await binding.runPythonAsync(pythonSGDChecks(oracle));
+  await binding.runPythonAsync(pythonSGDHostChecks);
+  for (const length of [32, 4096, 65536]) {
+    await checkPythonSGDFixedOwners(binding, interpreter, length, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership);
+  }
+}
+
+async function checkBackwardTeardown(interpreter) {
   const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
   const aliasBinding = await attachPython(interpreter);
   try { await checkPythonBackwardAliasFault(aliasBinding, WebAssemblyCpuBackend); }
   finally { await aliasBinding.close(); }
   const finalizationBinding = await attachPython(interpreter);
   await checkPythonFinalizationFault(finalizationBinding, WebAssemblyCpuBackend);
+}
+
+async function checkOptimizerTeardown(interpreter) {
+  const { WebAssemblyCpuBackend } = await import("/backends/cpu/cpu-backend.js");
   await checkPythonSGDTeardown(attachPython, interpreter, WebAssemblyCpuBackend, getTestRuntimeSemanticOwnership);
 }
+
+const scenarios = new Map([
+  ["protocol-and-numerics", { run: checkNumerics }],
+  ["gradients-and-lifetime", { run: checkGradients, teardown: checkBackwardTeardown }],
+  ["optimizer-lifecycle", { run: checkOptimizer, teardown: checkOptimizerTeardown }],
+]);
 
 async function start(event) {
   const { port, disableJspi, gate, variant, scenario } = event.data;
   const lifetime = new AbortController();
   try {
-    if (scenario !== "protocol-and-numerics" && scenario !== "gradients-and-lifetime") {
-      throw new Error(`Unknown Python worker scenario: ${scenario}`);
-    }
+    const checks = scenarios.get(scenario);
+    if (!checks) throw new Error(`Unknown Python worker scenario: ${scenario}`);
     if (disableJspi) {
       for (const name of ["Suspending", "promising", "Suspender"]) {
         if (!Reflect.deleteProperty(WebAssembly, name) || name in WebAssembly) {
@@ -119,10 +131,9 @@ else:
     raise AssertionError('A stale wrapper acquired the new managed context')
 `);
       const oracle = await (await fetch("/helpers/python-copy-oracle.json")).json();
-      if (scenario === "protocol-and-numerics") await checkNumerics(replacement, oracle);
-      else await checkGradients(replacement, interpreter, oracle);
+      await checks.run({ binding: replacement, interpreter, oracle });
     } finally { await replacement.close(); }
-    if (scenario === "gradients-and-lifetime") await checkTeardown(interpreter);
+    await checks.teardown?.(interpreter);
     if (gate !== undefined) interpreter.unregisterJsModule("_test_worker_gate");
     postMessage({ kind: "finished", answer, diagnostics, scenario,
       selectedVariant: interpreter.runPython("selected_variant") });
