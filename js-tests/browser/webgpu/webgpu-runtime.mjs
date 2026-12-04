@@ -19,9 +19,12 @@ import { checkBroadcastCases } from "../helpers/broadcast-cases.mjs";
 import { checkMatrixCases, checkMatrixTraining, checkMatrixPending, checkMatrixBackend } from "../helpers/matrix-cases.mjs";
 import { WebGpuBackend } from "/backends/webgpu/webgpu-backend.js";
 import { ExecutableProgram } from "/execution/executable-program.js";
+import { gpuSgdResourceProfiles } from "../helpers/gpu-sgd-profiles.mjs";
 import { gpuSGDCheckpoint } from "../helpers/gpu-sgd-cases.mjs";
 
-const token = new URLSearchParams(location.search).get("token");
+const parameters = new URLSearchParams(location.search);
+const token = parameters.get("token");
+const scenario = parameters.get("scenario");
 async function send(endpoint, body) {
   const response = await fetch(`/${endpoint}?token=${encodeURIComponent(token)}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
@@ -150,10 +153,14 @@ async function exerciseTotalSum(session) {
   combined.close();
 }
 
-async function exercise(session) {
+async function readOracles() {
   const response = await fetch("/helpers/functional-gradient-oracle.json");
   check(response.ok, "Native functional oracle unavailable");
-  const oracle = await response.json();
+  return response.json();
+}
+
+async function exerciseAutograd(session) {
+  const oracle = await readOracles();
   const broadcast = await checkBroadcastCases(session, oracle.broadcastCases, "webgpu", oracle.broadcastCompositions);
   await checkFunctionalGradients(session, oracle, "webgpu");
   for (const fixture of oracle.gradientProgressCases) await checkGradientProgress(session, fixture, "webgpu");
@@ -164,6 +171,10 @@ async function exercise(session) {
   await checkBackwardLifetime(session, getTestRuntimeSemanticOwnership, "webgpu", completeRuntimeSession);
   const backwardResources = await checkGpuBackwardResources(session);
   await checkGpuExpansion(session);
+  return { broadcast, backwardResources };
+}
+
+async function exerciseArithmetic(session) {
   const x = session.tensor([2, -3, 4], { device: "webgpu" });
   const weights = session.tensor([5, 2, -1], { device: "webgpu" });
   const product = x.mul(weights);
@@ -176,9 +187,6 @@ async function exercise(session) {
   total.close();
   await exerciseMultiplication(session);
   await exerciseTotalSum(session);
-  const matrixNumerics = await checkMatrixCases(session, "webgpu");
-  const matrixTraining = await checkMatrixTraining(session, completeRuntimeSession, gpuSGDCheckpoint, "webgpu");
-  const matrixPending = await checkMatrixPending(session, completeRuntimeSession, gpuSGDCheckpoint, "webgpu");
   const pairs = numericalPairs();
   for (const depth of [1, 8]) {
     let expected = pairs.left;
@@ -253,39 +261,83 @@ async function exercise(session) {
   const cpuResult = cpu.mul(cpu);
   check((await cpuResult.toArray())[0] === 25, "CPU computation changed in GPU-enabled session");
   cpu.close(); cpuResult.close();
+}
+
+async function exerciseMatrix(session) {
+  const matrixNumerics = await checkMatrixCases(session, "webgpu");
+  const matrixTraining = await checkMatrixTraining(session, completeRuntimeSession, gpuSGDCheckpoint, "webgpu");
+  const matrixPending = await checkMatrixPending(session, completeRuntimeSession, gpuSGDCheckpoint, "webgpu");
+  return { matrixNumerics, matrixTraining, matrixPending };
+}
+
+async function exerciseOptimizer(session) {
+  const oracle = await readOracles();
   const sgdArithmetic = await checkGpuSGDArithmetic(session);
   await checkGpuSGDMixedDevices(session);
   let sgdCases = 0;
   for (const fixture of oracle.sgdCases) {
     if (isDirectSGDCase(fixture)) { await checkSGDCase(session, fixture, getTestTensorVersion, "webgpu"); sgdCases++; }
   }
-  const sgdResources = await checkGpuSGDResources(session);
-  const sgdSavedControl = await checkSGDFixedOwners(session, 65, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership, "webgpu", completeRuntimeSession);
-  await completeRuntimeSession(session);
-  return { backwardResources, sgdArithmetic, sgdCases, sgdResources, sgdSavedControl, matrixNumerics, matrixTraining, matrixPending, broadcast };
+  return { sgdArithmetic, sgdCases };
 }
 
-let session;
-try {
-  await send("__phase", { phase: "application-started" });
-  await send("__phase", { phase: "assets-loaded" });
-  session = await createWebGpuRuntimeSession();
-  await send("__phase", { phase: "runtime-started" });
-  const { backwardResources, sgdArithmetic, sgdCases, sgdResources, sgdSavedControl, matrixNumerics, matrixTraining, matrixPending, broadcast } = await exercise(session);
-  await session.close();
+async function exerciseSavedOwners(session) {
+  const sgdSavedControl = await checkSGDFixedOwners(session, 65, getTestRuntimeOwnership, getTestRuntimeSemanticOwnership, "webgpu", completeRuntimeSession);
+  return { sgdSavedControl };
+}
+
+const exercises = new Map([
+  ["autograd", exerciseAutograd],
+  ["arithmetic", exerciseArithmetic],
+  ["matrix", exerciseMatrix],
+  ["optimizer", exerciseOptimizer],
+  ["optimizer-saved-owners", exerciseSavedOwners],
+]);
+
+function checkDrained(diagnostics) {
+  check(diagnostics.ownedBufferBytes === 0 && diagnostics.pendingSubmissions === 0
+    && diagnostics.unknownCompletionBytes === 0, "GPU resources did not drain");
+}
+
+async function exerciseMatrixBackend() {
   const adapter = await navigator.gpu.requestAdapter();
   const backend = new WebGpuBackend(await adapter.requestDevice());
   let matrixBackend;
   try { matrixBackend = await checkMatrixBackend(backend, ExecutableProgram); }
   finally { await backend.close(); }
-  const diagnostics = session.diagnostics();
-  check(diagnostics.webgpu.ownedBufferBytes === 0 && diagnostics.webgpu.pendingSubmissions === 0
-    && diagnostics.webgpu.unknownCompletionBytes === 0, "GPU resources did not drain");
-  check(diagnostics.liveTensorHandles === 0 && diagnostics.liveTensorValues === 0
-    && diagnostics.liveMaterializationRecords === 0 && diagnostics.liveRequestLeases === 0, "Semantic resources did not retire");
+  const diagnostics = backend.diagnostics();
+  checkDrained(diagnostics);
+  return { matrixBackend, adapter: diagnostics.adapter };
+}
+
+let session;
+try {
+  const exercise = exercises.get(scenario);
+  const resources = gpuSgdResourceProfiles.has(scenario);
+  check(exercise || resources || scenario === "matrix-backend", "Unknown WebGPU runtime scenario");
+  await send("__phase", { phase: "application-started" });
+  await send("__phase", { phase: "assets-loaded" });
+  let result;
+  if (scenario === "matrix-backend") {
+    await send("__phase", { phase: "runtime-started" });
+    result = await exerciseMatrixBackend();
+  } else {
+    session = await createWebGpuRuntimeSession();
+    await send("__phase", { phase: "runtime-started" });
+    result = resources
+      ? { sgdResources: await checkGpuSGDResources(session, scenario) }
+      : await exercise(session);
+    await completeRuntimeSession(session);
+    await session.close();
+    const diagnostics = session.diagnostics();
+    checkDrained(diagnostics.webgpu);
+    check(diagnostics.liveTensorHandles === 0 && diagnostics.liveTensorValues === 0
+      && diagnostics.liveMaterializationRecords === 0 && diagnostics.liveRequestLeases === 0, "Semantic resources did not retire");
+    result = { ...result, diagnostics, adapter: diagnostics.webgpu.adapter };
+  }
   await send("__phase", { phase: "runtime-finished" });
-  await send("__result", { ok: true, diagnostics, backwardResources, sgdArithmetic, sgdCases, sgdResources, sgdSavedControl, matrixNumerics, matrixTraining, matrixPending, matrixBackend, broadcast });
+  await send("__result", { ok: true, scenario, ...result });
 } catch (error) {
   await session?.close();
-  await send("__result", { ok: false, error: { message: error.message, code: error.code, details: error.details } });
+  await send("__result", { ok: false, scenario, error: { message: error.message, code: error.code, details: error.details } });
 }

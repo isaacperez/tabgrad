@@ -85,7 +85,7 @@ export async function checkFunctionalGradients(session, oracle, device) {
 }
 
 /** Native source is unchanged except the explicit factory device extension. */
-export function pythonFunctionalGradientChecks(oracle, device) {
+export function pythonFunctionalValueChecks(oracle, device) {
   const onDevice = (source) => source.replaceAll("dtype=torch.float32", `dtype=torch.float32, device=${JSON.stringify(device)}`);
   const valueCases = [...oracle.gradientCases, ...oracle.noGradCases, ...oracle.noGradViewCases].map((fixture) => {
     const expression = fixture.name && oracle.gradientCases.includes(fixture)
@@ -119,9 +119,7 @@ check_native_gpu_error()
 gc.collect()
 assert session.diagnostics().liveDerivativeNodes == 0
 `);
-  return `import torch, json, gc\nsession = torch._runtime_session\n${[...valueCases, ...errorCases].join("\n")}\n${pythonFunctionalIdentityChecks(oracle, device)}
-${pythonGradientProvenanceChecks(oracle, device)}
-${pythonSumGradientAliasChecks(oracle, device)}`;
+  return `import torch, json, gc\nsession = torch._runtime_session\n${[...valueCases, ...errorCases].join("\n")}`;
 }
 
 /** Expansion is a storage copy; exact words, including NaN payload, must survive. */

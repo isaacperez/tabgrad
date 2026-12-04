@@ -4,7 +4,8 @@ import { numericalPairs, exactAddition } from "/helpers/float32-addition-oracle.
 
 import { exactTotal, exactCases } from "/helpers/float32-sum-oracle.mjs";
 import { exactMultiplication, multiplicationPairs } from "/helpers/float32-multiplication-oracle.mjs";
-import { pythonFunctionalGradientChecks } from "/helpers/functional-gradient-cases.mjs";
+import { pythonFunctionalIdentityChecks, pythonFunctionalValueChecks, pythonGradientProvenanceChecks,
+  pythonSumGradientAliasChecks } from "/helpers/functional-gradient-cases.mjs";
 import { pythonCopyFixtureChecks } from "/helpers/python-copy-cases.mjs";
 import { pythonGradientProgressChecks } from "/helpers/gradient-progress-cases.mjs";
 import { pythonBackwardChecks, pythonBackwardDeviceSource } from "/helpers/backward-cases.mjs";
@@ -69,7 +70,11 @@ addEventListener("message", async ({ data }) => {
       interpreter.registerJsModule("_test_sgd_resource", {
         report: session => postMessage({ kind: "sgd-checkpoint", snapshot: gpuSGDCheckpoint(session) }),
       });
-      interpreter.registerJsModule("_test_grad", { source: pythonFunctionalGradientChecks(oracle, "webgpu") });
+      interpreter.registerJsModule("_test_grad", {
+        values: pythonFunctionalValueChecks(oracle, "webgpu"),
+        ownership: pythonFunctionalIdentityChecks(oracle, "webgpu")
+          + pythonGradientProvenanceChecks(oracle, "webgpu") + pythonSumGradientAliasChecks(oracle, "webgpu"),
+      });
       interpreter.registerJsModule("_test_broadcast", { source: pythonBroadcastChecks(oracle.broadcastCases, "webgpu", oracle.broadcastCompositions) });
       interpreter.registerJsModule("_test_matrix", { source: pythonMatrixChecks(oracle, "webgpu") + pythonMatrixNumericalChecks("webgpu") });
       interpreter.registerJsModule("_test_view", { source: pythonViewMetadataChecks(oracle, "webgpu") + pythonViewBoundaryChecks("webgpu") });
