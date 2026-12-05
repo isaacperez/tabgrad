@@ -5,8 +5,9 @@ multiplication, [2D matrix products](tensor-matmul.md), total sum, shape-only
 views, [index selection](python-tensors.md#select-values-along-an-axis) and the
 selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask).
 The boolean mask has no gradient. For float16 and bfloat16, supported graphs
-contain tracked leaves, whole-storage views and same-dtype addition with
-exact shapes for tracked operands. Returned gradients use each input's
+contain tracked leaves, whole-storage views, same-dtype addition with
+exact shapes for tracked operands, and selection with broadcasted branches.
+Returned gradients use each input's
 dtype. See [compact floating-point gradients](backward-gradients.md#compact-floating-point-gradients)
 for seed dtypes and conversion rules.
 
@@ -230,6 +231,8 @@ keep-dimension result; a scalar is plain. Exact-shape addition retains incoming
 identity instead. Thus negative zero and alias behavior can distinguish an
 actual reduction from an identity. Each receiving group uses its backend's
 documented sum arithmetic, with explicit native/cross-device differences.
+See the [selection contract](python-tensors.md#select-with-a-boolean-mask)
+for how `where` chooses the numerical order for broadcast receiving.
 Explicit seeds, restored contributions and accumulation still require complete
 exact shapes. Copy, matrix and total-sum derivative rules remain separate.
 

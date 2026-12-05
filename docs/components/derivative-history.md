@@ -157,9 +157,11 @@ across a varying axis can need a reduction in PyTorch's order. Cancellation
 tests distinguished that order from Tabgrad's existing exact WebGPU sum.
 Even rank-only broadcasting can differ from a view: a singleton receiving
 sum turned negative zero into positive zero while a true view preserved the
-sign. Compact addition therefore requires an exact shape for each tracked
-operand. Mixed selection, repeated-index accumulation and optimizer writes
-each need their own reference checks before enabling additional signatures.
+sign. Compact addition requires an exact shape for each tracked operand.
+New [selection](../reference/python-tensors.md#select-with-a-boolean-mask)
+signatures give receiving the output dtype and the pinned PyTorch CPU
+order. The common edge casts the received contribution to the branch dtype.
+Repeated-index accumulation and optimizer writes have their own rules.
 See the [public compact gradient contract](../reference/backward-gradients.md#compact-floating-point-gradients).
 
 ## Costs and extension boundary

@@ -40,8 +40,8 @@ export function planDerivativeResources<Value>(
         const projection = pointwise.receivers[position]!;
         receivingOwners += pointwiseReceivingOwners(projection, captures);
         const reduces = !projection.exact;
-        backingBytes = pointwiseBackingBytes(resources, projection, bytes, reduces ? alignedBytes("float32", receiverElements) : 0);
-        if (reduces) contributionDtype = "float32";
+        if (reduces && pointwise.receivingRule === "standard") contributionDtype = "float32";
+        backingBytes = pointwiseBackingBytes(resources, projection, bytes, reduces ? alignedBytes(contributionDtype, receiverElements) : 0);
       }
       if (contributionDtype !== input.dtype) {
         receivingOwners += captures.receivingOwners;

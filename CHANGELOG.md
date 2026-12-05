@@ -9,6 +9,10 @@ established by the corresponding verified release record.
 
 ### Added
 
+- Select between boolean, integer and floating-point values with `where`
+  on CPU and WebGPU. The Python form accepts scalar branches. First-order
+  gradients include broadcasted float16 and bfloat16 branches ([#546](https://github.com/isaacperez/tabgrad/issues/546)).
+
 - Use float16 and bfloat16 for leaf gradients, whole-storage views and
   same-dtype addition on CPU and WebGPU when tracked operands match the
   output shape. Functional gradients and `.grad` keep the input dtype

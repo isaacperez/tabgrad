@@ -152,30 +152,29 @@ import torch
 scores = torch.tensor([[1.0], [4.0]], dtype=torch.float32)
 thresholds = torch.tensor([0.0, 2.0, 5.0], dtype=torch.float32)
 mask = torch.gt(scores, thresholds)
-values = torch.where(mask, scores, torch.tensor(0.0, dtype=torch.float32))
+values = torch.where(mask, scores, 0.0)
 print(values.tolist())  # [[1.0, 0.0, 0.0], [4.0, 4.0, 0.0]]
 ```
 
 `torch.where(condition, input, other)` broadcasts the three shapes together.
 A true condition selects from `input` and a false condition selects from
-`other`. The condition is a contiguous bool tensor and both alternatives
-are contiguous float32 tensors. All three belong to the same session and
-device. The new float32 tensor can have scalar shape or empty axes. The
-selected value preserves the sign of zero, subnormals and infinities.
-A selected NaN remains NaN.
-This form takes three tensor arguments and creates its own output.
+`other`. The condition must be a contiguous bool tensor. Either branch can
+be a tensor of any of the six supported dtypes or a Python `bool`, `int` or
+`float`. All tensors must use the same session and device. Tabgrad promotes
+the branch dtypes according to their tensor rank or Python scalar category.
+An integer scalar that overflows the result dtype raises even when the mask
+would select the other branch. Results can be scalars or have empty axes.
 
-With gradient recording enabled, each selected seed contributes to its
-float32 branch and each unselected position contributes positive zero.
-The mask has no gradient. Broadcasted branches receive a sum over their
-expanded axes using the existing receiving reduction for that device.
-This arithmetic can differ across CPU, WebGPU and native PyTorch under
-cancellation or overflow. For example, the expanded seed
-`[1e20, 1, -1e20, 1]` in a fully selected scalar branch reduces to `0` on
-CPU and `2` on WebGPU. See the
+Tracked floating-point branches receive first-order gradients. Each branch
+gets the incoming gradient at positions where it was selected and positive
+zero elsewhere. Tabgrad sums any expanded axes and converts the received
+gradient to the branch dtype. A selected negative zero is preserved when the
+shapes match. The existing two-float32-tensor form sums expanded axes using
+the device's standard reduction. The other forms follow the fixed
+single-thread PyTorch CPU order described in the
 [boolean selection contract](../architecture/typed-tensors.md#boolean-masks-and-selection).
 
-Use `session.where(mask, input, other)` in JavaScript. A mask made by
+Use `session.where(mask, input, other)` with three tensors in JavaScript. A mask made by
 `gt` can feed selection directly on either device before observation.
 
 ## Find the index of a maximum

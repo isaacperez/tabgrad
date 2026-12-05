@@ -12,6 +12,7 @@ import { CpuAllocation, LinearMemoryAllocator, MAXIMUM_ADDRESS } from "./linear-
 import { pointwiseGeometry, receivingGeometry } from "../../execution/broadcast-geometry.js";
 import { COMPARISON_TYPE_CODES, scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import { gradientCast } from "../../execution/gradient-types.js";
+import { typedSelection } from "../../execution/selection.js";
 import { pointwiseFamily } from "../../execution/operation-contracts.js";
 import { cpuPointwiseNeedsPacket, pointwisePacket, receivingPacket } from "./broadcast-packet.js";
 import { indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
@@ -177,7 +178,7 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
           parameters = receivingPacket(receivingGeometry(pointwiseGeometry([
             program.values[computation.inputs[0]!]!.shape, value.shape,
           ]), 1), context.maximumBytes);
-        } else if (("dense" in kernel || kernel.layout === "typedComparison")
+        } else if (("dense" in kernel || kernel.layout === "typedComparison" || kernel.layout === "typedSelection")
           && cpuPointwiseNeedsPacket(program.values, computation.inputs, length)) {
           const family = pointwiseFamily(computation.kind)!;
           parameters = pointwisePacket(family.plan(computation.inputs.map(slot => program.values[slot]!.shape)), context.maximumBytes);
@@ -213,6 +214,15 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
               const readers = COMPARISON_TYPE_CODES[tensor] << 4 | COMPARISON_TYPE_CODES[common] << 1 | Number(side === "left");
               const [low, high] = computation.comparisonScalar!;
               status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, length, low, high, readers);
+              break;
+            }
+            case "typedSelection": {
+              const { left, right, common } = typedSelection(computation.kind)!;
+              const readers = COMPARISON_TYPE_CODES[left] << 6 | COMPARISON_TYPE_CODES[right] << 3 | COMPARISON_TYPE_CODES[common];
+              status = context.exports[kernel.symbol.name](
+                inputs[0]!.offset, inputs[1]!.offset, inputs[2]!.offset, output.offset,
+                packet?.offset ?? length, parameters?.length ?? 0, readers,
+              );
               break;
             }
             case "ternaryPointwise":

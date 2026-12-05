@@ -2,13 +2,13 @@ import type { GradientDType } from "../../../execution/gradient-types.js";
 import type { TensorDType } from "../../../shared/tensor-dtype.js";
 import { invocationEntry, type LinearDispatchLayout } from "../linear-dispatch.js";
 import { BFLOAT16_NARROW_SOURCE } from "./bfloat16.js";
-import { ComparisonShaderFormats } from "./comparison-conversion.js";
+import { ShaderTensorFormats } from "./typed-conversion.js";
 import { BINARY16_NARROW_SOURCE } from "./half.js";
 
 export const GRADIENT_CAST_WORKGROUP_SIZE = 64;
 
 export function gradientCastSource(source: TensorDType, target: GradientDType, layout: LinearDispatchLayout): string {
-  const formats = new ComparisonShaderFormats();
+  const formats = new ShaderTensorFormats();
   const input = formats.read("input", "index", source, "float32");
   const entry = invocationEntry(layout, GRADIENT_CAST_WORKGROUP_SIZE);
   const codec = target === "float16" ? BINARY16_NARROW_SOURCE : target === "bfloat16" ? BFLOAT16_NARROW_SOURCE : "";

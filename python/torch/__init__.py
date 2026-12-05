@@ -368,34 +368,13 @@ class Tensor:
                 if side == "left":
                     return Tensor._from_handle(other._handle.gt(self._handle))
                 return Tensor._from_handle(self._handle.gt(other._handle))
-            if isinstance(other, _bool):
-                handle = _bridge.compareScalar(
-                    self._handle, side, "bool", int(other), 0
-                )
-            elif isinstance(other, int):
-                integer = int.__index__(other)
-                if integer < -(1 << 63) or integer >= 1 << 64:
-                    raise OverflowError(
-                        "Comparison integer scalar is outside the 64-bit range."
-                    )
-                source = "int64" if integer < 1 << 63 else "uint64"
-                handle = _bridge.compareScalar(
-                    self._handle,
-                    side,
-                    source,
-                    integer & 0xFFFF_FFFF,
-                    (integer >> 32) & 0xFFFF_FFFF,
-                )
-            elif isinstance(other, float):
-                handle = _bridge.compareScalar(
-                    self._handle, side, "float64", float.__float__(other), 0
-                )
-            elif isinstance(other, complex):
+            if isinstance(other, complex):
                 raise NotImplementedError(
                     "Greater-than comparison has no complex implementation."
                 )
-            else:
+            if not isinstance(other, (int, float)):
                 raise TypeError("Comparison requires a tensor or a Python number.")
+            handle = _bridge.compareScalar(self._handle, side, *_scalar_words(other))
             return Tensor._from_handle(handle)
         except JsException as error:
             failure = cast("_bridge.RuntimeException", error)
@@ -894,18 +873,34 @@ def index_select(
     return input.index_select(dim, index)
 
 
+def _scalar_words(value: object) -> tuple[_bridge.ScalarSource, float, int]:
+    if isinstance(value, _bool):
+        return "bool", int(value), 0
+    if isinstance(value, int):
+        integer = int.__index__(value)
+        if integer < -(1 << 63) or integer >= 1 << 64:
+            raise OverflowError("Integer scalar is outside the 64-bit range.")
+        return ("int64" if integer < 1 << 63 else "uint64",
+                integer & 0xFFFF_FFFF, (integer >> 32) & 0xFFFF_FFFF)
+    if isinstance(value, float):
+        return "float64", float.__float__(value), 0
+    raise TypeError("Selection branches require tensors or real Python numbers.")
+
+
 def where(condition: object, input: object, other: object) -> Tensor:
-    """Select elements from two float32 tensors using a boolean tensor."""
-    if (
-        not isinstance(condition, Tensor)
-        or not isinstance(input, Tensor)
-        or not isinstance(other, Tensor)
-    ):
-        raise TypeError("Tabgrad selection requires three tensors.")
+    """Select from tensors or real Python numbers using a boolean tensor."""
+    if not isinstance(condition, Tensor):
+        raise TypeError("Tabgrad selection requires a condition tensor.")
     try:
-        return Tensor._from_handle(  # pyright: ignore[reportPrivateUsage]
-            _bridge.where(condition._handle, input._handle, other._handle)  # pyright: ignore[reportPrivateUsage]
-        )
+        if isinstance(input, Tensor) and isinstance(other, Tensor):
+            handle = _bridge.where(condition._handle, input._handle, other._handle)  # pyright: ignore[reportPrivateUsage]
+        else:
+            left = input._handle if isinstance(input, Tensor) else None  # pyright: ignore[reportPrivateUsage]
+            right = other._handle if isinstance(other, Tensor) else None  # pyright: ignore[reportPrivateUsage]
+            left_words = _scalar_words(input) if left is None else ("bool", 0, 0)
+            right_words = _scalar_words(other) if right is None else ("bool", 0, 0)
+            handle = _bridge.whereScalars(condition._handle, left, right, *left_words, *right_words)  # pyright: ignore[reportPrivateUsage]
+        return Tensor._from_handle(handle)  # pyright: ignore[reportPrivateUsage]
     except JsException as error:
         _raise_view_history_failure(error)
         failure = cast("_bridge.RuntimeException", error)

@@ -60,10 +60,31 @@ fn integer_to_binary32(words: vec2<u32>) -> u32 {
 }
 `;
 
-export class ComparisonShaderFormats {
+export class ShaderTensorFormats {
   readonly #sources = new Set<string>();
 
   read(binding: string, address: string, dtype: TensorDType, common: TensorDType): string {
+    return this.convert(this.#readWord(binding, address, dtype), dtype, common);
+  }
+
+  transfer(binding: string, address: string, dtype: TensorDType, target: TensorDType): string {
+    const raw = this.#readWord(binding, address, dtype);
+    if (dtype === target) return raw;
+    if (target === "int32") return dtype === "int64" ? `(${raw}).x` : raw;
+    if (target === "int64") return this.convert(raw, dtype, target);
+    const bits = this.#float32(raw, dtype);
+    if (target === "float16") {
+      this.#sources.add(BINARY16_NARROW_SOURCE);
+      return `narrow_binary16(${bits})`;
+    }
+    if (target === "bfloat16") {
+      this.#sources.add(BFLOAT16_NARROW_SOURCE);
+      return `narrow_bfloat(${bits})`;
+    }
+    return bits;
+  }
+
+  #readWord(binding: string, address: string, dtype: TensorDType): string {
     let raw: string;
     if (dtype === "bool") raw = `((${binding}[${address} / 4u] >> ((${address} & 3u) * 8u)) & 0xffu)`;
     else if (dtype === "float16" || dtype === "bfloat16") {
@@ -72,7 +93,7 @@ export class ComparisonShaderFormats {
     } else if (dtype === "int64") {
       raw = `vec2<u32>(${binding}[2u * ${address}], ${binding}[2u * ${address} + 1u])`;
     } else raw = `${binding}[${address}]`;
-    return this.convert(raw, dtype, common);
+    return raw;
   }
 
   scalar(common: TensorDType): string {

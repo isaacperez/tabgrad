@@ -100,6 +100,38 @@ async function checkJavaScriptSelection(session, device, grid) {
   } finally {
     for (const tensor of [dx, dy, incoming, output, x, y, keep]) tensor.close();
   }
+
+  const mask3 = session.tensor([true, false, true], { dtype: "bool", device });
+  const int = session.tensor([2n ** 62n + 1n, -5n, -6n], { dtype: "int64", device });
+  const small = session.tensor([-7], { dtype: "int32", shape: [], device });
+  const exact = session.where(mask3, int, small);
+  try {
+    const data = await exact.toArray({ format: "typed" });
+    if (exact.dtype !== "int64" || data[0] !== 2n ** 62n + 1n || data[1] !== -7n || data[2] !== -6n) {
+      throw Error("Typed where lost exact int64 bits");
+    }
+  } finally {
+    for (const tensor of [exact, mask3, int, small]) tensor.close();
+  }
+  // Pinned single-thread PyTorch CPU on Apple Silicon. Both packed formats
+  // give d in the residual column and zero in each complete 16-column group.
+  for (const [dtype, high] of [["float16", 65504], ["bfloat16", 512]]) {
+    const tiny = 2 ** -24, columns = grid ? 1101 : 17;
+    const mask = session.tensor(Uint8Array.from({ length: 5 }, () => 1), { dtype: "bool", shape: [5, 1], device });
+    const input = session.tensor(new Float32Array(columns), { dtype, shape: [1, columns], device, requiresGrad: true });
+    const fallback = session.tensor([1], { dtype: "int32", shape: [], device });
+    const output = session.where(mask, input, fallback);
+    const seed = session.tensor(Float32Array.from({ length: 5 * columns },
+      (_, index) => [high, tiny, 0, 0, -high][Math.floor(index / columns)]), { dtype, shape: [5, columns], device });
+    const [grad] = session.grad(output, [input], seed);
+    try {
+      if (output.dtype !== dtype || grad.dtype !== dtype) throw Error("Selection lost its compact dtype");
+      const actual = await grad.toArray();
+      if (actual.length !== columns || !actual.every((value, i) => Object.is(value, i >= columns - columns % 16 ? tiny : 0))) {
+        throw Error(`Invalid PyTorch gradient order for ${dtype}`);
+      }
+    } finally { for (const tensor of [grad, seed, output, fallback, input, mask]) tensor.close(); }
+  }
 }
 
 export function pythonBooleanMaskSource(device, grid) {
@@ -178,12 +210,42 @@ def check_boolean_mask():
         pass
     else:
         raise AssertionError("Selection admitted a float condition")
+    select = torch.tensor([True, False], dtype=torch.bool, **options)
+    exact = torch.where(select, torch.tensor([2**62 + 1, -8], dtype=torch.int64, **options), 2**62 + 3)
+    assert exact.dtype is torch.int64 and exact.tolist() == [2**62 + 1, 2**62 + 3]
+    control = torch.where(select, True, 2**31)
+    assert control.dtype is torch.int64 and control.tolist() == [1, 2**31]
     try:
-        torch.where(scalar, a, torch.tensor([1.0], dtype=torch.float16, **options))
+        torch.where(select, torch.tensor([1, 2], dtype=torch.int32, **options), 2**31)
     except RuntimeError:
         pass
     else:
-        raise AssertionError("Selection admitted a float16 branch")
+        raise AssertionError("Selection admitted an out-of-range int32 scalar")
+    try:
+        torch.where(select, a, 1e40)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Selection admitted an out-of-range float32 scalar")
+    rounded = torch.where(select, torch.tensor([0.0, 0.0], dtype=torch.float16, **options), 1.0 + 2.0**-11 + 2.0**-30)
+    assert rounded.tolist() == [0.0, 1.0 + 2.0**-10]
+    # This scalar overload uses the pinned order even though both materialized
+    # branches are float32. The previously published tensor overload is above.
+    tracked = torch.tensor(2.0, dtype=torch.float32, requires_grad=True, **options)
+    mask = torch.tensor([True] * 4, dtype=torch.bool, **options)
+    seed = torch.tensor([2.0**30, 1.0, -(2.0**30), 1.0], dtype=torch.float32, **options)
+    assert torch.autograd.grad(torch.where(mask, tracked, 0.0), (tracked,), seed)[0].tolist() == 1.0
+    for dtype, high in [(torch.float16, 65504.0), (torch.bfloat16, 512.0)]:
+        branch = torch.tensor([[[0.0] * 16], [[0.0] * 16]], dtype=dtype,
+                              requires_grad=True, **options).view(1, 2, 1, 16)
+        mask = torch.tensor([[[[True]]]] * 4, dtype=torch.bool, **options)
+        row = [[value] * 16 for value in [high, 2.0**-24, 0.0, 0.0, -high, 0.0]]
+        seed = torch.tensor([[row, row]] * 4, dtype=dtype, **options)
+        # A second branch fixes the full output geometry before seed admission.
+        fallback = torch.tensor([[row, row]], dtype=dtype, **options)
+        selected = torch.where(mask, branch, fallback)
+        gradient = torch.autograd.grad(selected, (branch,), seed)[0]
+        assert gradient.dtype is dtype and gradient.tolist() == [[[[4 * 2.0**-24] * 16]] * 2]
 check_boolean_mask()
 del check_boolean_mask
 `;

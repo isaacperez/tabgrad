@@ -16,6 +16,7 @@ mod index_selection;
 mod matrix_product;
 mod matrix_product_packed;
 mod multiplication;
+mod ordered_receiving;
 mod packed_float;
 mod packed_pointwise;
 mod pointwise;
@@ -24,6 +25,7 @@ mod reduction;
 mod reduction_bf16;
 mod reduction_f16;
 mod selection;
+mod typed_conversion;
 
 #[panic_handler]
 fn panic(_information: &PanicInfo<'_>) -> ! {

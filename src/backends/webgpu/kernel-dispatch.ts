@@ -147,6 +147,12 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       return { path: "receiving", stages: receivingStages(projection, limits), words: receivingParameters(projection, limits),
         terms: projection.terms, groups: projection.groups, pipeline: selectPipeline(registration.direct, "linear") };
     }
+    case "ordered-receiving": {
+      const projection = receivingGeometry(pointwiseGeometry([program.values[computation.inputs[0]!]!.shape, output.shape]), 1);
+      const dispatch = planLinearDispatch(projection.groups, registration.direct.indexSpace, axis);
+      return { path: "pointwise", dispatch, words: receivingParameters(projection, limits, true),
+        pipeline: selectPipeline(registration.direct, dispatch.layout) };
+    }
   }
 }
 

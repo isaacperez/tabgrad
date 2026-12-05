@@ -47,15 +47,28 @@ class ObservedArray(Protocol):
 
 def observe(handle: RuntimeTensor) -> ObservedArray: ...
 def view(handle: RuntimeTensor, shape: JsProxy) -> RuntimeTensor: ...
+ScalarSource = Literal["bool", "int64", "uint64", "float64"]
+
 def compareScalar(
     handle: RuntimeTensor,
     side: Literal["left", "right"],
-    source: Literal["bool", "int64", "uint64", "float64"],
+    source: ScalarSource,
     low: float,
     high: int,
 ) -> RuntimeTensor: ...
 def where(
     condition: RuntimeTensor, input: RuntimeTensor, other: RuntimeTensor
+) -> RuntimeTensor: ...
+def whereScalars(
+    condition: RuntimeTensor,
+    input: RuntimeTensor | None,
+    other: RuntimeTensor | None,
+    input_source: ScalarSource,
+    input_low: float,
+    input_high: int,
+    other_source: ScalarSource,
+    other_low: float,
+    other_high: int,
 ) -> RuntimeTensor: ...
 def getRecordingMode() -> bool: ...
 def enterNoGrad() -> bool: ...

@@ -1,8 +1,11 @@
 use crate::abi::{
     FLOAT_ALIGNMENT, STATUS_INVALID_GEOMETRY, STATUS_OK, STATUS_OUT_OF_BOUNDS,
-    STATUS_OUTPUT_OVERLAP, STATUS_UNALIGNED, checked_range, overlaps,
+    STATUS_OUTPUT_OVERLAP, STATUS_UNALIGNED, checked_range, checked_typed_range, overlaps,
 };
+use crate::ordered_receiving::{component, grouped_column};
+use crate::packed_float::{Bfloat16, Binary16};
 use crate::reduction::{ContiguousSource, SumSource, sum_f32};
+use crate::typed_conversion::{Float32, Format};
 
 unsafe fn project(mut index: usize, packet: *const u32, start: usize, rank: usize) -> usize {
     let mut offset = 0;
@@ -39,9 +42,31 @@ pub extern "C" fn tabgrad_receive_f32(
     packet_offset: u32,
     packet_words: u32,
 ) -> u32 {
-    if [input, output, packet_offset]
-        .iter()
-        .any(|offset| !offset.is_multiple_of(FLOAT_ALIGNMENT))
+    receive::<Float32, false>(input, output, packet_offset, packet_words)
+}
+
+macro_rules! ordered_receiving_export {
+    ($name:ident, $format:ty) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $name(input: u32, output: u32, packet: u32, words: u32) -> u32 {
+            receive::<$format, true>(input, output, packet, words)
+        }
+    };
+}
+ordered_receiving_export!(tabgrad_receive_ordered_f32, Float32);
+ordered_receiving_export!(tabgrad_receive_ordered_f16, Binary16);
+ordered_receiving_export!(tabgrad_receive_ordered_bf16, Bfloat16);
+
+fn receive<F: Format<Value = f32>, const ORDERED: bool>(
+    input: u32,
+    output: u32,
+    packet_offset: u32,
+    packet_words: u32,
+) -> u32 {
+    let width = size_of::<F::Word>() as u32;
+    if !input.is_multiple_of(width)
+        || !output.is_multiple_of(width)
+        || !packet_offset.is_multiple_of(FLOAT_ALIGNMENT)
     {
         return STATUS_UNALIGNED;
     }
@@ -68,10 +93,10 @@ pub extern "C" fn tabgrad_receive_f32(
         {
             return STATUS_INVALID_GEOMETRY;
         }
-        let Some(input_range) = checked_range(input, count, memory_bytes) else {
+        let Some(input_range) = checked_typed_range(input, count, width, memory_bytes) else {
             return STATUS_OUT_OF_BOUNDS;
         };
-        let Some(output_range) = checked_range(output, groups, memory_bytes) else {
+        let Some(output_range) = checked_typed_range(output, groups, width, memory_bytes) else {
             return STATUS_OUT_OF_BOUNDS;
         };
         if groups != 0
@@ -85,7 +110,7 @@ pub extern "C" fn tabgrad_receive_f32(
                 return STATUS_INVALID_GEOMETRY;
             }
             for index in 0..groups as usize {
-                (output as *mut f32).add(index).write(0.0);
+                (output as *mut F::Word).add(index).write(F::encode(0.0));
             }
             return STATUS_OK;
         }
@@ -106,6 +131,9 @@ pub extern "C" fn tabgrad_receive_f32(
                 while remaining[list] != 0
                     && packet.add(starts[list] + (remaining[list] - 1) * 2).read() == 1
                 {
+                    if ORDERED {
+                        return STATUS_INVALID_GEOMETRY;
+                    }
                     remaining[list] -= 1;
                 }
             }
@@ -141,6 +169,19 @@ pub extern "C" fn tabgrad_receive_f32(
         if products != [u64::from(groups), u64::from(terms)] {
             return STATUS_INVALID_GEOMETRY;
         }
+        if ORDERED {
+            // SAFETY: the two axis lists partition the entire admitted input.
+            receive_ordered::<F>(
+                input as *const u8,
+                output as *mut F::Word,
+                packet,
+                groups as usize,
+                terms as usize,
+                group_rank,
+                term_rank,
+            );
+            return STATUS_OK;
+        }
         let contiguous =
             term_rank == 0 || (term_rank == 1 && packet.add(term_start + 1).read() == 1);
         for group in 0..groups as usize {
@@ -164,4 +205,46 @@ pub extern "C" fn tabgrad_receive_f32(
         }
     }
     STATUS_OK
+}
+
+unsafe fn receive_ordered<F: Format<Value = f32>>(
+    input: *const u8,
+    output: *mut F::Word,
+    packet: *const u32,
+    groups: usize,
+    terms: usize,
+    group_rank: usize,
+    term_rank: usize,
+) {
+    // SAFETY: the validated packet partitions both data spans.
+    unsafe {
+        let term_start = 5 + group_rank * 2;
+        let last = term_start + term_rank.saturating_sub(1) * 2;
+        let (length, stride) = if term_rank == 0 {
+            (1, 1)
+        } else {
+            (
+                packet.add(last).read() as usize,
+                packet.add(last + 1).read() as usize,
+            )
+        };
+        let columns = if term_rank == 1 && stride != 1 && group_rank != 0 {
+            packet.add(term_start - 2).read() as usize
+        } else {
+            1
+        };
+        let compact = size_of::<F::Word>() == 2 && term_rank <= 1;
+        for group in 0..groups {
+            let base = project(group, packet, 5, group_rank);
+            let grouped = grouped_column(group % columns, columns, compact);
+            let mut value = 0.0;
+            for outer in 0..terms / length {
+                let offset = project(outer, packet, term_start, term_rank.saturating_sub(1));
+                value += component(length, stride, grouped, compact, |term| {
+                    F::decode(F::read(input, base + offset + term * stride))
+                });
+            }
+            output.add(group).write(F::encode(value));
+        }
+    }
 }

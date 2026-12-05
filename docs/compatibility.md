@@ -24,7 +24,7 @@ each device.
 | [`sum`](reference/tensor-sum.md#call-forms-and-result) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`matmul`](reference/tensor-matmul.md#calls-and-differentiation) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`gt`](reference/python-tensors.md#greater-than-comparison) | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` |
-| [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `float32` | `bool`, `float32` |
+| [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `float32`, `float16`, `bfloat16`, `int32`, `int64` | `bool`, `float32`, `float16`, `bfloat16`, `int32`, `int64` |
 | [`argmax`](reference/python-tensors.md#find-the-index-of-a-maximum) | `float32`, `int64`, `float16`, `bfloat16`, `int32` | `float32`, `int64`, `float16`, `bfloat16`, `int32` |
 | [`index_select`](reference/python-tensors.md#select-values-along-an-axis) | `float32`, `int32`, `int64` | `float32`, `int32`, `int64` |
 
@@ -191,9 +191,54 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "select-with-a-boolean-mask",
-      "limits": "Selects from two float32 tensors using a bool condition. Broadcasts all three inputs. First-order gradients apply to the float32 branches.",
+      "limits": "Broadcasts a bool condition and two branches. The branch types promote by rank and scalar category. Python accepts real scalar branches. Floating branches support first-order gradients.",
       "variants": [
-        {"inputs": ["bool", "float32", "float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
+        {"inputs":["bool","float32","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","float16"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","bfloat16"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","bool"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","int32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float32","int64"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","float32"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","bfloat16"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","bfloat16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","bool"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","int32"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","float16","int64"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","float32"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","float16"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","float16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","bool"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","int32"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bfloat16","int64"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bool","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bool","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bool","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","bool","bool"],"result":"bool","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","bool","int32"],"result":"int32","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","bool","int64"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int32","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int32","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int32","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int32","bool"],"result":"int32","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int32","int32"],"result":"int32","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int32","int64"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int32","int64"],"result":"int32","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int64","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int64","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int64","bfloat16"],"result":"bfloat16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
+        {"inputs":["bool","int64","bool"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int64","int32"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int64","int32"],"result":"int32","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bool","int64","int64"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}}
       ]
     },
     {
