@@ -2,7 +2,6 @@ import { promotePair, tensorPromotionOperand, tensorPromotionSignatures } from "
 import { tensorDType, type TensorDType } from "../shared/tensor-dtype.js";
 import { TabgradError } from "../shared/errors.js";
 import { encodeScalar, type decodeScalar } from "./wrapped-scalar.js";
-import { hostTensorPayload, type HostTensorPayload } from "./tensor-payload.js";
 
 type Operand = Parameters<typeof tensorPromotionOperand>[0];
 export type TypedSelectionKind = `where-typed-${TensorDType}-${TensorDType}-${TensorDType}`;
@@ -47,7 +46,7 @@ export function selectionScalarType(left: Operand | WrappedSelectionOperand, rig
   return dtype;
 }
 
-export function selectionScalarPayload(scalar: WrappedSelectionOperand, dtype: TensorDType): HostTensorPayload {
+export function encodeSelectionScalar(scalar: WrappedSelectionOperand, dtype: TensorDType): Uint8Array<ArrayBuffer> {
   if (dtype === "int32" && (scalar.value < -2_147_483_648 || scalar.value > 2_147_483_647)) {
     throw new TabgradError("UNSUPPORTED_DTYPE", "Selection scalar cannot be represented as int32.");
   }
@@ -65,5 +64,5 @@ export function selectionScalarPayload(scalar: WrappedSelectionOperand, dtype: T
     view.setUint32(0, low, true);
     if (width === 8) view.setUint32(4, high, true);
   }
-  return hostTensorPayload(dtype, 1, bytes);
+  return bytes;
 }

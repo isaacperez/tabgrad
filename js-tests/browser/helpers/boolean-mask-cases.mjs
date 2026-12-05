@@ -131,6 +131,24 @@ async function checkJavaScriptSelection(session, device, grid) {
         throw Error(`Invalid PyTorch gradient order for ${dtype}`);
       }
     } finally { for (const tensor of [grad, seed, output, fallback, input, mask]) tensor.close(); }
+
+    const condition = session.tensor([true, false, false, true, true], { dtype: "bool", device });
+    const x = session.tensor([1, 1, 1, 1, 1], { dtype, device, requiresGrad: true });
+    const y = session.tensor([2, 2, 2, 2, 2], { dtype, device, requiresGrad: true });
+    const selected = session.where(condition, x, y);
+    const shared = session.where(condition, x, x);
+    condition.close();
+    const selectedSeed = session.tensor([-0, NaN, -Infinity, Infinity, 4], { dtype, device });
+    const finite = session.tensor([1, 2, 3, 4, 5], { dtype, device });
+    const [dx, dy] = session.grad(selected, [x, y], selectedSeed);
+    const [combined] = session.grad(shared, [x], finite);
+    try {
+      const actual = await Promise.all([dx.toArray(), dy.toArray(), combined.toArray()]);
+      const native = [[-0, 0, 0, Infinity, 4], [0, NaN, -Infinity, 0, 0], [1, 2, 3, 4, 5]];
+      if (!native.every((gradient, i) => gradient.every((value, j) => Object.is(value, actual[i][j])))) {
+        throw Error(`Invalid selected bits or shared branch gradient for ${dtype}`);
+      }
+    } finally { for (const tensor of [dx, dy, combined, selectedSeed, finite, shared, selected, x, y]) tensor.close(); }
   }
 }
 
@@ -236,6 +254,18 @@ def check_boolean_mask():
     seed = torch.tensor([2.0**30, 1.0, -(2.0**30), 1.0], dtype=torch.float32, **options)
     assert torch.autograd.grad(torch.where(mask, tracked, 0.0), (tracked,), seed)[0].tolist() == 1.0
     for dtype, high in [(torch.float16, 65504.0), (torch.bfloat16, 512.0)]:
+        alternating = torch.tensor([True, False, False, True, True], dtype=torch.bool, **options)
+        x = torch.tensor([1.0] * 5, dtype=dtype, requires_grad=True, **options)
+        y = torch.tensor([2.0] * 5, dtype=dtype, requires_grad=True, **options)
+        selected = torch.where(alternating, x, y)
+        shared = torch.where(alternating, x, x)
+        del alternating
+        seed = torch.tensor([-0.0, nan, -inf, inf, 4.0], dtype=dtype, **options)
+        dx, dy = torch.autograd.grad(selected, (x, y), seed)
+        assert dx.tolist() == [0.0, 0.0, 0.0, inf, 4.0] and copysign(1.0, dx.tolist()[0]) < 0
+        assert isnan(dy.tolist()[1]) and dy.tolist()[2:] == [-inf, 0.0, 0.0]
+        finite = torch.tensor([1.0, 2.0, 3.0, 4.0, 5.0], dtype=dtype, **options)
+        assert torch.autograd.grad(shared, (x,), finite)[0].tolist() == finite.tolist()
         branch = torch.tensor([[[0.0] * 16], [[0.0] * 16]], dtype=dtype,
                               requires_grad=True, **options).view(1, 2, 1, 16)
         mask = torch.tensor([[[[True]]]] * 4, dtype=torch.bool, **options)

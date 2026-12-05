@@ -253,8 +253,8 @@ and call-overhead requirements with simpler total maintenance.
 ## Version 1 raw ABI and module capabilities
 
 The raw ABI profile gives the general boundary above an exact,
-small instance. The generated JSON manifest has schema version 1 and module
-version 17. It declares ABI version 1, 32-bit addresses, non-shared memory, the
+small instance. The generated JSON manifest has schema version 1 and takes its
+module version from the CPU kernel catalogue. It declares ABI version 1, 32-bit addresses, non-shared memory, the
 capabilities listed in the export table below, one `env.memory` import, an
 initial 32-page memory, a
 maximum 4096-page memory, and 16-byte host-arena alignment. The actual imported
@@ -276,7 +276,7 @@ memory, instantiates the compiled module, and validates these exports:
 | Export | Signature | Meaning |
 | --- | --- | --- |
 | `tabgrad_abi_version` | `() -> u32` | Returns `1` for this ABI profile. |
-| `tabgrad_capabilities` | `() -> u32` | Returns required capability bits: `add-f32` is 1, `sum-f32` is 2, `mul-f32` is 4, `expand-f32` is 8, `add-alpha-f32` is 16, `matmul-f32` is 32, `broadcast-f32` is 64, `reduce-f32` is 128, `pointwise-f16` is 256, `sum-f16` is 512, `matmul-f16` is 1024, `pointwise-bf16` is 2048, `sum-bf16` is 4096, `matmul-bf16` is 8192, `gt-f32` is 16384, `where-f32` is 32768, `argmax` is 65536, `index-selection` is 131072 `index-selection-gradient` is 262144 and `typed-comparison` is 524288. |
+| `tabgrad_capabilities` | `() -> u32` | Returns the required capability bits in the CPU kernel catalogue, including `typed-gradient` and `typed-selection`. |
 | `tabgrad_arena_base` | `() -> u32` | Returns the first byte available to the host allocator. |
 | `tabgrad_argmax_f32` / `tabgrad_argmax_f16` / `tabgrad_argmax_bf16` / `tabgrad_argmax_i32` / `tabgrad_argmax_i64` | `(input_offset, output_offset, groups, terms, inner) -> u32` | Reduces contiguous or strided groups within a whole contiguous span. Writes the first maximum's original index as signed int64 for each group. |
 | `tabgrad_index_select_u32_i32`, `tabgrad_index_select_u32_i64`, `tabgrad_index_select_u64_i32`, `tabgrad_index_select_u64_i64` | `(input_offset, index_offset, output_offset, bound_low, bound_high, count, inner, output_elements) -> u32` | Checks the full signed index range before copying contiguous slices. The high bit of an index failure status identifies it as a payload error. The remaining bits give the position. |
@@ -294,8 +294,11 @@ memory, instantiates the compiled module, and validates these exports:
 | `tabgrad_gt_typed` | `(left_offset, right_offset, output_offset, extent, packet_words, reader_key) -> u32` | Selects typed readers once. With zero packet words the extent is the dense element count. Otherwise the extent is a checked broadcast packet offset. |
 | `tabgrad_gt_scalar` | `(input_offset, output_offset, length, low_bits, high_bits, reader_key) -> u32` | Compares a checked tensor span with captured words in the comparison type. The key identifies both the reader and operand order. |
 | `tabgrad_where_f32` / `tabgrad_broadcast_where_f32` | `(mask_offset, left_offset, right_offset, output_offset, length) -> u32` or the same offsets followed by `packet_offset, packet_words` | Selects float32 words using an independently checked byte mask. The projected form uses a three-operand packet. |
-| `tabgrad_where_{then,else}_gradient_f32` / `tabgrad_broadcast_where_{then,else}_gradient_f32` | `(mask_offset, seed_offset, output_offset, length) -> u32` or the same offsets followed by `packet_offset, packet_words` | Selects the seed word or a positive zero with dense or projected binary traversal. |
+| `tabgrad_where_typed` | `(mask_offset, left_offset, right_offset, output_offset, extent, packet_words, reader_key) -> u32` | Selects a typed branch and converts its value to the result dtype. With zero packet words the extent is the dense element count. Otherwise it is a checked three-operand packet offset. |
+| `tabgrad_where_{then,else}_gradient_{f32,u16}` / `tabgrad_broadcast_where_{then,else}_gradient_{f32,u16}` | `(mask_offset, seed_offset, output_offset, length) -> u32` or the same offsets followed by `packet_offset, packet_words` | Selects a seed word or positive zero. The compact forms move raw 16-bit words for either compact dtype. |
 | `tabgrad_receive_f32` | `(input_offset, output_offset, packet_offset, packet_words) -> u32` | Reduces each ordered receiving group with the ordinary CPU float32 sum tree. |
+| `tabgrad_receive_ordered_{f32,f16,bf16}` | `(input_offset, output_offset, packet_offset, packet_words) -> u32` | Receives a masked contribution in the pinned PyTorch CPU order with the same input and output dtype. |
+| `tabgrad_gradient_cast` | `(input_offset, output_offset, length, reader_key) -> u32` | Converts a checked gradient payload between the admitted source and target dtypes. |
 | `tabgrad_add_f16` / `tabgrad_mul_f16` | `(left_offset, right_offset, output_offset, length) -> u32` | Computes one stored binary16 sum/product per element in disjoint two-byte ranges. |
 | `tabgrad_broadcast_add_f16` / `tabgrad_broadcast_mul_f16` | `(left_offset, right_offset, output_offset, packet_offset, packet_words) -> u32` | Uses the shared checked geometry and typed ranges for the float16 pointwise domain. |
 | `tabgrad_add_bf16` / `tabgrad_mul_bf16` | `(left_offset, right_offset, output_offset, length) -> u32` | Computes one stored bfloat16 sum/product per element in disjoint two-byte ranges. |

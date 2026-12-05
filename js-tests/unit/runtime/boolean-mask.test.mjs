@@ -157,6 +157,24 @@ test("where casts broadcast contributions after reducing in the output dtype", a
   } finally { await session.close(); }
 });
 
+test("where charges the selected output width for pending mask captures", async () => {
+  const session = createTestRuntimeSession({ manifestUrl, updateLimits: { backingBytes: 92 } });
+  try {
+    const updated = session.tensor([1, 1, 1, 1]);
+    const thresholds = session.tensor([0, 2, 0, 2]);
+    const replacement = thresholds.add(thresholds);
+    updated.copy_(replacement);
+    const condition = updated.gt(thresholds);
+    const exact = session.tensor(new BigInt64Array(4), { dtype: "int64" });
+    const alternative = session.tensor([5n], { dtype: "int64", shape: [] });
+    assert.throws(() => session.where(condition, exact, alternative), { code: "RESOURCE_EXHAUSTED" });
+    const bools = session.tensor(new Uint8Array(8), { dtype: "bool", shape: [2, 4] });
+    const compact = session.where(condition, bools, bools);
+    assert.deepEqual(await compact.toArray({ format: "typed" }), new Uint8Array(8));
+    for (const value of [compact, bools, exact, alternative, condition, replacement, thresholds, updated]) value.close();
+  } finally { await session.close(); }
+});
+
 test("where captures the mask and accumulates gradients from repeated branches", async () => {
   const session = createTestRuntimeSession({ manifestUrl });
   try {

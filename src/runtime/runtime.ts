@@ -33,7 +33,7 @@ import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, resolveScalarComparison, tensorComparisonKind,
   type ScalarComparison, type ScalarSource } from "../execution/comparison.js";
 import { indexSelectionGeometry } from "../execution/index-selection.js";
-import { selectionKind, selectionScalarPayload, selectionScalarType, type TypedSelectionKind, type WrappedSelectionOperand } from "../execution/selection.js";
+import { encodeSelectionScalar, selectionKind, selectionScalarType, type TypedSelectionKind, type WrappedSelectionOperand } from "../execution/selection.js";
 import { BroadcastCapacityError, type BroadcastGeometry, type ReceivingGeometry } from "../execution/broadcast-geometry.js";
 import { pointwiseDerivative, hasCanonicalPointwiseControls } from "./autograd/pointwise-derivative.js";
 import { planDerivativeResources } from "./autograd/derivative-resource-plan.js";
@@ -1361,7 +1361,8 @@ export class RuntimeSession {
     const owned: Tensor[] = [];
     const admit = (operand: TensorState | WrappedSelectionOperand) => {
       if (!("category" in operand)) return operand;
-      const handle = this.#importTensor(selectionScalarPayload(operand, dtype), [], mask.value.device, false);
+      const payload = hostTensorPayload(dtype, 1, encodeSelectionScalar(operand, dtype));
+      const handle = this.#importTensor(payload, [], mask.value.device, false);
       owned.push(handle);
       return requireTensorState(handle);
     };
@@ -2385,7 +2386,7 @@ export class RuntimeSession {
     }
     const outputMetadata = { shape: broadcast.shape, dtype, device, layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, broadcast.shape);
+    this.#checkCapturedAdmission(inputs, broadcast.shape, 0, dtype);
     return { broadcast, record: new OperationRecord(definition, inputs), outputMetadata };
   }
 

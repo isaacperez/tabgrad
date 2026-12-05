@@ -47,6 +47,7 @@ class ObservedArray(Protocol):
 
 def observe(handle: RuntimeTensor) -> ObservedArray: ...
 def view(handle: RuntimeTensor, shape: JsProxy) -> RuntimeTensor: ...
+
 ScalarSource = Literal["bool", "int64", "uint64", "float64"]
 
 def compareScalar(

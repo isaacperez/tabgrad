@@ -33,7 +33,7 @@ async function fixture(context, { redirected = false, stale = false, modules = {
   }
   for (const path of [
     "backends/cpu/artifact-abi.js", "backends/cpu/kernel-catalogue.js",
-    "execution/comparison.js", "execution/dtype-promotion.js", "execution/gradient-types.js",
+    "execution/comparison.js", "execution/dtype-promotion.js", "execution/gradient-types.js", "execution/selection.js", "execution/wrapped-scalar.js",
     "shared/bfloat16.js", "shared/binary16.js", "shared/errors.js", "shared/signed-integer.js", "shared/tensor-dtype.js",
   ]) {
     const output = join(root, "dist", path);
