@@ -22,7 +22,8 @@ import { createMaskGradientSource, createSelectionSource, createTypedSelectionSo
 import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
 import { tensorDType } from "../../shared/tensor-dtype.js";
 import { ORDERED_RECEIVING_WORKGROUP_SIZE, orderedReceivingSource } from "./kernels/ordered-receiving.js";
-import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource } from "./kernels/index-selection.js";
+import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource,
+  type IndexSelectionElementWidth } from "./kernels/index-selection.js";
 import { ARGMAX_PARAMETERS_BYTES, ARGMAX_PARTIAL_BYTES, ARGMAX_WORKGROUP_SIZE, argmaxSource } from "./kernels/argmax.js";
 
 import { indexGradientFoldSource, indexGradientKeysSource, indexGradientMergeSource } from "./kernels/index-selection-gradient.js";
@@ -30,7 +31,7 @@ import { GRADIENT_CASTS, gradientCast, gradientCastKind } from "../../execution/
 import { GRADIENT_CAST_WORKGROUP_SIZE, gradientCastSource } from "./kernels/gradient-cast.js";
 
 export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
-  | "index-gradient-merge" | "index-gradient-fold"
+  | "index-gradient-merge" | "index-gradient-fold" | "index-gradient-fold-f16" | "index-gradient-fold-bf16"
   | `ordered-receiving-${"parts" | "finish"}-${Parameters<typeof orderedReceivingSource>[0]}`;
 type ShaderSource = (layout: LinearDispatchLayout) => string;
 export type PipelineKey = `${KernelKind}/${LinearDispatchLayout}`;
@@ -184,11 +185,11 @@ function argmaxKernel(dtype: Parameters<typeof argmaxSource>[0]): (kind: Computa
   });
 }
 
-function indexSelectionKernel(kind: ComputationKind, dataWords: 1 | 2, indexWords: 1 | 2): Registration {
+function indexSelectionKernel(kind: ComputationKind, width: IndexSelectionElementWidth, indexWords: 1 | 2): Registration {
   return Object.freeze({
     strategy: "index-selection",
-    direct: invocation(kind, INDEX_SELECTION_WORKGROUP_SIZE, 1,
-      layout => indexSelectionSource(dataWords, indexWords, layout), 4),
+    direct: invocation(kind, INDEX_SELECTION_WORKGROUP_SIZE, Math.max(1, 4 / width),
+      layout => indexSelectionSource(width, indexWords, layout), 4),
     supported: indexSelectionSupported,
   });
 }
@@ -202,21 +203,29 @@ function indexSelectionSupported(limits: GPUSupportedLimits): boolean {
 
 const mergeIndices = invocation("index-gradient-merge", INDEX_SELECTION_WORKGROUP_SIZE, 1, indexGradientMergeSource, 3);
 const foldIndices = invocation("index-gradient-fold", INDEX_SELECTION_WORKGROUP_SIZE, 1, indexGradientFoldSource, 4);
+const foldHalfIndices = invocation("index-gradient-fold-f16", INDEX_SELECTION_WORKGROUP_SIZE, 1,
+  layout => indexGradientFoldSource(layout, "float16"), 4);
+const foldBfloatIndices = invocation("index-gradient-fold-bf16", INDEX_SELECTION_WORKGROUP_SIZE, 1,
+  layout => indexGradientFoldSource(layout, "bfloat16"), 4);
 
-function indexGradientKernel(indexWords: 1 | 2): (kind: ComputationKind) => Registration {
+function indexGradientKernel(indexWords: 1 | 2, fold = foldIndices): (kind: ComputationKind) => Registration {
   return kind => Object.freeze({
     strategy: "index-selection-gradient",
     direct: invocation(kind, INDEX_SELECTION_WORKGROUP_SIZE, 1, layout => indexGradientKeysSource(indexWords, layout), 4),
     merge: mergeIndices,
-    fold: foldIndices,
+    fold,
     supported: indexSelectionSupported,
   });
 }
 
-const selectU32I32 = indexSelectionKernel("index-select-f32-i32", 1, 1);
-const selectU32I64 = indexSelectionKernel("index-select-f32-i64", 1, 2);
-const selectU64I32 = indexSelectionKernel("index-select-i64-i32", 2, 1);
-const selectU64I64 = indexSelectionKernel("index-select-i64-i64", 2, 2);
+const selectU32I32 = indexSelectionKernel("index-select-f32-i32", 4, 1);
+const selectU32I64 = indexSelectionKernel("index-select-f32-i64", 4, 2);
+const selectU64I32 = indexSelectionKernel("index-select-i64-i32", 8, 1);
+const selectU64I64 = indexSelectionKernel("index-select-i64-i64", 8, 2);
+const selectU8I32 = indexSelectionKernel("index-select-bool-i32", 1, 1);
+const selectU8I64 = indexSelectionKernel("index-select-bool-i64", 1, 2);
+const selectU16I32 = indexSelectionKernel("index-select-f16-i32", 2, 1);
+const selectU16I64 = indexSelectionKernel("index-select-f16-i64", 2, 2);
 
 function matrixKernel(elementsPerInvocation: number, source: ShaderSource): (kind: ComputationKind) => Registration {
   return kind => Object.freeze({
@@ -276,8 +285,18 @@ const factories: KernelFactories = Object.freeze({
   "index-select-i32-i64": () => selectU32I64,
   "index-select-i64-i32": () => selectU64I32,
   "index-select-i64-i64": () => selectU64I64,
+  "index-select-bool-i32": () => selectU8I32,
+  "index-select-bool-i64": () => selectU8I64,
+  "index-select-f16-i32": () => selectU16I32,
+  "index-select-f16-i64": () => selectU16I64,
+  "index-select-bf16-i32": () => selectU16I32,
+  "index-select-bf16-i64": () => selectU16I64,
   "index-select-gradient-i32": indexGradientKernel(1),
   "index-select-gradient-i64": indexGradientKernel(2),
+  "index-select-gradient-f16-i32": indexGradientKernel(1, foldHalfIndices),
+  "index-select-gradient-f16-i64": indexGradientKernel(2, foldHalfIndices),
+  "index-select-gradient-bf16-i32": indexGradientKernel(1, foldBfloatIndices),
+  "index-select-gradient-bf16-i64": indexGradientKernel(2, foldBfloatIndices),
 } satisfies KernelFactories);
 
 const kinds = [...Object.keys(factories) as ComputationKind[],

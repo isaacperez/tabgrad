@@ -9,6 +9,10 @@ established by the corresponding verified release record.
 
 ### Added
 
+- Select boolean, float16 and bfloat16 slices with `index_select`. Compact
+  floating-point sources support repeat-index gradients on CPU and WebGPU.
+  Python accepts signed integer axis tensors ([#548](https://github.com/isaacperez/tabgrad/issues/548)).
+
 - Select between boolean, integer and floating-point values with `where`
   on CPU and WebGPU. The Python form accepts scalar branches. First-order
   gradients include broadcasted float16 and bfloat16 branches ([#546](https://github.com/isaacperez/tabgrad/issues/546)).

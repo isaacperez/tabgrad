@@ -6,7 +6,8 @@ views, [index selection](python-tensors.md#select-values-along-an-axis) and the
 selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask).
 The boolean mask has no gradient. For float16 and bfloat16, supported graphs
 contain tracked leaves, whole-storage views, same-dtype addition with
-exact shapes for tracked operands, and selection with broadcasted branches.
+exact shapes for tracked operands, selection with broadcasted branches and
+index selection.
 Returned gradients use each input's
 dtype. See [compact floating-point gradients](backward-gradients.md#compact-floating-point-gradients)
 for seed dtypes and conversion rules.

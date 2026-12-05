@@ -4,7 +4,7 @@ import { GRADIENT_CASTS, gradientCast } from "../../execution/gradient-types.js"
 import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 21;
+export const CPU_MODULE_VERSION = 22;
 
 interface Capability {
   readonly name: string;
@@ -19,7 +19,7 @@ interface KernelSymbol<Name extends string = string, Arity extends number = numb
 
 const ABI_ARITY = Object.freeze({ pointwise: 4, broadcast: 5, ternaryPointwise: 5, ternaryBroadcast: 6, inputLength: 3, outputLength: 3,
   coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8,
-  typedComparison: 6, scalarComparison: 6, gradientCast: 4, typedSelection: 7 } as const);
+  typedComparison: 6, scalarComparison: 6, gradientCast: 4, typedSelection: 7, packedIndexGradient: 9 } as const);
 type PointwiseLayout = "pointwise" | "ternaryPointwise";
 type SingleLayout = Exclude<keyof typeof ABI_ARITY, PointwiseLayout | "broadcast" | "ternaryBroadcast">;
 
@@ -55,6 +55,7 @@ const INDEX_SELECTION_GRADIENT = capability("index-selection-gradient", 262144);
 const TYPED_COMPARISON = capability("typed-comparison", 524288);
 const TYPED_GRADIENT = capability("typed-gradient", 1048576);
 const TYPED_SELECTION = capability("typed-selection", 2097152);
+const PACKED_INDEX_SELECTION = capability("packed-index-selection", 4194304);
 const typedSelectionKernel = kernel("typedSelection", "tabgrad_where_typed", TYPED_SELECTION);
 const gradientCastKernel = kernel("gradientCast", "tabgrad_gradient_cast", TYPED_GRADIENT);
 const typedComparisonKernel = kernel("typedComparison", "tabgrad_gt_typed", TYPED_COMPARISON);
@@ -63,6 +64,10 @@ const selectU32I32 = kernel("indexSelection", "tabgrad_index_select_u32_i32", IN
 const selectU32I64 = kernel("indexSelection", "tabgrad_index_select_u32_i64", INDEX_SELECTION);
 const selectU64I32 = kernel("indexSelection", "tabgrad_index_select_u64_i32", INDEX_SELECTION);
 const selectU64I64 = kernel("indexSelection", "tabgrad_index_select_u64_i64", INDEX_SELECTION);
+const selectU8I32 = kernel("indexSelection", "tabgrad_index_select_u8_i32", PACKED_INDEX_SELECTION);
+const selectU8I64 = kernel("indexSelection", "tabgrad_index_select_u8_i64", PACKED_INDEX_SELECTION);
+const selectU16I32 = kernel("indexSelection", "tabgrad_index_select_u16_i32", PACKED_INDEX_SELECTION);
+const selectU16I64 = kernel("indexSelection", "tabgrad_index_select_u16_i64", PACKED_INDEX_SELECTION);
 const whereThen16 = pointwise("tabgrad_where_then_gradient_u16", TYPED_SELECTION,
   "tabgrad_broadcast_where_then_gradient_u16", TYPED_SELECTION);
 const whereElse16 = pointwise("tabgrad_where_else_gradient_u16", TYPED_SELECTION,
@@ -110,8 +115,18 @@ const declarations = Object.freeze({
   "index-select-i32-i64": selectU32I64,
   "index-select-i64-i32": selectU64I32,
   "index-select-i64-i64": selectU64I64,
+  "index-select-bool-i32": selectU8I32,
+  "index-select-bool-i64": selectU8I64,
+  "index-select-f16-i32": selectU16I32,
+  "index-select-f16-i64": selectU16I64,
+  "index-select-bf16-i32": selectU16I32,
+  "index-select-bf16-i64": selectU16I64,
   "index-select-gradient-i32": kernel("indexSelectionGradient", "tabgrad_index_select_grad_i32", INDEX_SELECTION_GRADIENT),
   "index-select-gradient-i64": kernel("indexSelectionGradient", "tabgrad_index_select_grad_i64", INDEX_SELECTION_GRADIENT),
+  "index-select-gradient-f16-i32": kernel("packedIndexGradient", "tabgrad_index_select_grad_f16_i32", PACKED_INDEX_SELECTION),
+  "index-select-gradient-f16-i64": kernel("packedIndexGradient", "tabgrad_index_select_grad_f16_i64", PACKED_INDEX_SELECTION),
+  "index-select-gradient-bf16-i32": kernel("packedIndexGradient", "tabgrad_index_select_grad_bf16_i32", PACKED_INDEX_SELECTION),
+  "index-select-gradient-bf16-i64": kernel("packedIndexGradient", "tabgrad_index_select_grad_bf16_i64", PACKED_INDEX_SELECTION),
 } satisfies Partial<Record<ComputationKind, CpuKernelDeclaration>>);
 
 export const CPU_COMPUTATIONS: readonly ComputationKind[] = Object.freeze([

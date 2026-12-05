@@ -70,7 +70,7 @@ test("SIMD inspection distinguishes code prefixes from constants and custom-sect
 for (const variant of ["scalar", "simd128"]) {
   test(`the matched CPU import permits smaller session limits and rejects a larger maximum (${variant})`, async () => {
     const manifest = JSON.parse(await readFile(join(distributionRoot, "manifest.json"), "utf8"));
-    assert.equal(manifest.moduleVersion, 21);
+    assert.equal(manifest.moduleVersion, 22);
     assert.deepEqual(manifest.memory, { initialPages: 32, maximumPages: 4096, alignment: 16 });
     const module = await WebAssembly.compile(await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`)));
     for (const maximum of [32, 2048, 4096]) {
@@ -147,5 +147,28 @@ for (const variant of ["scalar", "simd128"]) {
     requested[1] = 1n;
     assert.equal(gradient(source, indices, out, 2, 0, 2, 2, 4), 0);
     assert.deepEqual([...received], [0, 0, 4, 6]);
+  });
+
+  test(`raw compact index gradients validate ordinal scratch before clearing the output (${variant})`, async () => {
+    const bytes = await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`));
+    const memory = new WebAssembly.Memory({ initial: 32, maximum: 1024 });
+    const { instance } = await WebAssembly.instantiate(bytes, { env: { memory } });
+    const api = instance.exports, seed = api.tabgrad_arena_base(), index = seed + 32, out = index + 32;
+    const gradient = api.tabgrad_index_select_grad_f16_i64;
+    new Uint16Array(memory.buffer, seed, 3).set([0x6800, 0x3c00, 0xe800]);
+    const indices = new BigInt64Array(memory.buffer, index, 3);
+    indices.fill(0n);
+    const result = new Uint16Array(memory.buffer, out, 3);
+    result.fill(0xffff);
+    assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, index), 3);
+    assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, memory.buffer.byteLength - 8), 2);
+    indices[2] = 2n;
+    assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, out + 16) >>> 0, 0x8000_0002);
+    assert.deepEqual(result, Uint16Array.of(0xffff, 0xffff, 0xffff));
+    indices[2] = 0n;
+    assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, out + 16), 0);
+    assert.deepEqual(result, Uint16Array.of(0x3c00, 0, 0xffff));
+    assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, 0), 0);
+    assert.deepEqual(result, Uint16Array.of(0, 0, 0xffff));
   });
 }

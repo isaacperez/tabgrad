@@ -503,14 +503,14 @@ inventory identify which parts of this contract have qualified implementations.
 - Python exposes `torch.index_select(input, dim, index, *, out=None)` and
   `input.index_select(dim, index)`. JavaScript exposes `input.indexSelect(dim, index)`.
   The free Python function admits `out=None`. Use contiguous rank-zero or rank-one int32
-  or int64 indices on the input's device and in its session. Data inputs are contiguous
-  float32, int32 or int64; preserve their dtype, selected bits and rank without aliasing
+  or int64 indices on the input's device and in its session. Data inputs accept all
+  supported contiguous dtypes. Preserve their dtype, selected bits and rank with distinct
   source storage. For an ordinary input, replace the selection axis length with the
   number of indices. Keep order and duplicates. An input of rank zero accepts exactly
-  one index, whose value must be zero, and returns rank zero. Python requires an
-  integer axis and validates it during the call. Negative axes normalize and negative
-  index values are invalid. No indexing broadcast, casts, mixed-device move,
-  non-None out or compact-float/boolean data support in this first slice.
+  one index, whose value must be zero, and returns rank zero. Python takes an integer
+  or rank-zero signed integer axis tensor and validates the axis during the call.
+  Negative axes normalize and index values must be nonnegative. Broadcasting, casts,
+  mixed-device moves and destination arguments have independent contracts.
 - Validate dimension, rank, dtype, session and known impossibilities at the call. An
   empty index for a rank of at least one simply produces the corresponding empty output.
   A nonempty index must be checked even if an unrelated empty axis makes the output
@@ -540,19 +540,26 @@ inventory identify which parts of this contract have qualified implementations.
   The failed gather must never write its invalid result into the target. Cover affected
   and independent observations and effect targets, including copy_ and normal managed
   completion, against that failure model.
-- The float32 VJP saves the indices through the existing history owner. Only the
+- The floating-point VJP saves the indices through the existing history owner. Only the
   source has a gradient edge, and its payload is unnecessary. The VJP validates
   the saved indices even when execution has skipped the forward gather or the
   gradient is empty. It starts with positive zeros and adds contributions to
-  each source position in original index order, with one binary32 rounding per
-  addition. Native PyTorch gave 1 for `[1e20, 1, -1e20, 1]` and positive zero for
-  an isolated negative-zero seed.
-- CPU clears the output and scatters contiguous seed lanes in encounter order,
-  using constant scratch space. WebGPU validates keys, groups them by a stable
+  each source position in original index order. Float32 rounds each addition in
+  binary32. Compact float accumulation uses the pinned single-threaded PyTorch CPU
+  profile. With int64 indices and a first or last axis of rank at least two,
+  accumulate in float32 and round once at the destination. Other compact gradients
+  round after each addition in index order. Both modes use positive zero for
+  unselected positions and an isolated negative-zero seed.
+- CPU clears the output and scatters in encounter order for per-addition rounding.
+  The compact wide-accumulation path sorts one four-byte ordinal per input index,
+  with original position breaking ties, and reuses that order across slices.
+  WebGPU validates keys, groups them by a stable
   merge of their original positions and folds each receiving lane in order.
   Scratch is bounded by three 32-bit words per index, shared across VJPs in a
   single invocation, plus small dispatch parameters. The sort takes logarithmic
-  passes with a partner-run binary search per index per pass. Folding visits
+  passes with a partner-run binary search per index per pass. Forward selection
+  writes complete packed words. Backward assigns a single final writer to each
+  selected lane of the precleared compact result. Folding visits
   the seed without scanning it for each destination.
   Many contributions to one lane are necessarily serial. Empty indices only
   require zeroing the output, and a physically empty gradient with nonempty

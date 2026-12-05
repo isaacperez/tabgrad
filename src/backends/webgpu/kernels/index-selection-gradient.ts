@@ -1,6 +1,10 @@
 import { invocationEntry, type LinearDispatchLayout } from "../linear-dispatch.js";
 import { WEBGPU_ADDITION_ARITHMETIC_SOURCE } from "./addition.js";
 import { INDEX_SELECTION_WORKGROUP_SIZE, readSignedIndex } from "./index-selection.js";
+import type { GradientDType } from "../../../execution/gradient-types.js";
+import { ShaderTensorFormats } from "./typed-conversion.js";
+import { BINARY16_NARROW_SOURCE } from "./half.js";
+import { BFLOAT16_NARROW_SOURCE } from "./bfloat16.js";
 
 export function indexGradientKeysSource(indexWords: 1 | 2, layout: LinearDispatchLayout): string {
   const entry = invocationEntry(layout, INDEX_SELECTION_WORKGROUP_SIZE);
@@ -64,15 +68,21 @@ ${entry.signature}
 `;
 }
 
-export function indexGradientFoldSource(layout: LinearDispatchLayout): string {
+export function indexGradientFoldSource(layout: LinearDispatchLayout, dtype: GradientDType = "float32"): string {
   const entry = invocationEntry(layout, INDEX_SELECTION_WORKGROUP_SIZE);
+  const compact = dtype !== "float32";
+  const formats = new ShaderTensorFormats();
+  const read = formats.read("seed", "source", dtype, "float32");
+  const codec = dtype === "float16" ? BINARY16_NARROW_SOURCE : dtype === "bfloat16" ? BFLOAT16_NARROW_SOURCE : "";
+  const encode = dtype === "float16" ? "narrow_binary16" : "narrow_bfloat";
+  const round = compact ? formats.convert(`${encode}(result)`, dtype, "float32") : "";
   return `
-${WEBGPU_ADDITION_ARITHMETIC_SOURCE}
-struct Parameters { bound: u32, count: u32, inner: u32, elements: u32 }
+${WEBGPU_ADDITION_ARITHMETIC_SOURCE}${formats.source()}${codec}
+struct Parameters { bound: u32, count: u32, inner: u32, elements: u32${compact ? ", accumulate_wide: u32, padding: u32" : ""} }
 @group(0) @binding(0) var<storage, read> keys: array<u32>;
 @group(0) @binding(1) var<storage, read> order: array<u32>;
 @group(0) @binding(2) var<storage, read> seed: array<u32>;
-@group(0) @binding(3) var<storage, read_write> output: array<u32>;
+@group(0) @binding(3) var<storage, read_write> output: array<${compact ? "atomic<u32>" : "u32"}>;
 @group(0) @binding(4) var<uniform> parameters: Parameters;
 @compute @workgroup_size(${INDEX_SELECTION_WORKGROUP_SIZE})
 ${entry.signature}
@@ -93,10 +103,13 @@ ${entry.signature}
     let original = order[slot];
     if keys[original] != key { break; }
     let source = (block * parameters.count + original) * parameters.inner + lane;
-    result = add_binary32(result, seed[source]);
+    result = add_binary32(result, ${read});
+    ${compact ? `if parameters.accumulate_wide == 0u { result = ${round}; }` : ""}
     slot += 1u;
   }
-  output[(block * parameters.bound + key) * parameters.inner + lane] = result;
+  let destination = (block * parameters.bound + key) * parameters.inner + lane;
+  ${compact ? `// Each receiving half has one writer, after its ordered fold.
+  atomicOr(&output[destination / 2u], ${encode}(result) << ((destination & 1u) * 16u));` : "output[destination] = result;"}
 }
 `;
 }
