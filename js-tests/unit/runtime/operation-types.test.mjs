@@ -7,6 +7,7 @@ import { CpuArtifactLoader } from "../../../dist/backends/cpu/artifact-loader.js
 import { assertBackendProgram, supportsBackendComputation } from "../../../dist/execution/backend.js";
 import { COMPUTATION_SIGNATURES, computationSignature } from "../../../dist/execution/operation-contracts.js";
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, tensorComparison, tensorComparisonKind } from "../../../dist/execution/comparison.js";
+import { selectionKind, typedSelection } from "../../../dist/execution/selection.js";
 import { promotePair } from "../../../dist/execution/dtype-promotion.js";
 import { fixedTensorTypePolicy, resolveTensorType,
   SGD_PARAMETER_TYPES, PERSISTENT_COPY_TYPES } from "../../../dist/execution/operation-types.js";
@@ -55,22 +56,24 @@ test("family bindings share actual type rules while coefficient and state domain
   }
 });
 
-function comparisonShapes(kind, comparison) {
+function promotedShapes(kind, { left: leftDType, right: rightDType }, resolveKind) {
   const shape = [2, 2];
   return [[shape, shape], [[], shape], [shape, []]].find(([left, right]) =>
-    tensorComparisonKind({ dtype: comparison.left, shape: left }, { dtype: comparison.right, shape: right }) === kind);
+    resolveKind({ dtype: leftDType, shape: left }, { dtype: rightDType, shape: right }) === kind);
 }
 
 function capturedProgram(kind) {
   const { family, types } = computationSignature(kind) ?? computationSignature("add-f32");
   const comparison = tensorComparison(kind);
-  const shapes = comparison !== undefined ? [...comparisonShapes(kind, comparison), [2, 2]]
+  const selection = typedSelection(kind);
+  const shapes = comparison !== undefined ? [...promotedShapes(kind, comparison, tensorComparisonKind), [2, 2]]
+    : selection !== undefined ? [[2, 2], ...promotedShapes(kind, selection, selectionKind), [2, 2]]
     : family.geometry === "scalar" ? [[3], []]
     : family.geometry === "axis-reduction" ? [[2, 2], [2]]
       : family.geometry === "index-selection" ? [[2, 2], [3], [2, 3]]
       : family.geometry === "index-selection-gradient" ? [[2, 3], [3], [2, 2]]
       : kind === "expand-f32" ? [[], [3]]
-      : kind === "reduce-f32" ? [[2, 3], [1, 3]]
+      : family.geometry === "receiving" ? [[2, 3], [1, 3]]
         : Array.from({ length: family.arity + 1 }, () => [2, 2]);
   const output = shapes.length - 1;
   return {
@@ -114,6 +117,13 @@ test("comparison reconstruction owns wrapped words and rejects category mismatch
   rebuild(mixed);
   mixed.values[1].shape = [2,2];
   assert.throws(() => rebuild(mixed), /operand categories/);
+});
+
+test("selection reconstruction checks the ranks used to resolve mixed operands", () => {
+  const { values, computations, result } = capturedProgram("where-typed-float16-float32-float16");
+  new ExecutableProgram(values, computations, result);
+  values[2].shape = [2, 2];
+  assert.throws(() => new ExecutableProgram(values, computations, result), /operand categories/);
 });
 
 test("axis reduction reconstructs and owns its parameters and rejects an inconsistent shape", () => {
