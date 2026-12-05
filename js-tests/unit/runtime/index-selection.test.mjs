@@ -46,6 +46,45 @@ for (const forceVariant of ["scalar", "simd128"]) {
   });
 }
 
+test("indexSelect keeps packed values across odd slices", async () => {
+  const session = createTestRuntimeSession({ manifestUrl: manifest });
+  try {
+    const indices = session.tensor([1n, 0n, 1n], { dtype: "int64" });
+    const bools = session.tensor([true, false, true, false, true, false], { dtype: "bool", shape: [2, 3] });
+    const halves = session.tensor([-0, NaN, 2 ** -24, Infinity, -Infinity, 1], { dtype: "float16", shape: [2, 3] });
+    const mask = bools.indexSelect(-2, indices);
+    const selected = halves.indexSelect(0, indices);
+    assert.equal(mask.dtype, "bool");
+    assert.deepEqual(await mask.toArray(typed), Uint8Array.of(0, 1, 0, 1, 0, 1, 0, 1, 0));
+    assert.equal(selected.dtype, "float16");
+    assert.deepEqual(await selected.toArray(typed), Float32Array.of(Infinity, -Infinity, 1, -0, NaN, 2 ** -24, Infinity, -Infinity, 1));
+  } finally { await session.close(); }
+});
+
+test("compact indexSelect matches the pinned rounding boundary for each index width", async () => {
+  const session = createTestRuntimeSession({ manifestUrl: manifest });
+  try {
+    for (const [dtype, high] of [["float16", 2048], ["bfloat16", 256]]) {
+      const source = session.tensor([0, 0, 0, 0], { dtype, shape: [2, 2], requiresGrad: true });
+      const seed = session.tensor([high, high, 1, 1, -high, -high], { dtype, shape: [3, 2] });
+      const wide = session.tensor([0n, 0n, 0n], { dtype: "int64" });
+      const narrow = session.tensor([0, 0, 0], { dtype: "int32" });
+      const wideOutput = source.indexSelect(0, wide);
+      const narrowOutput = source.indexSelect(0, narrow);
+      wide.close();
+      narrow.close();
+      const [a] = session.grad(wideOutput, [source], seed);
+      const [b] = session.grad(narrowOutput, [source], seed);
+      assert.equal(a.dtype, dtype);
+      assert.equal(b.dtype, dtype);
+      assert.deepEqual(await a.toArray(), Float32Array.of(1, 1, 0, 0));
+      assert.deepEqual(await b.toArray(), new Float32Array(4));
+      for (const value of [a, b, wideOutput, narrowOutput, seed, source]) value.close();
+      assert.equal(session.diagnostics().liveAllocationBytes, 0);
+    }
+  } finally { await session.close(); }
+});
+
 test("indexSelect checks wide logical axes and defers payload failures", async () => {
   const session = createTestRuntimeSession({ manifestUrl: manifest });
   try {

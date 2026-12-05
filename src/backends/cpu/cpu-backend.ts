@@ -15,7 +15,7 @@ import { gradientCast } from "../../execution/gradient-types.js";
 import { typedSelection } from "../../execution/selection.js";
 import { pointwiseFamily } from "../../execution/operation-contracts.js";
 import { cpuPointwiseNeedsPacket, pointwisePacket, receivingPacket } from "./broadcast-packet.js";
-import { indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
+import { indexSelectionAccumulatesWide, indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
 import { axisReductionGeometry } from "../../execution/axis-geometry.js";
 import { DEFAULT_CPU_LINEAR_MEMORY_BYTES, WEBASSEMBLY_PAGE_BYTES, type CpuMemoryCapacity } from "./memory-capacity.js";
 
@@ -169,9 +169,11 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
         const output = context.allocator.allocate(checkedElementBytes(length, format.bytesPerElement), format);
         allocations.set(computation.output, output);
         const kernel = cpuKernel(computation.kind)!;
-        const selectionSource = kernel.layout === "indexSelectionGradient" ? value : program.values[computation.inputs[0]!]!;
-        const selection = kernel.layout === "indexSelection" || kernel.layout === "indexSelectionGradient"
-          ? indexSelectionGeometry(selectionSource.shape, program.values[computation.inputs[1]!]!.shape, computation.selectionAxis!)
+        const indexGradient = kernel.layout === "indexSelectionGradient" || kernel.layout === "packedIndexGradient";
+        const selectionSource = indexGradient ? value : program.values[computation.inputs[0]!]!;
+        const indices = kernel.layout === "indexSelection" || indexGradient ? program.values[computation.inputs[1]!]! : undefined;
+        const selection = indices !== undefined
+          ? indexSelectionGeometry(selectionSource.shape, indices.shape, computation.selectionAxis!)
           : undefined;
         let parameters: Uint32Array | undefined;
         if (kernel.layout === "receiving") {
@@ -191,10 +193,13 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
           try { new Uint32Array(context.memory.buffer, packet.offset, parameters.length).set(parameters); }
           catch (error) { context.allocator.release(packet); throw error; }
         }
+        const scratch = kernel.layout === "packedIndexGradient" && selection!.count > 1 && selection!.outputElements !== 0
+          && indexSelectionAccumulatesWide(value.shape.length, computation.selectionAxis!, indices!.dtype)
+          ? context.allocator.allocate(checkedElementBytes(selection!.count, Uint32Array.BYTES_PER_ELEMENT)) : undefined;
         let status: number;
         try {
           if (selection === undefined ? length !== 0 || (kernel.layout !== "matrix" && kernel.layout !== "axisReduction")
-            : selection.count !== 0 || kernel.layout === "indexSelectionGradient" && length !== 0) this.#kernelCalls += 1;
+            : selection.count !== 0 || indexGradient && length !== 0) this.#kernelCalls += 1;
           switch (kernel.layout) {
             case "pointwise":
               status = packet === undefined
@@ -257,6 +262,13 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
               );
               break;
             }
+            case "packedIndexGradient": {
+              const { boundLow, boundHigh, count, inner } = selection!;
+              status = count === 0 && length === 0 ? 0 : context.exports[kernel.symbol.name](
+                inputs[0]!.offset, inputs[1]!.offset, output.offset, boundLow, boundHigh, count, inner, length, scratch?.offset ?? 0,
+              );
+              break;
+            }
             case "matrix": {
               const left = program.values[computation.inputs[0]!]!.shape;
               const right = program.values[computation.inputs[1]!]!.shape;
@@ -296,7 +308,10 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
             },
             error,
           );
-        } finally { if (packet !== undefined) context.allocator.release(packet); }
+        } finally {
+          if (packet !== undefined) context.allocator.release(packet);
+          if (scratch !== undefined) context.allocator.release(scratch);
+        }
         if (selection !== undefined && (status >>> 31) !== 0) {
           throw indexSelectionBoundsError(selectionSource.shape, computation.selectionAxis!, {
             backend: "webassembly-cpu", phase: "execution", programValueSlot: computation.output,

@@ -1,4 +1,5 @@
 import { TabgradError } from "../shared/errors.js";
+import type { TensorDType } from "../shared/tensor-dtype.js";
 
 const WORD = 2 ** 32;
 
@@ -9,6 +10,11 @@ export interface IndexSelectionGeometry {
   readonly outputElements: number;
   readonly boundLow: number;
   readonly boundHigh: number;
+}
+
+/** Match the pinned CPU index_add_ route for compact floating-point gradients. */
+export function indexSelectionAccumulatesWide(rank: number, axis: number, index: TensorDType): boolean {
+  return index === "int64" && rank > 1 && (axis === 0 || axis === rank - 1);
 }
 
 function physicalElements(shape: readonly number[]): number {

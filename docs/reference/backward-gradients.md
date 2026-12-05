@@ -13,8 +13,9 @@ owns identity, retention, progress and cycle responsibilities; the
 
 Float16 and bfloat16 track first-order gradients on CPU and WebGPU for leaves,
 whole-storage views, same-dtype addition when each tracked input already
-matches the output shape, and [selection](python-tensors.md#select-with-a-boolean-mask)
-with broadcasted branches. A whole-storage view restores the original shape
+matches the output shape, [selection](python-tensors.md#select-with-a-boolean-mask)
+with broadcasted branches, and [index selection](python-tensors.md#select-values-along-an-axis).
+A whole-storage view restores the original shape
 without reducing values. An implicit seed uses the output dtype. An
 explicit seed for a compact output may use float32, float16, bfloat16, bool,
 int32 or int64. Tabgrad converts it once on the selected device before

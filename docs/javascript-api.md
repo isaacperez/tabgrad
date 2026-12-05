@@ -252,12 +252,13 @@ does not prove physical reclamation: unacknowledged GPU cleanup remains a
 failure with unknown physical completion, not a successful close.
 
 Use `input.indexSelect(dim, indices)` to select slices along an axis. It accepts
-contiguous float32, int32 and int64 sources and a scalar or vector of int32 or
+all six contiguous source dtypes and a scalar or vector of int32 or
 int64 indices. Inputs must share the runtime session and device. The result
 retains the source dtype, order of selection and repeated entries. Read signed
-integer results with `toArray({ format: "typed" })`. A float32 source supports
+integer results with `toArray({ format: "typed" })`. Floating-point sources support
 first-order gradients on CPU and GPU. Repeated indices add their contributions
-in index order. There is no gradient for the indices. Payload bounds errors can
+in index order. The rounding boundary for compact gradients depends on the
+axis, input rank and index dtype. There is no gradient for the indices. Payload bounds errors can
 surface when an observation or effect needs the selection or its gradient.
 See the [shape and bounds reference](reference/python-tensors.md#select-values-along-an-axis).
 

@@ -837,15 +837,17 @@ for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
   indexSelectionSpecializations.set(source, byIndex);
 }
 
-const indexSelectionGradientSpecializations = new Map<TensorDType, NumericalOperationDefinition>();
+const indexSelectionGradientSpecializations = new Map<TensorDType, Map<TensorDType, NumericalOperationDefinition>>();
 for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
   const { operation, types } = COMPUTATION_SIGNATURES[kind];
   if (operation !== "index-selection-gradient") continue;
-  const index = types.inputs[1]!;
-  if (indexSelectionGradientSpecializations.has(index)) throw new TypeError("Ambiguous index selection derivative signature.");
-  indexSelectionGradientSpecializations.set(index, Object.freeze({
+  const [seed, index] = types.inputs;
+  const byIndex = indexSelectionGradientSpecializations.get(seed!) ?? new Map<TensorDType, NumericalOperationDefinition>();
+  if (byIndex.has(index!)) throw new TypeError("Ambiguous index selection derivative signature.");
+  byIndex.set(index!, Object.freeze({
     name: operation, provenanceSource: "DerivativeHistory.indexSelect", loweredKind: kind, pure: true,
   }));
+  indexSelectionGradientSpecializations.set(seed!, byIndex);
 }
 
 const RECEIVE_OPERATION: NumericalOperationDefinition = Object.freeze({
@@ -2282,11 +2284,8 @@ export class RuntimeSession {
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
     this.#checkCapturedAdmission(inputs, shape, 0, dtype);
-    if (value.dtype !== "float32" && this.#recording && source.requiresGrad) {
-      throw new TabgradError("UNSUPPORTED_GRADIENT", "This index selection signature has no derivative.");
-    }
     const history = this.#recording && source.requiresGrad
-      ? this.#history.record(shape, new IndexSelectionDerivative(axis), [source.history, null], inputs) : null;
+      ? this.#history.record(shape, new IndexSelectionDerivative(axis), [source.history, null], inputs, [], dtype) : null;
     return this.#recordOperation({
       record: new OperationRecord(definition, inputs, undefined, undefined, undefined, axis), outputMetadata,
     }, history);
@@ -2295,7 +2294,7 @@ export class RuntimeSession {
   #indexSelectionGradient(incoming: Tensor, indices: Tensor, shape: readonly number[], axis: number): Tensor {
     const seed = requireTensorState(incoming).value;
     const index = requireTensorState(indices).value;
-    const definition = indexSelectionGradientSpecializations.get(index.dtype);
+    const definition = indexSelectionGradientSpecializations.get(seed.dtype)?.get(index.dtype);
     if (definition === undefined) throw new TabgradError("UNSUPPORTED_GRADIENT", "Index selection requires signed integer indices.");
     const inputs = [seed, index];
     const dtype = this.#requireComputation(inputs, definition);

@@ -1,6 +1,7 @@
 export async function checkJavaScriptIndexSelection(session, device) {
   const options = { device };
   await checkIndexSelectionGradient(session, options);
+  await checkPackedIndexSelection(session, device);
   const cells = Float32Array.from({ length: 1204 }, (_, index) => index);
   const data = session.tensor(cells, { ...options, shape: [602, 2] });
   const index = session.tensor(Int32Array.from({ length: 602 }, (_, index) => 601 - index), { ...options, dtype: "int32" });
@@ -54,6 +55,45 @@ export async function checkJavaScriptIndexSelection(session, device) {
   if ((await data.toArray())[9] !== 9) throw Error("Failed copy modified its source");
   for (const tensor of [alias, destination, dependent, anotherBad, small, neverValid, bad, fitsResult, invalidResult, fits, invalid, empty,
     floatWithInt64, narrowWithInt64, narrow, signedWithInt32, rankZeroIndex, picked, argmax, signed, scores, selected, index, data]) tensor.close();
+}
+
+async function checkPackedIndexSelection(session, device) {
+  const mask = session.tensor([true, false, false, false, true, true], { shape: [2, 3], dtype: "bool", device });
+  const rows = session.tensor([1, 0, 1], { dtype: "int32", device });
+  const selectedMask = mask.indexSelect(0, rows);
+  try {
+    const actual = await selectedMask.toArray({ format: "typed" });
+    if (selectedMask.dtype !== "bool" || String(actual) !== "0,1,1,1,0,0,0,1,1") throw Error("Packed boolean lanes changed");
+  } finally { for (const tensor of [selectedMask, rows, mask]) tensor.close(); }
+
+  const empty = session.tensor([], { shape: [0, 2 ** 32 + 2], dtype: "bool", device });
+  const invalid = session.tensor([0n, 1n, 2n, 3n, 4294967298n], { dtype: "int64", device });
+  const rejected = empty.indexSelect(1, invalid);
+  try { await requireBoundsError(rejected.toArray({ format: "typed" })); }
+  finally { for (const tensor of [rejected, invalid, empty]) tensor.close(); }
+
+  for (const [dtype, high, tiny] of [["float16", 2048, 2 ** -24], ["bfloat16", 256, 2 ** -133]]) {
+    const values = session.tensor([-0, NaN, tiny, Infinity, -Infinity, 2], { dtype, shape: [2, 3], device, requiresGrad: true });
+    const wide = session.tensor([0n, 0n, 0n], { dtype: "int64", device });
+    const narrow = session.tensor([0, 0, 0], { dtype: "int32", device });
+    const selected = values.indexSelect(-2, narrow);
+    const other = values.indexSelect(0, wide);
+    narrow.close();
+    wide.close();
+    const seed = session.tensor([high, high, -0, 1, 1, -0, -high, -high, -0], { dtype, shape: [3, 3], device });
+    const [dx] = session.grad(other, [values], seed);
+    const [dy] = session.grad(selected, [values], seed);
+    try {
+      const observed = await selected.toArray();
+      const expected = [-0, NaN, tiny, -0, NaN, tiny, -0, NaN, tiny];
+      if (selected.dtype !== dtype || !expected.every((value, i) => Object.is(value, observed[i]))) {
+        throw Error(`Selection changed values in an odd ${dtype} slice`);
+      }
+      const [a, b] = [await dx.toArray(), await dy.toArray()];
+      if (dx.dtype !== dtype || dy.dtype !== dtype || ![1, 1, 0, 0, 0, 0].every((value, i) => Object.is(value, a[i]))
+        || b.some(value => !Object.is(value, 0))) throw Error(`Incorrect ${dtype} rounding for repeated indices`);
+    } finally { for (const tensor of [dx, dy, seed, selected, other, values]) tensor.close(); }
+  }
 }
 
 async function checkIndexSelectionGradient(session, options) {
@@ -141,6 +181,29 @@ def check_index_selection():
     chosen = torch.index_select(data, -2, idx, out=None)
     assert chosen.shape == (3, 2) and chosen.dtype is torch.float32
     assert chosen.tolist() == [[20.0, 42.0], [10.0, -0.0], [20.0, 42.0]]
+    for axis_dtype in [torch.int32, torch.int64]:
+        axis = torch.tensor([0, 1], dtype=axis_dtype, **options).argmax().index_select(0, torch.tensor(0, dtype=torch.int32, **options))
+        assert data.index_select(axis, torch.tensor([1], dtype=torch.int32, **options)).tolist() == [[-0.0], [42.0]]
+        assert torch.index_select(data, torch.tensor(-2, dtype=axis_dtype, **options), idx).tolist() == chosen.tolist()
+    for bad_axis, exception in [
+        (torch.tensor([0], dtype=torch.int64, **options), TypeError),
+        (torch.tensor(False, dtype=torch.bool, **options), TypeError),
+        (torch.tensor(0.0, dtype=torch.float16, **options), TypeError),
+        (torch.tensor(2**62, dtype=torch.int64, **options), IndexError),
+    ]:
+        try:
+            data.index_select(bad_axis, idx)
+        except exception:
+            pass
+        else:
+            raise AssertionError("Invalid scalar axis was accepted")
+    for dtype, high in [(torch.float16, 2048.0), (torch.bfloat16, 256.0)]:
+        compact = torch.tensor([[0.0] * 3] * 2, dtype=dtype, requires_grad=True, **options)
+        seed = torch.tensor([[high] * 3, [1.0] * 3, [-high] * 3], dtype=dtype, **options)
+        for index_dtype, expected in [(torch.int32, 0.0), (torch.int64, 1.0)]:
+            duplicate = torch.tensor([0, 0, 0], dtype=index_dtype, **options)
+            reduced = torch.autograd.grad(compact.index_select(0, duplicate), compact, seed)[0]
+            assert reduced.dtype is dtype and reduced.tolist() == [[expected] * 3, [0.0] * 3]
     exact = torch.tensor([-2**63, 2**53 + 1, 2**63 - 1], dtype=torch.long, **options)
     scores = torch.tensor([1.0, 9.0, 2.0], dtype=torch.float32, **options)
     assert exact.index_select(0, scores.argmax()).tolist() == [2**53 + 1]

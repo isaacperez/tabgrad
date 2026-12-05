@@ -75,8 +75,18 @@ const FIXED_SIGNATURES = Object.freeze({
   "index-select-i32-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int32", "int64"], "int32")),
   "index-select-i64-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int64", "int32"], "int64")),
   "index-select-i64-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["int64", "int64"], "int64")),
+  "index-select-bool-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["bool", "int32"], "bool")),
+  "index-select-bool-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["bool", "int64"], "bool")),
+  "index-select-f16-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["float16", "int32"], "float16")),
+  "index-select-f16-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["float16", "int64"], "float16")),
+  "index-select-bf16-i32": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["bfloat16", "int32"], "bfloat16")),
+  "index-select-bf16-i64": signature("index_select", INDEX_SELECTION, fixedTensorTypePolicy(["bfloat16", "int64"], "bfloat16")),
   "index-select-gradient-i32": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float32", "int32"], "float32")),
   "index-select-gradient-i64": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float32", "int64"], "float32")),
+  "index-select-gradient-f16-i32": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float16", "int32"], "float16")),
+  "index-select-gradient-f16-i64": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["float16", "int64"], "float16")),
+  "index-select-gradient-bf16-i32": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["bfloat16", "int32"], "bfloat16")),
+  "index-select-gradient-bf16-i64": signature("index-selection-gradient", INDEX_SELECTION_GRADIENT, fixedTensorTypePolicy(["bfloat16", "int64"], "bfloat16")),
 });
 
 const promotedTensorSignatures = Object.fromEntries(TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32").map(kind => {

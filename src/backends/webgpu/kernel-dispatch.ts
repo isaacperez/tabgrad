@@ -6,7 +6,7 @@ import { pointwiseParameters, receivingParameters, receivingStages, type Broadca
 import { planLinearDispatch, type LinearDispatch, type LinearDispatchLayout } from "./linear-dispatch.js";
 import { reductionStages, type ReductionStage } from "./reduction-stages.js";
 import { webGpuKernel, type PhysicalKernel, type PipelineSelection, type UniformParameters } from "./kernel-catalogue.js";
-import { indexSelectionGeometry } from "../../execution/index-selection.js";
+import { indexSelectionAccumulatesWide, indexSelectionGeometry } from "../../execution/index-selection.js";
 import { axisReductionGeometry } from "../../execution/axis-geometry.js";
 import { gpuStorageCapacityBytes } from "./webgpu-capacity.js";
 import { ARGMAX_GROUP_TERMS, ARGMAX_PARTIAL_BYTES } from "./kernels/argmax.js";
@@ -42,6 +42,7 @@ interface IndexGradientPlan {
   readonly keys?: InvocationStage;
   readonly merges: readonly (InvocationStage & { readonly width: number })[];
   readonly fold?: InvocationStage;
+  readonly accumulateWide?: boolean;
 }
 
 export type KernelDispatchPlan =
@@ -144,8 +145,9 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       return { path: "index-selection", dispatch, bounds, pipeline: selectPipeline(kernel, dispatch.layout) };
     }
     case "index-selection-gradient": {
-      const bounds = indexSelectionGeometry(output.shape, program.values[computation.inputs[1]!]!.shape,
-        computation.selectionAxis!);
+      const indices = program.values[computation.inputs[1]!]!;
+      const indexAxis = computation.selectionAxis!;
+      const bounds = indexSelectionGeometry(output.shape, indices.shape, indexAxis);
       const { count, outputElements } = bounds;
       const scratchBytes = outputElements === 0 ? 4 : count * Uint32Array.BYTES_PER_ELEMENT;
       if (count === 0) return { path: "index-selection-gradient", bounds, scratchBytes, merges: [] };
@@ -163,7 +165,8 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
         const merge = stage(registration.merge, count);
         for (let width = 1; width < count; width *= 2) merges.push({ ...merge, width });
       }
-      return { path: "index-selection-gradient", bounds, scratchBytes, keys, merges, fold: stage(registration.fold, outputElements) };
+      return { path: "index-selection-gradient", bounds, scratchBytes, keys, merges, fold: stage(registration.fold, outputElements),
+        ...(output.dtype === "float32" ? {} : { accumulateWide: indexSelectionAccumulatesWide(output.shape.length, indexAxis, indices.dtype) }) };
     }
     case "receiving": {
       const projection = receivingGeometry(pointwiseGeometry([program.values[computation.inputs[0]!]!.shape, output.shape]), 1);

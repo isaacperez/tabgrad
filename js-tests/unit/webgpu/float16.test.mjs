@@ -150,7 +150,10 @@ test("packed pipelines stay bounded across distinct dense and broadcast shapes",
       "where-then-gradient-f16", "where-else-gradient-f16", "where-then-gradient-bf16", "where-else-gradient-bf16",
       "reduce-ordered-f32", "reduce-ordered-f16", "reduce-ordered-bf16", "sum-bf16", "matmul-bf16",
       "argmax-f32", "argmax-f16", "argmax-bf16", "argmax-i32", "argmax-i64",
-      "index-select-f32-i32", "index-select-f32-i64", "index-select-i32-i32", "index-select-i32-i64", "index-select-i64-i32", "index-select-i64-i64", "index-select-gradient-i32", "index-select-gradient-i64",
+      "index-select-f32-i32", "index-select-f32-i64", "index-select-i32-i32", "index-select-i32-i64", "index-select-i64-i32", "index-select-i64-i64",
+      "index-select-bool-i32", "index-select-bool-i64", "index-select-f16-i32", "index-select-f16-i64", "index-select-bf16-i32", "index-select-bf16-i64",
+      "index-select-gradient-i32", "index-select-gradient-i64", "index-select-gradient-f16-i32", "index-select-gradient-f16-i64",
+      "index-select-gradient-bf16-i32", "index-select-gradient-bf16-i64",
       ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS, ...TYPED_SELECTIONS,
     ]);
     for (const rows of [729, 3, 727, 1, 727]) {

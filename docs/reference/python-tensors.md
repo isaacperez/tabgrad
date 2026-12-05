@@ -213,14 +213,18 @@ print(torch.index_select(rows, 0, positions).tolist())
 ```
 
 Use `torch.index_select(input, dim, index)` or `input.index_select(dim, index)`.
-The source can be contiguous float32, int32 or int64. The index is a contiguous
-int32 or int64 scalar or vector in the same session and on the same device.
+The source can be any of the six supported contiguous tensor dtypes. The index
+is a contiguous int32 or int64 scalar or vector in the same session and on the
+same device.
 The result has its own storage and retains the source dtype. Along the selected
 axis, it contains one position per index, in the order supplied. Repeated indices
 repeat the corresponding slices. A scalar source accepts one zero index and
 returns a scalar. The free function accepts `out=None`.
 
-You can use a negative dimension. Every index value must be nonnegative and
+The dimension can be a Python integer or a rank-zero int32 or int64 tensor.
+Negative dimensions count from the last axis. Tabgrad observes only the axis
+value when a scalar tensor supplies it, using the active managed Python
+entry. Every index value must be nonnegative and
 less than the length of the selected axis. Bad arguments and impossible shapes
 fail at the call. Index values are checked when an observation or an effect such
 as `copy_` needs the result. For example, `invalid.tolist()` can raise after a
@@ -228,10 +232,14 @@ successful `index_select` call. This also applies when a different axis makes
 the output empty. The pinned PyTorch CPU exceptions determine whether an
 out-of-range value raises `IndexError` or `RuntimeError`.
 
-A float32 source supports first-order gradients on CPU and GPU. If you select
+Floating-point sources support first-order gradients on CPU and GPU. If you select
 the same position more than once, its gradient adds each contribution in the
 order the indices were supplied. Positions you did not select receive zero.
-Integer sources and indices do not receive gradients. An int64 result from
+Compact gradients use float32 accumulation followed by one rounding when
+int64 indices select the first or last axis of a tensor with at least two
+dimensions. For other compact cases, each addition rounds to the input dtype.
+This follows the pinned contiguous PyTorch CPU profile on both devices.
+Boolean and integer sources and the indices have no gradients. An int64 result from
 [`argmax`](#find-the-index-of-a-maximum) can feed selection on the same device.
 
 ```python

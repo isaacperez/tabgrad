@@ -161,7 +161,9 @@ sign. Compact addition requires an exact shape for each tracked operand.
 New [selection](../reference/python-tensors.md#select-with-a-boolean-mask)
 signatures give receiving the output dtype and the pinned PyTorch CPU
 order. The common edge casts the received contribution to the branch dtype.
-Repeated-index accumulation and optimizer writes have their own rules.
+Compact [index selection](../reference/python-tensors.md#select-values-along-an-axis)
+also keeps its operation-specific rounding boundary for repeated indices.
+Optimizer writes have independent type admission.
 See the [public compact gradient contract](../reference/backward-gradients.md#compact-floating-point-gradients).
 
 ## Costs and extension boundary

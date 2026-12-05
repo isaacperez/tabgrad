@@ -444,7 +444,8 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
       [current, next] = [next, current];
     }
     this.#encodeIndexStage(encoder, plan.fold, [keys, current, inputs[0]!, output],
-      Uint32Array.of(boundLow, count, inner, outputElements), storage);
+      Uint32Array.of(boundLow, count, inner, outputElements,
+        ...(plan.accumulateWide === undefined ? [] : [Number(plan.accumulateWide), 0])), storage);
   }
 
   #encodeIndexStage(encoder: GPUCommandEncoder, stage: { readonly pipeline: PipelineSelection; readonly dispatch: LinearDispatch },

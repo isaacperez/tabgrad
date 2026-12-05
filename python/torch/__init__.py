@@ -474,8 +474,7 @@ class Tensor:
         if type(keepdim) is not _bool:
             raise TypeError("argmax keepdim must be bool.")
         if isinstance(dim, Tensor):
-            with _observe_values(dim._handle) as values:
-                position = int(values[0])
+            position = _observe_integer_axis(dim)
             extent = max(1, len(self.shape))
             # Keep invalid int64 positions outside the rank without narrowing
             # them to JS numbers. Admission still checks the input dtype first.
@@ -496,7 +495,10 @@ class Tensor:
         """Select values in index order along one axis."""
         if not isinstance(self, Tensor) or not isinstance(index, Tensor):
             raise TypeError("index_select requires an input and an index tensor.")
-        axis = _require_axis(dim, len(self.shape))
+        axis = _require_axis(
+            _observe_integer_axis(dim) if isinstance(dim, Tensor) else dim,
+            len(self.shape),
+        )
         try:
             return Tensor._from_handle(self._handle.indexSelect(axis, index._handle))
         except JsException as error:
@@ -849,6 +851,13 @@ def _require_axis(dim: object, rank: int) -> int:
     if not -extent <= value < extent:
         raise IndexError("Dimension out of range.")
     return value
+
+
+def _observe_integer_axis(dim: Tensor) -> int:
+    if dim.shape or _dtype_facts[id(dim.dtype)]["name"] not in ("int32", "int64"):
+        raise TypeError("Dimension must be an integer scalar tensor.")
+    with _observe_values(dim._handle) as values:  # pyright: ignore[reportPrivateUsage]
+        return int(values[0])
 
 
 def argmax(

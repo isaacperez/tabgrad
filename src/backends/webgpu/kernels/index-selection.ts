@@ -15,9 +15,11 @@ export function readSignedIndex(indexWords: 1 | 2): string {
   `;
 }
 
-export function indexSelectionSource(dataWords: 1 | 2, indexWords: 1 | 2, layout: LinearDispatchLayout): string {
+export type IndexSelectionElementWidth = 1 | 2 | 4 | 8;
+
+export function indexSelectionSource(dataWidth: IndexSelectionElementWidth, indexWords: 1 | 2, layout: LinearDispatchLayout): string {
   const entry = invocationEntry(layout, INDEX_SELECTION_WORKGROUP_SIZE);
-  const copy = dataWords === 1 ? "output[element] = source[address];" : `
+  const copy = dataWidth === 4 ? "output[element] = source[address];" : `
   output[element * 2u] = source[address * 2u];
   output[element * 2u + 1u] = source[address * 2u + 1u];`;
   return `
@@ -31,6 +33,7 @@ struct Parameters {
 @group(0) @binding(3) var<storage, read_write> status: atomic<u32>;
 @group(0) @binding(4) var<uniform> parameters: Parameters;
 
+${dataWidth === 1 || dataWidth === 2 ? packedSelectionEntry(dataWidth, indexWords, entry) : `
 @compute @workgroup_size(${INDEX_SELECTION_WORKGROUP_SIZE})
 ${entry.signature}
   let element = ${entry.index};
@@ -49,6 +52,43 @@ ${entry.signature}
   let block = (element / parameters.inner) / parameters.count;
   let address = (block * parameters.bound_low + low) * parameters.inner + element % parameters.inner;
   ${copy}
+}
+`}
+`;
+}
+
+function packedSelectionEntry(dataWidth: 1 | 2, indexWords: 1 | 2,
+  entry: ReturnType<typeof invocationEntry>): string {
+  const lanes = 4 / dataWidth, laneBits = dataWidth * 8;
+  return `
+@compute @workgroup_size(${INDEX_SELECTION_WORKGROUP_SIZE})
+${entry.signature}
+  let word = ${entry.index};
+  let first = word * ${lanes}u;
+  let bounds_only = parameters.elements == 0u;
+  let extent = select(parameters.elements, parameters.count, bounds_only);
+  if first >= extent { return; }
+  var packed = 0u;
+  for (var lane = 0u; lane < ${lanes}u; lane++) {
+    let element = first + lane;
+    if element >= extent { break; }
+    var index_position = element;
+    if !bounds_only { index_position = (element / parameters.inner) % parameters.count; }
+    ${readSignedIndex(indexWords)}
+    if !valid {
+      if bounds_only || (element / parameters.inner < parameters.count && element % parameters.inner == 0u) {
+        atomicMin(&status, parameters.computation);
+      }
+      continue;
+    }
+    if !bounds_only {
+      let block = (element / parameters.inner) / parameters.count;
+      let address = (block * parameters.bound_low + low) * parameters.inner + element % parameters.inner;
+      let value = (source[address / ${lanes}u] >> ((address % ${lanes}u) * ${laneBits}u)) & ${(2 ** laneBits) - 1}u;
+      packed |= value << (lane * ${laneBits}u);
+    }
+  }
+  if !bounds_only { output[word] = packed; }
 }
 `;
 }
