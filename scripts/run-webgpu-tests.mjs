@@ -4,11 +4,12 @@ import { gpuSgdResourceCases, gpuSgdResourceProfiles } from "../js-tests/browser
 import { functionalGradientOracleAsset, readSourceGpuBrowserAsset } from "./source-gpu-browser-assets.mjs";
 import { browserDefinitions, browserVersion, resolveBrowser, runBrowserPage, selectBrowserDefinitions, startBrowserServer } from "./browser-harness.mjs";
 
-const runtimeScenarios = ["autograd", "arithmetic", "matrix", "matrix-backend", "optimizer",
+const runtimeScenarios = ["autograd", "arithmetic", "matrix", "matrix-backend", "compact-gradient", "optimizer",
   "optimizer-saved-owners", ...gpuSgdResourceProfiles.keys()];
 
 const server = await startBrowserServer(["webgpu/webgpu-runtime.html", "webgpu/webgpu-dispatch.html"], {
-  assets: ["webgpu/webgpu-runtime.mjs", "helpers/gpu-dispatch-cases.mjs", "helpers/float32-addition-oracle.mjs", "helpers/float32-sum-oracle.mjs", "helpers/float32-multiplication-oracle.mjs", "helpers/float32-coefficient-oracle.mjs", "helpers/gpu-sgd-cases.mjs", "helpers/gpu-sgd-profiles.mjs", "helpers/functional-gradient-cases.mjs", "helpers/gradient-progress-cases.mjs", "helpers/gpu-copy-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs", "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs", "helpers/gpu-backward-cases.mjs", "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", functionalGradientOracleAsset],
+  // Keep the compact gradient fixture in a separately bounded scenario.
+  assets: ["webgpu/webgpu-runtime.mjs", "helpers/gpu-dispatch-cases.mjs", "helpers/float32-addition-oracle.mjs", "helpers/float32-sum-oracle.mjs", "helpers/float32-multiplication-oracle.mjs", "helpers/float32-coefficient-oracle.mjs", "helpers/gpu-sgd-cases.mjs", "helpers/gpu-sgd-profiles.mjs", "helpers/functional-gradient-cases.mjs", "helpers/compact-gradient-cases.mjs", "helpers/gradient-progress-cases.mjs", "helpers/gpu-copy-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs", "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs", "helpers/gpu-backward-cases.mjs", "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", functionalGradientOracleAsset],
   readAsset: readSourceGpuBrowserAsset,
 });
 try {
@@ -25,6 +26,7 @@ try {
           assert.equal(result.scenario, scenario);
           assert.equal(result.adapter.isFallbackAdapter, false);
           if (scenario === "autograd") assert.equal(result.broadcast.cases, 46);
+          else if (scenario === "compact-gradient") assert.equal(result.compactGradients, 2);
           else if (scenario === "matrix") {
             assert.equal(result.matrixNumerics.cases, 97);
             assert.equal(result.matrixTraining.length, 10);

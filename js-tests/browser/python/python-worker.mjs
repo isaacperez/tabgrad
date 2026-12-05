@@ -3,6 +3,7 @@ import { attachPython, servePythonWorker } from "/python.js";
 import { selectCpuProfile } from "/helpers/cpu-profile.mjs";
 import { pythonSumGradientAliasChecks, pythonGradientProvenanceChecks, pythonFunctionalIdentityChecks } from "/helpers/functional-gradient-cases.mjs";
 import { pythonBackwardChecks } from "/helpers/backward-cases.mjs";
+import { pythonCompactGradientChecks } from "/helpers/compact-gradient-cases.mjs";
 import { pythonSGDChecks } from "/helpers/sgd-cases.mjs";
 import { pythonReadmeCheck } from "/helpers/python-readme-case.mjs";
 import { pythonBroadcastChecks } from "/helpers/broadcast-cases.mjs";
@@ -24,6 +25,7 @@ async function checkNumerics({ binding, oracle }) {
 }
 
 async function checkGradients({ binding, oracle }) {
+  await binding.runPythonAsync("import torch\n" + pythonCompactGradientChecks("cpu"));
   await binding.runPythonAsync(pythonFunctionalIdentityChecks(oracle));
   await binding.runPythonAsync(pythonGradientProvenanceChecks(oracle));
   await binding.runPythonAsync(pythonSumGradientAliasChecks(oracle));

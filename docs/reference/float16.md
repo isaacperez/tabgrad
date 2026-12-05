@@ -95,11 +95,14 @@ are distinct from accounted physical GPU allocations. Two-byte storage does
 not establish a speedup or a halving of total RAM. Capacity settings and quotas
 are unchanged.
 
-## Exclusions
+## Gradients and exclusions
 
-This domain rejects tracking, functional or persistent backward, non-null
-gradient assignment, SGD, and mutation/copy before their history or state
-changes. Clearing a null gradient does not create a gradient payload.
+CPU and WebGPU support first-order gradients for tracked leaves, whole-storage
+views and same-dtype addition with exact shapes for tracked inputs.
+See [backward](backward-gradients.md#compact-floating-point-gradients) for
+seed conversion, gradient assignment and accumulation. Multiplication,
+total sum and matrix products have forward support. SGD and in-place copy
+require float32.
 Axis reductions, batched matrix products, numeric-operand overloads, mixed promotion,
 inferred dtype, `.to`, dtype-reinterpreting views and custom gradient dtypes
 are outside this contract. These are Tabgrad boundaries; native PyTorch has a

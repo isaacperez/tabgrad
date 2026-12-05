@@ -5,8 +5,10 @@ import { assertMatrixOrientation, matrixGeometry } from "./matrix-geometry.js";
 import { axisReductionGeometry, type AxisReduction } from "./axis-geometry.js";
 import { indexSelectionGeometry } from "./index-selection.js";
 import { BINARY_FLOAT32, fixedTensorTypePolicy, UNARY_FLOAT32, type TensorTypePolicy } from "./operation-types.js";
+import { GRADIENT_CASTS, gradientCast, type GradientCastKind } from "./gradient-types.js";
 
 const POINTWISE = Object.freeze({ arity: 2, parameters: "none", geometry: "pointwise", plan: pointwiseGeometry } as const);
+const UNARY_POINTWISE = Object.freeze({ ...POINTWISE, arity: 1 } as const);
 const SCALAR_COMPARISON = Object.freeze({ ...POINTWISE, arity: 1, parameters: "comparison-scalar" } as const);
 const TERNARY_POINTWISE = Object.freeze({ ...POINTWISE, arity: 3 } as const);
 const MATRIX = Object.freeze({ arity: 2, parameters: "orientation", geometry: "matrix", plan: matrixGeometry } as const);
@@ -20,7 +22,7 @@ const INDEX_SELECTION_GRADIENT = Object.freeze({ arity: 2, parameters: "selectio
 const UNARY_PRODUCED = Object.freeze({ arity: 1, parameters: "none", geometry: "produced" } as const);
 const COEFFICIENT_ADD = Object.freeze({ arity: 2, parameters: "coefficient", geometry: "produced" } as const);
 
-type PointwiseFamily = typeof POINTWISE | typeof TERNARY_POINTWISE | typeof SCALAR_COMPARISON;
+type PointwiseFamily = typeof POINTWISE | typeof UNARY_POINTWISE | typeof TERNARY_POINTWISE | typeof SCALAR_COMPARISON;
 export type OperationFamily = PointwiseFamily | typeof MATRIX | typeof RECEIVING | typeof SCALAR
   | typeof AXIS_REDUCTION | typeof INDEX_SELECTION | typeof INDEX_SELECTION_GRADIENT | typeof UNARY_PRODUCED | typeof COEFFICIENT_ADD;
 
@@ -79,7 +81,14 @@ const wrappedScalarSignatures = Object.fromEntries(SCALAR_COMPARISONS.map(kind =
   return [kind, signature("gt", SCALAR_COMPARISON, fixedTensorTypePolicy([tensor], "bool"))];
 })) as Record<ScalarComparisonKind, ReturnType<typeof signature<"gt", typeof SCALAR_COMPARISON>>>;
 
-export const COMPUTATION_SIGNATURES = Object.freeze({ ...FIXED_SIGNATURES, ...promotedTensorSignatures, ...wrappedScalarSignatures });
+const gradientCastSignatures = Object.fromEntries(GRADIENT_CASTS.map(kind => {
+  const { source, target } = gradientCast(kind)!;
+  return [kind, signature("gradient-cast", UNARY_POINTWISE, fixedTensorTypePolicy([source], target))];
+})) as Record<GradientCastKind, ReturnType<typeof signature<"gradient-cast", typeof UNARY_POINTWISE>>>;
+
+export const COMPUTATION_SIGNATURES = Object.freeze({
+  ...FIXED_SIGNATURES, ...promotedTensorSignatures, ...wrappedScalarSignatures, ...gradientCastSignatures,
+});
 export type ComputationKind = keyof typeof COMPUTATION_SIGNATURES;
 
 export function computationSignature(kind: unknown): (typeof COMPUTATION_SIGNATURES)[ComputationKind] | undefined {

@@ -1,4 +1,7 @@
-use crate::abi::{STATUS_INVALID_GEOMETRY, STATUS_OK, validate_pointwise_spans};
+use crate::abi::{
+    STATUS_INVALID_GEOMETRY, STATUS_OK, TYPE_BF16, TYPE_BOOL, TYPE_F16, TYPE_F32, TYPE_I32,
+    TYPE_I64, validate_pointwise_spans,
+};
 use crate::packed_float::{Bfloat16, Binary16, PackedFloat};
 use crate::pointwise::{Pointwise, broadcast_selected, typed_dense};
 use core::marker::PhantomData;
@@ -39,11 +42,11 @@ macro_rules! format {
     };
 }
 
-format!(Bool, 0, u8, u8, |word| word, |low, _| low as u8);
-format!(Int32, 1, i32, i32, |word| word, |low, _| low as i32);
+format!(Bool, TYPE_BOOL, u8, u8, |word| word, |low, _| low as u8);
+format!(Int32, TYPE_I32, i32, i32, |word| word, |low, _| low as i32);
 format!(
     Int64,
-    2,
+    TYPE_I64,
     i64,
     i64,
     |word| word,
@@ -51,7 +54,7 @@ format!(
 );
 format!(
     Binary16,
-    3,
+    TYPE_F16,
     u16,
     f32,
     <Binary16 as PackedFloat>::decode,
@@ -59,15 +62,15 @@ format!(
 );
 format!(
     Bfloat16,
-    4,
+    TYPE_BF16,
     u16,
     f32,
     <Bfloat16 as PackedFloat>::decode,
     |low, _| low as u16
 );
-format!(Float32, 5, f32, f32, |word| word, |low, _| f32::from_bits(
-    low
-));
+format!(Float32, TYPE_F32, f32, f32, |word| word, |low, _| {
+    f32::from_bits(low)
+});
 
 trait Convert<To: Format>: Format {
     fn convert(word: Self::Word) -> To::Value;

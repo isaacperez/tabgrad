@@ -5,6 +5,7 @@ import { exactTotal, exactCases } from "../helpers/float32-sum-oracle.mjs";
 import { exactMultiplication, multiplicationPairs } from "../helpers/float32-multiplication-oracle.mjs";
 import { checkFunctionalGradients, checkGpuExpansion } from "../helpers/functional-gradient-cases.mjs";
 import { checkGradientProgress } from "../helpers/gradient-progress-cases.mjs";
+import { checkCompactGradients } from "../helpers/compact-gradient-cases.mjs";
 import { checkGpuCopy } from "../helpers/gpu-copy-cases.mjs";
 import { checkBackwardCase, isDirectBackwardCase } from "../helpers/backward-cases.mjs";
 import { checkBackwardLifetime } from "../helpers/backward-lifetime.mjs";
@@ -290,6 +291,7 @@ const exercises = new Map([
   ["autograd", exerciseAutograd],
   ["arithmetic", exerciseArithmetic],
   ["matrix", exerciseMatrix],
+  ["compact-gradient", async (session) => ({ compactGradients: await checkCompactGradients(session, "webgpu", getTestTensorVersion) })],
   ["optimizer", exerciseOptimizer],
   ["optimizer-saved-owners", exerciseSavedOwners],
 ]);

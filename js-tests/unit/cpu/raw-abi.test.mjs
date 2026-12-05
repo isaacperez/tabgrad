@@ -70,7 +70,7 @@ test("SIMD inspection distinguishes code prefixes from constants and custom-sect
 for (const variant of ["scalar", "simd128"]) {
   test(`the matched CPU import permits smaller session limits and rejects a larger maximum (${variant})`, async () => {
     const manifest = JSON.parse(await readFile(join(distributionRoot, "manifest.json"), "utf8"));
-    assert.equal(manifest.moduleVersion, 19);
+    assert.equal(manifest.moduleVersion, 20);
     assert.deepEqual(manifest.memory, { initialPages: 32, maximumPages: 4096, alignment: 16 });
     const module = await WebAssembly.compile(await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`)));
     for (const maximum of [32, 2048, 4096]) {
@@ -89,6 +89,25 @@ for (const variant of ["scalar", "simd128"]) {
 }
 
 for (const variant of ["scalar", "simd128"]) {
+  test(`raw gradient conversion validates mixed spans and leaves an odd tail intact (${variant})`, async () => {
+    const bytes = await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`));
+    const memory = new WebAssembly.Memory({ initial: 32, maximum: 1024 });
+    const { instance } = await WebAssembly.instantiate(bytes, { env: { memory } });
+    const input = instance.exports.tabgrad_arena_base(), output = input + 32;
+    const cast = instance.exports.tabgrad_gradient_cast;
+    new Float32Array(memory.buffer, input, 3).set([1, -0, 2 ** -24]);
+    const result = new Uint16Array(memory.buffer, output, 4);
+    result.fill(0xffff);
+    const f32ToF16 = (5 << 3) | 3;
+    assert.equal(cast(input + 2, output, 3, f32ToF16), 1);
+    assert.equal(cast(memory.buffer.byteLength - 8, output, 3, f32ToF16), 2);
+    assert.equal(cast(input, input + 4, 3, f32ToF16), 3);
+    assert.equal(cast(input, output, 3, (3 << 3) | 3), 4);
+    assert.deepEqual([...result], [0xffff, 0xffff, 0xffff, 0xffff]);
+    assert.equal(cast(input, output, 3, f32ToF16), 0);
+    assert.deepEqual([...result], [0x3c00, 0x8000, 1, 0xffff]);
+  });
+
   test(`raw index selection validates all indices before writing payload (${variant})`, async () => {
     const bytes = await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`));
     const memory = new WebAssembly.Memory({ initial: 32, maximum: 1024 });

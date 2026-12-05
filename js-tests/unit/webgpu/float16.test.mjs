@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS } from "../../../dist/execution/comparison.js";
 import { test } from "node:test";
+import { GRADIENT_CASTS } from "../../../dist/execution/gradient-types.js";
 import { ExecutableProgram } from "../../../dist/execution/executable-program.js";
 import { ExecutionTicket } from "../../../dist/execution/execution-ticket.js";
 import { hostTensorPayload, decodeTensorPayload } from "../../../dist/execution/tensor-payload.js";
@@ -128,7 +129,7 @@ test("packed pipelines stay bounded across distinct dense and broadcast shapes",
       "add-f32", "add-alpha-f32", "matmul-f32", "mul-f32", "add-f16", "mul-f16", "sum-f32", "reduce-f32", "expand-f32", "sum-f16", "matmul-f16", "add-bf16", "mul-bf16", "gt-f32", "where-f32", "where-then-gradient-f32", "where-else-gradient-f32", "sum-bf16", "matmul-bf16",
       "argmax-f32", "argmax-f16", "argmax-bf16", "argmax-i32", "argmax-i64",
       "index-select-f32-i32", "index-select-f32-i64", "index-select-i32-i32", "index-select-i32-i64", "index-select-i64-i32", "index-select-i64-i64", "index-select-gradient-i32", "index-select-gradient-i64",
-      ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS,
+      ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS,
     ]);
     for (const rows of [729, 3, 727, 1, 727]) {
       for (const shapes of [[[rows, 3], [rows, 3], [rows, 3]], [[rows, 1], [1, 3], [rows, 3]]]) {

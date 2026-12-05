@@ -80,20 +80,6 @@ test("float16 views retain independent whole-storage lifetime and numeric import
   } finally { await session.close(); }
 });
 
-test("float16 tracking eligibility rejects before reading data or creating state", async () => {
-  const session = createRuntimeSession();
-  let reads = 0;
-  try {
-    const data = { length: 1, get 0() { reads++; return 1; } };
-    assert.throws(() => session.tensor(data, { dtype: "float16", requiresGrad: true }), { code: "UNSUPPORTED_GRADIENT" });
-    assert.equal(reads, 0);
-    const d = session.diagnostics();
-    assert.equal(d.liveTensorHandles, 0);
-    assert.equal(d.liveDerivativeNodes, 0);
-    assert.equal(d.hostToWasmCopies, 0);
-  } finally { await session.close(); }
-});
-
 test("float16 CPU channel scale and bias use stored half operations and common broadcasting", async () => {
   const server = new RuntimeFixtureServer(fileURLToPath(new URL("../../../dist/", import.meta.url)));
   const session = createRuntimeSession({ manifestUrl: new URL("manifest.json", await server.start()) });
@@ -187,9 +173,10 @@ test("float16 matrix multiplication and total sum stay resident until one scalar
   } finally { await session.close(); await server.close(); }
 });
 
-test("unsupported half gradients and mutation preserve owners, versions and existing float32 associations", async () => {
+test("unsupported half gradient operations and mutation preserve owners, versions and existing float32 associations", async () => {
   const session = createRuntimeSession();
-  const half = session.tensor([1], { dtype: "float16" });
+  const half = session.tensor([1], { dtype: "float16", requiresGrad: true });
+  const untracked = session.tensor([1], { dtype: "float16" });
   const normal = session.tensor([2], { requiresGrad: true });
   const gradient = session.tensor([3]);
   try {
@@ -199,10 +186,12 @@ test("unsupported half gradients and mutation preserve owners, versions and exis
     const owners = getTestRuntimeOwnership(session);
     const versions = [half, normal, gradient].map(getTestTensorVersion);
     for (const [operation, code] of [
-      [() => { half.grad = normal; }, "UNSUPPORTED_GRADIENT"],
-      [() => { normal.grad = half; }, "UNSUPPORTED_GRADIENT"],
-      [() => half.backward(), "UNSUPPORTED_GRADIENT"],
-      [() => session.grad(half, [half]), "UNSUPPORTED_GRADIENT"],
+      [() => { half.grad = normal; }, "INVALID_GRADIENT"],
+      [() => { normal.grad = half; }, "INVALID_GRADIENT"],
+      [() => untracked.backward(), "GRADIENT_NOT_TRACKED"],
+      [() => session.grad(untracked, [half]), "GRADIENT_NOT_TRACKED"],
+      [() => half.mul(half), "UNSUPPORTED_GRADIENT"],
+      [() => half.sum(), "UNSUPPORTED_GRADIENT"],
       [() => session.sgd([half], { lr: 0.1 }), "UNSUPPORTED_GRADIENT"],
       [() => half.copy_(half), "UNSUPPORTED_DTYPE"],
       [() => normal.copy_(half), "UNSUPPORTED_DTYPE"],
@@ -222,7 +211,7 @@ test("unsupported half gradients and mutation preserve owners, versions and exis
     assert.throws(() => half.add({}), { code: "INVALID_TENSOR" });
     assert.throws(() => half.add(normal), { code: "CLOSED_TENSOR" });
   } finally {
-    half.close(); normal.close(); gradient.close(); await session.close();
+    half.close(); untracked.close(); normal.close(); gradient.close(); await session.close();
   }
 });
 

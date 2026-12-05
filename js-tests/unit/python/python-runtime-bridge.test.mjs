@@ -92,14 +92,14 @@ test("half imports borrow original binary64 precision and release on success and
       release() { releases++; } };
   } };
   try {
-    const tensor = bridge.tensorFromBuffer(loan, [2], false, "cpu", "float16");
+    const tensor = bridge.tensorFromBuffer(loan, [2], true, "cpu", "float16");
+    assert.equal(tensor.requiresGrad, true);
     assert.equal(releases, 1);
     values.fill(0);
     assert.equal(tensor.dtype, "float16");
     assert.deepEqual([...(await tensor.toArray())], [1 + 2 ** -10, 65504]);
     tensor.close();
-    assert.throws(() => bridge.tensorFromBuffer(loan, [2], true, "cpu", "float16"), { code: "UNSUPPORTED_GRADIENT" });
-    assert.equal(releases, 2);
+    assert.equal(releases, 1);
     assert.equal(session.diagnostics().liveTensorHandles, 0);
   } finally { await session.close(); }
 });

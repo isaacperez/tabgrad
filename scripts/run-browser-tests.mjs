@@ -15,7 +15,7 @@ const workerServerOptions = {
   assets: [
     "python/python-worker.mjs", "helpers/cpu-profile.mjs", "helpers/python-no-grad-cases.mjs",
     ...sourceCpuVirtualAssets,
-    "helpers/python-readme-case.mjs", "helpers/functional-gradient-cases.mjs", "helpers/python-copy-cases.mjs",
+    "helpers/python-readme-case.mjs", "helpers/functional-gradient-cases.mjs", "helpers/compact-gradient-cases.mjs", "helpers/python-copy-cases.mjs",
     "helpers/gradient-progress-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs",
     "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs",
     "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", "helpers/python-view-cases.mjs",

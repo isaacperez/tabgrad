@@ -62,7 +62,7 @@ Pass the dtype explicitly.
   `torch.device` descriptor. CPU is the default even with GPU attached.
   `webgpu` is a Tabgrad extension, not an upstream PyTorch device name.
 - Gradient and pinned-memory flags must be booleans. `requires_grad=True`
-  enables float32 tracking; `pin_memory` must remain false.
+  enables tracking for float32, float16 or bfloat16. `pin_memory` must remain false.
   CPU and WebGPU support tracking for [functional gradients](functional-gradients.md)
   and [backward accumulation](backward-gradients.md).
 - Creation converts to the selected dtype and owns a copy. Later input mutations cannot
@@ -91,8 +91,9 @@ CPU and WebGPU support whole-storage views, same-dtype addition and
 multiplication with broadcasting, [total sum](tensor-sum.md#bfloat16-on-cpu-and-webgpu)
 and [2D matrix products](tensor-matmul.md#numerical-and-resource-boundaries).
 Pointwise operations round to float32 before storing each bfloat16 result.
-Bfloat16 supports forward operations. Gradients, in-place mutation and
-optimizers require float32.
+[First-order gradients](backward-gradients.md#compact-floating-point-gradients)
+cover leaves, whole-storage views and addition without a broadcast reduction
+for a tracked operand. In-place copy and optimizers require float32.
 
 ## Create and read boolean tensors
 
@@ -298,7 +299,9 @@ produces `[2, 3]`, and a scalar tensor can pair with a vector or matrix.
 Zero with one produces zero; all other axes must still be compatible.
 There is no Python-number operand, promotion or in-place result. The inferred
 output has its own device-capacity check. [Broadcasting](../architecture/broadcasting.md)
-also defines how gradients reduce to the complete original input shape.
+also defines how float32 gradients reduce to the complete original input shape.
+With float16 or bfloat16, each tracked operand must already match the output
+shape. Untracked inputs can broadcast normally.
 The numeric `alpha` value must equal one and cannot be a boolean. Only the
 functional spelling accepts `out`, and only its `None` value is accepted.
 

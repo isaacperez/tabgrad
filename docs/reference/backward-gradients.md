@@ -9,6 +9,22 @@ and supported copy history. The boolean mask has no gradient. The
 owns identity, retention, progress and cycle responsibilities; the
 [compatibility record](../compatibility.md#cpu-backward-evidence) bounds native correspondence.
 
+## Compact floating-point gradients
+
+Float16 and bfloat16 track first-order gradients on CPU and WebGPU for leaves,
+whole-storage views and same-dtype addition when each tracked input already
+matches the output shape. A whole-storage view restores the original shape
+without reducing values. An implicit seed uses the output dtype. An
+explicit seed for a compact output may use float32, float16, bfloat16, bool,
+int32 or int64. Tabgrad converts it once on the selected device before
+traversal. An explicit seed for a float32 output must be float32.
+
+A leaf gradient and an assigned `.grad` must have the leaf or slot owner's
+dtype. Each contribution reaches its receiver's shape before conversion to
+the receiver dtype. Contributions round at compact accumulation boundaries.
+Repeated backward calls preserve the existing leaf gradient identity.
+In-place copy and SGD keep their float32 domains.
+
 ## Python calls
 
 ```python
@@ -55,7 +71,7 @@ not install nonleaf retention. Reading an absent unretained nonleaf gradient
 emits `UserWarning`; reading a retained or assigned slot does not.
 Device matching is checked before shape matching; a rejected assignment leaves
 the previous association intact. Python reports metadata rejection as
-`RuntimeError`; JavaScript uses `UNSUPPORTED_DEVICE` or `SHAPE_MISMATCH`.
+`RuntimeError`; JavaScript distinguishes dtype, device and shape errors.
 
 ## JavaScript calls
 
@@ -102,7 +118,7 @@ dense class; qualifying empty reshapes can allow acquisition of a scalar-derived
 alias. These distinctions remain semantic even after dense execution. The
 [sum-gradient contract](../architecture/sum-gradient-aliases.md) owns their
 examined conditions; they do not expose general strides.
-Cloning preserves captured float32 bits, including signed zero and exceptional
+Cloning preserves captured bits, including signed zero and exceptional
 values. Ordinary first-order gradients are untracked; assigned tracked gradients
 retain their existing history.
 

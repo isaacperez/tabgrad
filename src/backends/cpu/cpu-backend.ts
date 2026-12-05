@@ -11,6 +11,7 @@ import { InvocationStorage } from "./invocation-storage.js";
 import { CpuAllocation, LinearMemoryAllocator, MAXIMUM_ADDRESS } from "./linear-memory.js";
 import { pointwiseGeometry, receivingGeometry } from "../../execution/broadcast-geometry.js";
 import { COMPARISON_TYPE_CODES, scalarComparison, tensorComparison } from "../../execution/comparison.js";
+import { gradientCast } from "../../execution/gradient-types.js";
 import { pointwiseFamily } from "../../execution/operation-contracts.js";
 import { cpuPointwiseNeedsPacket, pointwisePacket, receivingPacket } from "./broadcast-packet.js";
 import { indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
@@ -223,6 +224,12 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
             case "receiving":
               status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, packet!.offset, parameters!.length);
               break;
+            case "gradientCast": {
+              const { source, target } = gradientCast(computation.kind)!;
+              const types = COMPARISON_TYPE_CODES[source] << 3 | COMPARISON_TYPE_CODES[target];
+              status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, length, types);
+              break;
+            }
             case "axisReduction": {
               if (length === 0) {
                 status = 0;

@@ -129,6 +129,39 @@ instead of being returned. When a later semantic error also occurs, that error
 precedes collected cleanup failures in the aggregate. Temporary and result
 handles are retired per occurrence, including repeated operands and requests.
 
+## Compact gradient precision and ownership
+
+The logical receiver's dtype sets the precision of an incoming contribution
+after the operation's recipe restores the receiver shape. A wider temporary
+can remain wide during a recipe's reduction. The edge then converts on the
+same device if the contribution dtype differs from the receiver's. Shape-only
+views and equal-dtype reception avoid a numerical conversion. The seed must
+match the output dtype before traversal. Accumulation rounds each stored
+compact contribution and shares the existing gradient identity, version and
+writer machinery. Public copy and SGD have independent type admission.
+
+The [reference study](https://github.com/isaacperez/tabgrad/issues/563#issuecomment-7435418256)
+used PyTorch 2.14.0 on Apple Silicon CPU (one thread,
+`08187d9e0fba026dc8217405802ab5381dc88d90`). A single final float32
+conversion changed fan-in results: compact rounding returned zero for
+three cancelling contributions where global float32 accumulation returned
+one. Rounding after each step in wider storage preserved those values.
+In a prototype with 2,097,152 elements and eight existing contributions,
+compact backing required 40 MiB versus 52 MiB for rounded wider backing,
+including shared inputs. Those measurements exclude runtime scheduling,
+browser memory and driver memory. They establish the storage tradeoff for
+that fragment. Timing depends on the kernel and device.
+
+Reception applies a recipe's own numerical rule. A compact input broadcast
+across a varying axis can need a reduction in PyTorch's order. Cancellation
+tests distinguished that order from Tabgrad's existing exact WebGPU sum.
+Even rank-only broadcasting can differ from a view: a singleton receiving
+sum turned negative zero into positive zero while a true view preserved the
+sign. Compact addition therefore requires an exact shape for each tracked
+operand. Mixed selection, repeated-index accumulation and optimizer writes
+each need their own reference checks before enabling additional signatures.
+See the [public compact gradient contract](../reference/backward-gradients.md#compact-floating-point-gradients).
+
 ## Costs and extension boundary
 
 Differentiation reserves owners, backing bytes and pending effects before
@@ -164,12 +197,16 @@ compound or higher-arity recipe the independently proved local declaration
 and actual topology must cover demand; the twenty-slot floor is a preserved
 policy, never a fallback for an unproved construction.
 
-Backing bytes remain separate. For selected-node elements `P`, selected-edge
-receiver elements `W` and root elements `nout`, the base remains
-`max(20P, 8W + 4nout)`, plus an implicit scalar seed when needed. For each
-selected edge, local construction and family reception declare backing demand
-`B`; add `max(0, B - 4*receiverElements)` outside that maximum. The base already
-pays for one receiver-sized contribution, combines and prior gradients.
+Backing bytes remain separate. Let `P` be the sum of selected node payload
+sizes, `W` the sum of selected edge receiver payload sizes, and `R` the
+output payload size, using each dtype's storage width and rounding each
+payload up to a four-byte boundary. Reserve `max(5P, 2W + R)`, plus a
+generated seed when required. For each selected edge, local construction and
+family reception declare backing demand `B`. Charge the excess above one
+receiver-sized backing outside that maximum. A cast reserves its destination
+while keeping the source alive. For float32, this is the same bound as
+`max(20P, 8W + 4nout)` expressed in element counts.
+The base pays for one receiver-sized contribution, combines and prior gradients.
 Current exact multiplication adds no excess; nonexact pointwise multiplication
 adds exactly its output-domain product. A two-product local construction
 charges both backings rather than assuming a single product. Restoration

@@ -23,8 +23,17 @@ const CAPABILITY_ARGMAX: u32 = 65536;
 const CAPABILITY_INDEX_SELECTION: u32 = 131072;
 const CAPABILITY_INDEX_SELECTION_GRADIENT: u32 = 262144;
 const CAPABILITY_TYPED_COMPARISON: u32 = 524288;
+const CAPABILITY_TYPED_GRADIENT: u32 = 1048576;
 pub(crate) const STATUS_INVALID_GEOMETRY: u32 = 4;
 pub(crate) const FLOAT_ALIGNMENT: u32 = align_of::<f32>() as u32;
+
+// Packed type selectors shared by typed kernel ABIs.
+pub(crate) const TYPE_BOOL: u32 = 0;
+pub(crate) const TYPE_I32: u32 = 1;
+pub(crate) const TYPE_I64: u32 = 2;
+pub(crate) const TYPE_F16: u32 = 3;
+pub(crate) const TYPE_BF16: u32 = 4;
+pub(crate) const TYPE_F32: u32 = 5;
 
 unsafe extern "C" {
     static __heap_base: u8;
@@ -85,6 +94,7 @@ pub extern "C" fn tabgrad_capabilities() -> u32 {
         | CAPABILITY_INDEX_SELECTION
         | CAPABILITY_INDEX_SELECTION_GRADIENT
         | CAPABILITY_TYPED_COMPARISON
+        | CAPABILITY_TYPED_GRADIENT
 }
 
 #[unsafe(no_mangle)]

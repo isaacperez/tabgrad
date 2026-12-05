@@ -4,7 +4,11 @@ This reference defines differentiation through contiguous CPU or WebGPU float32 
 multiplication, [2D matrix products](tensor-matmul.md), total sum, shape-only
 views, [index selection](python-tensors.md#select-values-along-an-axis) and the
 selected branches of [`where`](python-tensors.md#select-with-a-boolean-mask).
-The boolean mask has no gradient.
+The boolean mask has no gradient. For float16 and bfloat16, supported graphs
+contain tracked leaves, whole-storage views and same-dtype addition with
+exact shapes for tracked operands. Returned gradients use each input's
+dtype. See [compact floating-point gradients](backward-gradients.md#compact-floating-point-gradients)
+for seed dtypes and conversion rules.
 
 Python and JavaScript can compute gradients of one output with respect to
 named inputs. The result is a vector-Jacobian product. An incoming tensor
@@ -16,7 +20,7 @@ All numerical operands and the seed belong to one selected device; there is no
 transfer or fallback. GPU use requires an explicitly enabled
 [direct session](webgpu-runtime.md) or [managed Python attachment](python-host.md).
 Omitting a seed is supported for a one-element output. It creates a unit-valued
-tensor with the output's shape and device.
+tensor with the output's shape, dtype and device.
 
 The [history component](../components/derivative-history.md) explains ownership;
 the [functional derivative flow](../flows/functional-gradients.md) follows one
