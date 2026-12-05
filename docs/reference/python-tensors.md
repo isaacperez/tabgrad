@@ -300,9 +300,8 @@ Zero with one produces zero; all other axes must still be compatible.
 There is no Python-number operand, promotion or in-place result. The inferred
 output has its own device-capacity check. [Broadcasting](../architecture/broadcasting.md)
 also defines how float32 gradients reduce to the complete original input shape.
-With float16 or bfloat16, each tracked operand must have as many elements as
-the output. The gradient can restore any original shape that meets that
-condition. Untracked inputs can broadcast normally.
+With float16 or bfloat16, each tracked operand must already match the output
+shape. Untracked inputs can broadcast normally.
 The numeric `alpha` value must equal one and cannot be a boolean. Only the
 functional spelling accepts `out`, and only its `None` value is accepted.
 

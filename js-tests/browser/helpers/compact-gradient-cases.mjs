@@ -8,7 +8,7 @@ async function values(handle, dtype, expected) {
 }
 
 /** Fixed PyTorch 2.14 CPU witnesses from the approved #563 contract. */
-export async function checkCompactGradients(session, device) {
+export async function checkCompactGradients(session, device, versionOf) {
   for (const [dtype, high] of [["float16", 4096], ["bfloat16", 512]]) {
     const owned = new Set();
     function own(handle) { owned.add(handle); return handle; }
@@ -30,6 +30,7 @@ export async function checkCompactGradients(session, device) {
         const after = session.diagnostics().webgpu;
         check(after.uploadBytes - before.uploadBytes === 12 && after.readbackBytes - before.readbackBytes === 6,
           "A resident cast read back or uploaded an intermediate");
+        check(after.kernelCalls - before.kernelCalls === 1, "A resident seed conversion requires one dispatch");
       }
       for (const [seedType, data] of [["bool", new Uint8Array([0, 1, 1])], ["int32", new Int32Array([0, 1, 1])],
         ["int64", new BigInt64Array([0n, 1n, 1n])], [dtype === "float16" ? "bfloat16" : "float16", [0, 1, 1]]]) {
@@ -42,14 +43,46 @@ export async function checkCompactGradients(session, device) {
       const finalCalls = device === "webgpu" ? session.diagnostics().webgpu.kernelCalls : session.diagnostics().kernelCalls;
       check(finalCalls === calls, "A same-dtype view gradient dispatched a kernel");
       const ranked = tensor([0, 0, 0], [1, 3]);
-      const output = own(odd.add(ranked));
-      const cancellation = tensor([high, 1, -high], [1, 3]);
-      await values(own(session.grad(output, [odd], cancellation)[0]), dtype, [high, 1, -high]);
       const scalar = tensor([0], [], true);
-      let unsupported = false;
-      try { own(scalar.add(ranked)); }
-      catch (error) { unsupported = error.code === "UNSUPPORTED_GRADIENT"; }
-      check(unsupported, "Compact gradient reduction was admitted without qualified numerical rules");
+      for (const receiver of [odd, scalar]) {
+        let unsupported = false;
+        try { own(receiver.add(ranked)); }
+        catch (error) { unsupported = error.code === "UNSUPPORTED_GRADIENT"; }
+        check(unsupported, "Compact gradient reduction needs its own qualified numerical rule");
+      }
+      const output = own(odd.add(tensor([0], [])));
+      const addSeed = tensor([1, 2, 3], [3]);
+      output.backward(addSeed);
+      const addGradient = own(odd.grad);
+      check(versionOf(addGradient) === 1, "Exact addition with a caller seed must clone on acquisition");
+      output.backward(addSeed);
+      check(odd.grad === addGradient && versionOf(addGradient) === 2, "Addition lost its gradient identity or version");
+      await values(addGradient, dtype, [2, 4, 6]);
+      await values(addSeed, dtype, [1, 2, 3]);
+      check(versionOf(addSeed) === 0, "Addition must preserve the caller's seed version");
+
+      const implicitLeaf = tensor([2], [], true);
+      implicitLeaf.backward();
+      const implicitGradient = own(implicitLeaf.grad);
+      check(versionOf(implicitGradient) === 1, "Implicit backward must clone a direct leaf seed");
+      await values(implicitGradient, dtype, [1]);
+
+      const direct = tensor([2], [], true);
+      const wideSeed = tensor([3], [], false, "float32");
+      direct.backward(wideSeed);
+      const directGradient = own(direct.grad);
+      check(versionOf(directGradient) === 1, "Direct backward must clone a converted explicit seed");
+      direct.backward(wideSeed);
+      check(versionOf(directGradient) === 2, "Direct converted gradient did not advance its version");
+      await values(directGradient, dtype, [6]);
+      const viewed = tensor([2], [1], true);
+      const trueView = own(viewed.view([]));
+      trueView.backward(wideSeed);
+      const viewedGradient = own(viewed.grad);
+      check(versionOf(viewedGradient) === 0, "A true view must share the converted backing");
+      await values(viewedGradient, dtype, [3]);
+      await values(wideSeed, "float32", [3]);
+
       const retained = own(leaf.view([1]));
       const retainSeed = tensor([4], [1]);
       retained.backward(retainSeed, { inputs: [retained] });
@@ -85,9 +118,9 @@ def check_compact_gradient(dtype, high):
         grad, = torch.autograd.grad(view + view, p, seed)
         assert grad.dtype == dtype and grad.tolist() == [2]
         assert p.grad is None
-    wide = torch.tensor([[0]], dtype=dtype, device='${device}')
-    weights = torch.tensor([[high]], dtype=dtype, device='${device}')
-    grad, = torch.autograd.grad(p + wide, p, weights)
+    bias = torch.tensor(0, dtype=dtype, device='${device}')
+    weights = torch.tensor([high], dtype=dtype, device='${device}')
+    grad, = torch.autograd.grad(p + bias, p, weights)
     assert grad.dtype == dtype and grad.tolist() == [high]
     p.backward(torch.tensor([high], dtype=dtype, device='${device}'))
     first = p.grad

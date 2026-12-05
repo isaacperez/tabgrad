@@ -12,9 +12,9 @@ owns identity, retention, progress and cycle responsibilities; the
 ## Compact floating-point gradients
 
 Float16 and bfloat16 track first-order gradients on CPU and WebGPU for leaves,
-whole-storage views and same-dtype addition when each tracked input has the
-same number of elements as the output. A view can restore the full input
-shape without reducing values. An implicit seed uses the output dtype. An
+whole-storage views and same-dtype addition when each tracked input already
+matches the output shape. A whole-storage view restores the original shape
+without reducing values. An implicit seed uses the output dtype. An
 explicit seed for a compact output may use float32, float16, bfloat16, bool,
 int32 or int64. Tabgrad converts it once on the selected device before
 traversal. An explicit seed for a float32 output must be float32.

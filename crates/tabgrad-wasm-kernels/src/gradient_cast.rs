@@ -1,6 +1,7 @@
 use crate::abi::{
     STATUS_INVALID_GEOMETRY, STATUS_OK, STATUS_OUT_OF_BOUNDS, STATUS_OUTPUT_OVERLAP,
-    STATUS_UNALIGNED, checked_typed_range, overlaps,
+    STATUS_UNALIGNED, TYPE_BF16, TYPE_BOOL, TYPE_F16, TYPE_F32, TYPE_I32, TYPE_I64,
+    checked_typed_range, overlaps,
 };
 use crate::packed_float::{Bfloat16, Binary16, PackedFloat};
 
@@ -76,12 +77,12 @@ fn cast<I: GradientInput, O: GradientOutput>(input: u32, output: u32, len: u32) 
 
 fn cast_compact<O: GradientOutput>(input: u32, output: u32, len: u32, source: u32) -> u32 {
     match source {
-        0 => cast::<u8, O>(input, output, len),
-        1 => cast::<i32, O>(input, output, len),
-        2 => cast::<i64, O>(input, output, len),
-        3 => cast::<Binary16, O>(input, output, len),
-        4 => cast::<Bfloat16, O>(input, output, len),
-        5 => cast::<f32, O>(input, output, len),
+        TYPE_BOOL => cast::<u8, O>(input, output, len),
+        TYPE_I32 => cast::<i32, O>(input, output, len),
+        TYPE_I64 => cast::<i64, O>(input, output, len),
+        TYPE_F16 => cast::<Binary16, O>(input, output, len),
+        TYPE_BF16 => cast::<Bfloat16, O>(input, output, len),
+        TYPE_F32 => cast::<f32, O>(input, output, len),
         _ => STATUS_INVALID_GEOMETRY,
     }
 }
@@ -91,10 +92,10 @@ fn cast_compact<O: GradientOutput>(input: u32, output: u32, len: u32, source: u3
 pub extern "C" fn tabgrad_gradient_cast(input: u32, output: u32, len: u32, types: u32) -> u32 {
     let source = types >> 3;
     match types & 7 {
-        3 if source != 3 => cast_compact::<Binary16>(input, output, len, source),
-        4 if source != 4 => cast_compact::<Bfloat16>(input, output, len, source),
-        5 if source == 3 => cast::<Binary16, f32>(input, output, len),
-        5 if source == 4 => cast::<Bfloat16, f32>(input, output, len),
+        TYPE_F16 if source != TYPE_F16 => cast_compact::<Binary16>(input, output, len, source),
+        TYPE_BF16 if source != TYPE_BF16 => cast_compact::<Bfloat16>(input, output, len, source),
+        TYPE_F32 if source == TYPE_F16 => cast::<Binary16, f32>(input, output, len),
+        TYPE_F32 if source == TYPE_BF16 => cast::<Bfloat16, f32>(input, output, len),
         _ => STATUS_INVALID_GEOMETRY,
     }
 }

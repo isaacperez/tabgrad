@@ -155,8 +155,10 @@ that fragment. Timing depends on the kernel and device.
 Reception applies a recipe's own numerical rule. A compact input broadcast
 across a varying axis can need a reduction in PyTorch's order. Cancellation
 tests distinguished that order from Tabgrad's existing exact WebGPU sum.
-Current compact addition covers shape restoration without numerical
-reduction. Mixed selection, repeated-index accumulation and optimizer writes
+Even rank-only broadcasting can differ from a view: a singleton receiving
+sum turned negative zero into positive zero while a true view preserved the
+sign. Compact addition therefore requires an exact shape for each tracked
+operand. Mixed selection, repeated-index accumulation and optimizer writes
 each need their own reference checks before enabling additional signatures.
 See the [public compact gradient contract](../reference/backward-gradients.md#compact-floating-point-gradients).
 

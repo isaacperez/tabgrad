@@ -291,7 +291,7 @@ const exercises = new Map([
   ["autograd", exerciseAutograd],
   ["arithmetic", exerciseArithmetic],
   ["matrix", exerciseMatrix],
-  ["compact-gradient", async (session) => ({ compactGradients: await checkCompactGradients(session, "webgpu") })],
+  ["compact-gradient", async (session) => ({ compactGradients: await checkCompactGradients(session, "webgpu", getTestTensorVersion) })],
   ["optimizer", exerciseOptimizer],
   ["optimizer-saved-owners", exerciseSavedOwners],
 ]);

@@ -1613,10 +1613,13 @@ export class RuntimeSession {
       + this.#gradientControlBound(plan.order, destinations, effects);
     this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device);
     const seed = this.#gradientSeed(result, explicitSeed, true);
+    // PyTorch retains its root seed during backward. A pass-through edge
+    // must not acquire it, while a true derivative view owns a new identity.
+    const borrowedSeed = isCompactGradientDType(result.value.dtype) ? requireTensorState(seed).identity.incomingIdentity : undefined;
     this.#attachTensorControls(seed, [result.value.outcomes, explicitSeed?.value.outcomes ?? []]);
     try {
       const returned = this.#history.execute(plan, seed, this.#derivativeOperations(result.value.device),
-        (node, incoming, traversed) => this.#receiveGradient(node, incoming, traversed, destinations), true, false);
+        (node, incoming, traversed) => this.#receiveGradient(node, incoming, traversed, destinations, borrowedSeed), true, false);
       for (const handle of returned) handle.close();
     } finally { seed.close(); }
   }
@@ -1694,11 +1697,11 @@ export class RuntimeSession {
   }
 
   #receiveGradient(node: DerivativeNode<TensorValue>, incoming: Tensor, traversed: boolean,
-    destinations: ReadonlySet<TensorIdentity>): void {
+    destinations: ReadonlySet<TensorIdentity>, borrowedSeed?: TensorIdentity["incomingIdentity"]): void {
     if (traversed) this.#attachTensorControls(incoming, [node.outcomes]);
     const owner = this.#gradientReceiver(node, destinations);
     if (owner !== undefined && !owner.retired) this.#accumulateGradient(owner, incoming,
-      owner.trueLeaf && this.#canAcquireIncoming(requireTensorState(incoming).identity));
+      owner.trueLeaf && this.#canAcquireIncoming(requireTensorState(incoming).identity, borrowedSeed));
   }
 
   #gradientReceiver(node: DerivativeNode<TensorValue>, destinations: ReadonlySet<TensorIdentity>): TensorIdentity | undefined {
@@ -1767,9 +1770,6 @@ export class RuntimeSession {
   #receivePointwise(value: Tensor, projection: ReceivingGeometry): Tensor {
     const state = requireTensorState(value);
     const inputs = [state.value];
-    if (isCompactGradientDType(state.value.dtype) && tensorElementCount(state.shape) === projection.groups) {
-      return this.noGrad(() => value.view(projection.originalShape));
-    }
     const dtype = this.#requireComputation(inputs, RECEIVE_OPERATION);
     this.#checkCapturedAdmission(inputs, projection.shape, 0, dtype);
     const base = this.#recordOperation({ record: new OperationRecord(RECEIVE_OPERATION, inputs),
@@ -1828,8 +1828,8 @@ export class RuntimeSession {
     identity.incomingIdentity.owners += identity.references;
   }
 
-  #canAcquireIncoming(identity: TensorIdentity): boolean {
-    return identity.incomingDense && identity.incomingIdentity.owners === 1;
+  #canAcquireIncoming(identity: TensorIdentity, borrowed?: TensorIdentity["incomingIdentity"]): boolean {
+    return identity.incomingDense && identity.incomingIdentity.owners === 1 && identity.incomingIdentity !== borrowed;
   }
 
   #combineIncoming(left: Tensor, right: Tensor): Tensor {
@@ -2178,7 +2178,7 @@ export class RuntimeSession {
     assertTensorOpen(source);
     const definition = sumSpecializations.get(source.value.dtype);
     if (definition === undefined) throw new TabgradError("UNSUPPORTED_DTYPE", "Sum requires its declared tensor type.");
-    if (this.#recording && source.requiresGrad && definition.derivative === undefined) {
+    if (definition.derivative === undefined && this.#recording && source.requiresGrad) {
       throw new TabgradError("UNSUPPORTED_GRADIENT", "This sum signature has no derivative.");
     }
     this.#requireBackendComputation(source.value, definition);
@@ -2227,7 +2227,7 @@ export class RuntimeSession {
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
     this.#checkCapturedAdmission(inputs, shape, 0, dtype);
-    if (this.#recording && source.requiresGrad && value.dtype !== "float32") {
+    if (value.dtype !== "float32" && this.#recording && source.requiresGrad) {
       throw new TabgradError("UNSUPPORTED_GRADIENT", "This index selection signature has no derivative.");
     }
     const history = this.#recording && source.requiresGrad
@@ -2362,8 +2362,8 @@ export class RuntimeSession {
       if (definition.derivative === undefined) throw new TabgradError("UNSUPPORTED_GRADIENT", "This tensor signature has no derivative.");
       const geometry = admitted.broadcast;
       if (geometry !== undefined && isCompactGradientDType(admitted.outputMetadata.dtype)
-        && ((left.requiresGrad && geometry.operands[0]!.elements !== geometry.elements)
-          || (right.requiresGrad && geometry.operands[1]!.elements !== geometry.elements))) {
+        && ((left.requiresGrad && !equalTensorShapes(geometry.operands[0]!.shape, geometry.shape))
+          || (right.requiresGrad && !equalTensorShapes(geometry.operands[1]!.shape, geometry.shape)))) {
         throw new TabgradError("UNSUPPORTED_GRADIENT", "Compact gradient broadcasting requires its reduction rule.");
       }
       history = this.#history.record(admitted.outputMetadata.shape, admitted.broadcast === undefined ? definition.derivative

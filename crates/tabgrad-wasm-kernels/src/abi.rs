@@ -27,6 +27,14 @@ const CAPABILITY_TYPED_GRADIENT: u32 = 1048576;
 pub(crate) const STATUS_INVALID_GEOMETRY: u32 = 4;
 pub(crate) const FLOAT_ALIGNMENT: u32 = align_of::<f32>() as u32;
 
+// Packed type selectors shared by typed kernel ABIs.
+pub(crate) const TYPE_BOOL: u32 = 0;
+pub(crate) const TYPE_I32: u32 = 1;
+pub(crate) const TYPE_I64: u32 = 2;
+pub(crate) const TYPE_F16: u32 = 3;
+pub(crate) const TYPE_BF16: u32 = 4;
+pub(crate) const TYPE_F32: u32 = 5;
+
 unsafe extern "C" {
     static __heap_base: u8;
 }

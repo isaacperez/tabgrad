@@ -98,7 +98,7 @@ are unchanged.
 ## Gradients and exclusions
 
 CPU and WebGPU support first-order gradients for tracked leaves, whole-storage
-views and same-dtype addition when the receiver needs no broadcast reduction.
+views and same-dtype addition with exact shapes for tracked inputs.
 See [backward](backward-gradients.md#compact-floating-point-gradients) for
 seed conversion, gradient assignment and accumulation. Multiplication,
 total sum and matrix products have forward support. SGD and in-place copy

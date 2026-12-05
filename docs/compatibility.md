@@ -77,7 +77,7 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "admit-addition",
-      "limits": "Elementwise addition with broadcasting for tensors of the same dtype. The public coefficient is one. Float16 and bfloat16 gradients support tracked inputs that need no broadcast reduction.",
+      "limits": "Elementwise addition with broadcasting for tensors of the same dtype. The public coefficient is one. For float16 and bfloat16 gradients, each tracked input must match the output shape.",
       "variants": [
         {"inputs": ["float32", "float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
         {"inputs": ["float16", "float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
@@ -458,9 +458,20 @@ Raw CPU scalar/SIMD tests and controlled GPU tests cover typed spans, odd packed
 tails, broadcasts, transfer alignment and rejected requests. Those test purposes
 are distinct: host models do not qualify shaders, and native CPU results do not
 establish support on every GPU. A named release's own record must admit this
-scope before that release claims it. Float16 tracking, reductions, matrix
-products, mutation, SGD and mixed-type promotion are explicit exclusions, not
-native PyTorch errors.
+scope before that release claims it. This corpus covers forward pointwise
+calculations. The [sum](reference/tensor-sum.md), [matrix product](reference/tensor-matmul.md)
+and [backward](reference/backward-gradients.md#compact-floating-point-gradients)
+references define their separate compact signatures.
+
+The [compact gradient study](https://github.com/isaacperez/tabgrad/issues/563#issuecomment-7435418256)
+pins PyTorch 2.14 CPU behavior for seed conversion, rounding and gradient slots.
+Tabgrad checks shared gradient behavior in both Wasm variants, ordinary Python
+and direct JavaScript, and in Chrome on a physical WebGPU adapter. The
+first-order signatures include tracked leaves, whole-storage views and
+same-dtype addition with exact shapes for tracked inputs.
+Conversion within the device, an odd packed tail and repeated accumulation
+are verified separately. The [gradient references](reference/backward-gradients.md)
+describe the admitted seed and state behavior.
 
 The [managed GPU connection reference](reference/python-host.md) defines the
 host helper, single-use attachment, independent physical worker and ordinary
