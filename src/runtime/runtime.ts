@@ -21,8 +21,9 @@ import { ExecutionTicket, type ExecutionStep } from "../execution/execution-tick
 import { acquireWebGpuDevice, assertWebGpuSetupActive } from "../backends/webgpu/webgpu-device.js";
 import { assertBackendStorage, supportsBackendComputation, type ExecutionBackend, type ResidentAllocation, type TensorDevice } from "../execution/backend.js";
 import { COMPUTATION_SIGNATURES, type ComputationKind, type OperationFamily } from "../execution/operation-contracts.js";
-import { resolveTensorType, GRADIENT_STATE_TYPES,
-  DEFAULT_GRADIENT_ASSIGNMENT_TYPES, PERSISTENT_COPY_TYPES } from "../execution/operation-types.js";
+import { resolveTensorType, SGD_PARAMETER_TYPES, PERSISTENT_COPY_TYPES } from "../execution/operation-types.js";
+import { GRADIENT_CASTS, gradientCastKind, isCompactGradientDType, isGradientDType }
+  from "../execution/gradient-types.js";
 import { WebGpuBackend, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "../backends/webgpu/webgpu-backend.js";
 export type { TensorDevice } from "../execution/backend.js";
 import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type DerivativeRecipe } from "./autograd/derivative-history.js";
@@ -761,7 +762,8 @@ for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
     }
     if (byRight.has(right)) throw new TypeError("Ambiguous binary operation signature.");
     const definition = kind === primary.loweredKind ? primary : Object.freeze(new BinaryOperationDefinition(
-      operation, primary.provenanceSource, kind, primary.description, undefined, primary.matrixFlags,
+      operation, primary.provenanceSource, kind, primary.description,
+      operation === "add" && isCompactGradientDType(types.result) ? POINTWISE_PASS_DERIVATIVE : undefined, primary.matrixFlags,
     ));
     byRight.set(right, definition);
   }
@@ -846,6 +848,10 @@ for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
 const RECEIVE_OPERATION: NumericalOperationDefinition = Object.freeze({
   name: "reduce", provenanceSource: "DerivativeHistory.receive", loweredKind: "reduce-f32", pure: true,
 });
+
+const GRADIENT_CAST_OPERATIONS = new Map(GRADIENT_CASTS.map(kind => [kind, Object.freeze({
+  name: "gradient-cast", provenanceSource: "DerivativeHistory.cast", loweredKind: kind, pure: true,
+} as const)] as const));
 
 const WHERE_OPERATION = Object.freeze({
   name: "where", provenanceSource: "RuntimeSession.where", loweredKind: "where-f32", pure: true,
@@ -1029,7 +1035,11 @@ export class RuntimeSession {
         const state = requireTensorState(handle);
         assertTensorOpen(state);
         if (state.session !== this) throw new TabgradError("DIFFERENT_SESSION", "SGD parameters must belong to this session.");
-        this.#requireGradientState(state.value, "SGD");
+        const backend = this.#backendFor(state.value.device, "SGD");
+        if (!backend.capabilities.gradients || state.value.dtype !== SGD_PARAMETER_TYPES.inputs[0]) {
+          throw new TabgradError("UNSUPPORTED_GRADIENT", "The selected backend does not support gradients.",
+            { operation: "SGD", device: state.value.device });
+        }
         if (state.history?.recipe !== null && state.history !== null && !state.identity.retained) {
           throw new TabgradError("INVALID_TENSOR", "Cannot optimize a non-leaf tensor without retained gradients.");
         }
@@ -1373,7 +1383,7 @@ export class RuntimeSession {
     const handle = this.#createHandle(value, null, options.requiresGrad === true);
     if (options.requiresGrad === true) {
       const identity = requireTensorState(handle).identity;
-      identity.entry = this.#history.leaf(value.shape, identity);
+      identity.entry = this.#history.leaf(value.shape, identity, value.dtype);
     }
     return handle;
   }
@@ -1400,7 +1410,7 @@ export class RuntimeSession {
     if (result.history === null || requested.some((input) => !input.requiresGrad)) {
       throw new TabgradError("GRADIENT_NOT_TRACKED", "Output and requested inputs must require gradients.");
     }
-    const explicitSeed = gradient === undefined ? undefined : this.#gradientInput(gradient);
+    const explicitSeed = gradient === undefined ? undefined : this.#gradientInput(gradient, result.value.dtype);
     if (explicitSeed !== undefined) {
       if (explicitSeed.requiresGrad) {
         throw new TabgradError("UNSUPPORTED_GRADIENT", "The gradient seed must not require gradients.");
@@ -1429,9 +1439,7 @@ export class RuntimeSession {
       this.#checkGradientCapacity(plan, explicitSeed, requested.length * 4, outcomes.length + effectControls, effects, destinations,
         result.value.device);
     }
-    const seed = explicitSeed === undefined
-      ? this.tensor([1], { shape: result.value.shape, device: result.value.device }) : this.#detachedAlias(explicitSeed.identity, false, true);
-    if (explicitSeed !== undefined) this.#bindIncomingIdentity(requireTensorState(seed).identity, explicitSeed.identity);
+    const seed = this.#gradientSeed(result, explicitSeed, false);
     this.#attachTensorControls(seed, [result.value.outcomes, explicitSeed?.value.outcomes ?? []]);
     try {
       const gradients = this.#history.execute(plan, seed, this.#derivativeOperations(result.value.device),
@@ -1444,14 +1452,47 @@ export class RuntimeSession {
     } finally { seed.close(); }
   }
 
-  #gradientInput(handle: unknown): TensorState {
+  #gradientInput(handle: unknown, seedFor?: TensorDType): TensorState {
     const state = requireTensorState(handle);
     assertTensorOpen(state);
     if (state.session !== this) {
       throw new TabgradError("DIFFERENT_SESSION", "Gradient tensors must belong to this session.");
     }
-    this.#requireGradients(this.#backendFor(state.value.device, "grad"), "grad", state.value.dtype);
+    const backend = this.#backendFor(state.value.device, "grad");
+    const dtype = state.value.dtype;
+    if (seedFor !== undefined && seedFor !== dtype) {
+      if (!isCompactGradientDType(seedFor) || !supportsBackendComputation(backend.capabilities, gradientCastKind(dtype, seedFor))) {
+        throw new TabgradError("UNSUPPORTED_GRADIENT", "The gradient seed dtype is not supported for this output.");
+      }
+    } else this.#requireGradients(backend, "grad", dtype);
     return state;
+  }
+
+  #gradientSeed(result: TensorState, explicit: TensorState | undefined, backward: boolean): Tensor {
+    const { shape, dtype, device } = result.value;
+    if (explicit === undefined) return this.tensor([1], { shape, dtype, device });
+    if (explicit.value.dtype !== dtype) return this.#castGradient(explicit.value, dtype);
+    const seed = backward ? this.#borrowValue(explicit.value) : this.#detachedAlias(explicit.identity, false, true);
+    const identity = requireTensorState(seed).identity;
+    this.#bindIncomingIdentity(identity, explicit.identity);
+    if (backward) {
+      identity.acquisitionFamily = explicit.family;
+      identity.acquisitionProjection = explicit.identity.projectScalar;
+      identity.incomingDense = explicit.identity.incomingDense;
+      identity.incomingZeroStride = explicit.identity.incomingZeroStride;
+    }
+    return seed;
+  }
+
+  #castGradient(source: TensorValue, target: TensorDType): Tensor {
+    const definition = isGradientDType(target) && GRADIENT_CAST_OPERATIONS.get(gradientCastKind(source.dtype, target));
+    if (!definition) throw new TabgradError("UNSUPPORTED_GRADIENT", "The derivative cannot be converted to its receiver dtype.");
+    const inputs = [source];
+    this.#requireComputation(inputs, definition);
+    const outputMetadata = { dtype: target, shape: source.shape, device: source.device, layout: source.layout };
+    this.#checkOutputCapacity(definition, outputMetadata);
+    this.#checkCapturedAdmission(inputs, source.shape, 0, target);
+    return this.#recordOperation({ record: new OperationRecord(definition, inputs), outputMetadata });
   }
 
   #assignGradient(owner: TensorState, handle: unknown): void {
@@ -1467,7 +1508,7 @@ export class RuntimeSession {
         });
       }
       if (!equalTensorShapes(owner.shape, state.shape)) throw new TabgradError("SHAPE_MISMATCH", "Assigned gradient must match its owner's shape.");
-      if (resolveTensorType(DEFAULT_GRADIENT_ASSIGNMENT_TYPES, [owner.value, state.value]) === undefined) {
+      if (owner.value.dtype !== state.value.dtype) {
         throw new TabgradError("INVALID_GRADIENT", "Assigned gradient is outside the supported default type relation.");
       }
       assigned = state.identity;
@@ -1518,8 +1559,7 @@ export class RuntimeSession {
         throw new TypeError("backward inputs must be a nonempty array.");
       }
     }
-    const explicitSeed = seedHandle === undefined ? undefined : this.#gradientInput(seedHandle);
-    if (explicitSeed !== undefined) this.#requireGradientState(explicitSeed.value, "grad");
+    const explicitSeed = seedHandle === undefined ? undefined : this.#gradientInput(seedHandle, result.value.dtype);
     if (explicitSeed !== undefined && !equalTensorShapes(result.shape, explicitSeed.shape)) {
       throw new TabgradError("SHAPE_MISMATCH", "Gradient seed must match output shape.");
     }
@@ -1572,16 +1612,7 @@ export class RuntimeSession {
     const controls = captureWriterOutcomes([result.value.outcomes, explicitSeed?.value.outcomes ?? []]).length
       + this.#gradientControlBound(plan.order, destinations, effects);
     this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device);
-    const seed = explicitSeed === undefined
-      ? this.tensor([1], { shape: result.shape, device: result.value.device }) : this.#borrowValue(explicitSeed.value);
-    if (explicitSeed !== undefined) {
-      const identity = requireTensorState(seed).identity;
-      this.#bindIncomingIdentity(identity, explicitSeed.identity);
-      identity.acquisitionFamily = explicitSeed.family;
-      identity.acquisitionProjection = explicitSeed.identity.projectScalar;
-      identity.incomingDense = explicitSeed.identity.incomingDense;
-      identity.incomingZeroStride = explicitSeed.identity.incomingZeroStride;
-    }
+    const seed = this.#gradientSeed(result, explicitSeed, true);
     this.#attachTensorControls(seed, [result.value.outcomes, explicitSeed?.value.outcomes ?? []]);
     try {
       const returned = this.#history.execute(plan, seed, this.#derivativeOperations(result.value.device),
@@ -1593,7 +1624,10 @@ export class RuntimeSession {
   #checkGradientCapacity(plan: DerivativePlan<TensorValue>, explicitSeed: TensorState | undefined,
     requestedOwners: number, controls: number, effects: number, destinations: ReadonlySet<TensorIdentity>, device: TensorDevice): void {
     const demand = planDerivativeResources(plan, effects, DERIVATIVE_CAPTURE_POLICY);
-    const additionalBytes = (explicitSeed === undefined ? 4 : 0) + demand.backingBytes;
+    const output = plan.order.at(-1)!;
+    const seedBytes = explicitSeed === undefined ? tensorByteLength(output.dtype, 1)
+      : explicitSeed.value.dtype !== output.dtype ? tensorByteLength(output.dtype, tensorElementCount(output.shape)) : 0;
+    const additionalBytes = seedBytes + demand.backingBytes;
     const slots = demand.ownerSlots + requestedOwners + 10;
     let additionalOwners = slots * (controls + 1);
     const refinedOwners = slots * (controls - effects + 1) + effects * 4;
@@ -1611,6 +1645,7 @@ export class RuntimeSession {
       && this.#onProgramFormed === undefined && this.#beforeCopyPublication === undefined
       && hasCanonicalRuntimeDispatch(this) && hasCanonicalCpuDispatch(this.#backend)
       && hasCanonicalWriterDispatch(this.#writers)
+      && plan.order.every(node => node.dtype === "float32")
       && plan.order.every(node => hasCanonicalDerivativeControls(node.recipe)
         || hasCanonicalPointwiseControls(node.recipe!))
       && (isPreparedCanonicalCpuBackend(this.#backend)
@@ -1690,6 +1725,10 @@ export class RuntimeSession {
     return {
       shape: (value: Tensor) => requireTensorState(value).shape,
       receive: (value: Tensor, projection: ReceivingGeometry) => this.#receivePointwise(value, projection),
+      normalize: (value: Tensor, dtype: TensorDType) => {
+        const source = requireTensorState(value).value;
+        return source.dtype === dtype ? value : this.#castGradient(source, dtype);
+      },
       borrow: (value: TensorValue) => this.#borrowValue(value),
       clone: (value: Tensor, shape: readonly number[]) => this.#cloneDerivative(value, shape),
       rebase: (value: Tensor, shape: readonly number[]) => this.#rebaseDerivative(value, shape),
@@ -1728,8 +1767,11 @@ export class RuntimeSession {
   #receivePointwise(value: Tensor, projection: ReceivingGeometry): Tensor {
     const state = requireTensorState(value);
     const inputs = [state.value];
+    if (isCompactGradientDType(state.value.dtype) && tensorElementCount(state.shape) === projection.groups) {
+      return this.noGrad(() => value.view(projection.originalShape));
+    }
     const dtype = this.#requireComputation(inputs, RECEIVE_OPERATION);
-    this.#checkCapturedAdmission(inputs, projection.shape);
+    this.#checkCapturedAdmission(inputs, projection.shape, 0, dtype);
     const base = this.#recordOperation({ record: new OperationRecord(RECEIVE_OPERATION, inputs),
       outputMetadata: { shape: projection.shape, dtype, device: state.value.device, layout: state.value.layout } });
     if (equalTensorShapes(projection.shape, projection.originalShape)) return base;
@@ -1836,7 +1878,7 @@ export class RuntimeSession {
     if (prior !== null && owner.trueLeaf) {
       const state = new TensorState(this, prior, (state) => this.#resolveHistory(state));
       const next = this.noGrad(() => this.#binary(ADD_OPERATION, state, incoming));
-      try { this.noGrad(() => this.#copy(state, next)); }
+      try { this.noGrad(() => this.#write(state, next, "gradient")); }
       finally { next.close(); }
       return;
     }
@@ -1886,7 +1928,7 @@ export class RuntimeSession {
   }
 
   #requireGradients(backend: ExecutionBackend, operation: string, dtype: TensorDType): void {
-    if (!backend.capabilities.gradients || dtype !== GRADIENT_STATE_TYPES.inputs[0]) {
+    if (!backend.capabilities.gradients || !isGradientDType(dtype)) {
       throw new TabgradError("UNSUPPORTED_GRADIENT", "The selected backend does not support gradients.", {
         operation, device: backend.capabilities.device,
       });
@@ -1927,7 +1969,7 @@ export class RuntimeSession {
     if (state.historyVersion === state.family.version) return state.viewHistory;
     const previous = state.viewHistory;
     state.viewHistory = state.requiresGrad
-      ? this.#history.record(state.shape, REBASED_VIEW_DERIVATIVE, [this.#familyBase(state.identity).entry], [state.value])
+      ? this.#history.record(state.shape, REBASED_VIEW_DERIVATIVE, [this.#familyBase(state.identity).entry], [state.value], [], state.value.dtype)
       : null;
     state.historyVersion = state.family.version;
     this.#moveRetention(state.identity, previous, state.viewHistory);
@@ -1960,7 +2002,7 @@ export class RuntimeSession {
     this.#write(destination, sourceHandle, "copy");
   }
 
-  #write(destination: TensorState, sourceHandle: unknown, kind: "copy" | "scalar-fill"): void {
+  #write(destination: TensorState, sourceHandle: unknown, kind: "copy" | "scalar-fill" | "gradient"): void {
     assertTensorOpen(destination);
     const source = requireTensorState(sourceHandle);
     assertTensorOpen(source);
@@ -1968,7 +2010,9 @@ export class RuntimeSession {
     if (destination.value.device !== source.value.device) {
       throw new TabgradError("UNSUPPORTED_DEVICE", "Persistent copy requires tensors on the same device.");
     }
-    if (resolveTensorType(PERSISTENT_COPY_TYPES, [destination.value, source.value]) === undefined) {
+    const validTypes = kind === "gradient" ? isGradientDType(destination.value.dtype) && destination.value.dtype === source.value.dtype
+      : resolveTensorType(PERSISTENT_COPY_TYPES, [destination.value, source.value]) !== undefined;
+    if (!validTypes) {
       throw new TabgradError("UNSUPPORTED_DTYPE", "Persistent copy requires its supported tensor type relation.");
     }
     if (this.#recording && destination.specialView && (destination.requiresGrad || source.requiresGrad)) {
@@ -1981,7 +2025,7 @@ export class RuntimeSession {
     if (this.#mutationFailure !== undefined) {
       throw new TabgradError("MUTATION_FAILED", "A failed write prevents further updates in this session.", {}, this.#mutationFailure.error);
     }
-    if (kind === "copy" && destination.identity.projectScalar !== undefined && tensorElementCount(destination.shape) > 1
+    if (kind !== "scalar-fill" && destination.identity.projectScalar !== undefined && tensorElementCount(destination.shape) > 1
       && !(source.identity.projectScalar !== undefined && source.family === destination.family && equalTensorShapes(destination.shape, source.shape))) {
       throw new TabgradError("OVERLAPPING_COPY", "Copy destination has overlapping elements referring to a single memory location.");
     }
@@ -1990,7 +2034,7 @@ export class RuntimeSession {
       throw new TabgradError("SHAPE_MISMATCH", "Copy requires equal tensor shapes.");
     }
     const previous = destination.family.current;
-    const versionOnly = kind === "copy" && destination.identity.projectScalar !== undefined;
+    const versionOnly = kind !== "scalar-fill" && destination.identity.projectScalar !== undefined;
     const sourceValue = source.value;
     const captured = versionOnly && tensorElementCount(destination.shape) > 1 ? previous : sourceValue;
     const prerequisites = captureWriterOutcomes([previous.outcomes, destination.identity.controls, sourceValue.outcomes]);
@@ -2134,6 +2178,9 @@ export class RuntimeSession {
     assertTensorOpen(source);
     const definition = sumSpecializations.get(source.value.dtype);
     if (definition === undefined) throw new TabgradError("UNSUPPORTED_DTYPE", "Sum requires its declared tensor type.");
+    if (this.#recording && source.requiresGrad && definition.derivative === undefined) {
+      throw new TabgradError("UNSUPPORTED_GRADIENT", "This sum signature has no derivative.");
+    }
     this.#requireBackendComputation(source.value, definition);
     const admitted = definition.admit(source.value);
     this.#checkCapturedAdmission(admitted.record.inputs, admitted.outputMetadata.shape);
@@ -2180,6 +2227,9 @@ export class RuntimeSession {
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
     this.#checkCapturedAdmission(inputs, shape, 0, dtype);
+    if (this.#recording && source.requiresGrad && value.dtype !== "float32") {
+      throw new TabgradError("UNSUPPORTED_GRADIENT", "This index selection signature has no derivative.");
+    }
     const history = this.#recording && source.requiresGrad
       ? this.#history.record(shape, new IndexSelectionDerivative(axis), [source.history, null], inputs) : null;
     return this.#recordOperation({
@@ -2310,9 +2360,15 @@ export class RuntimeSession {
     let history: DerivativeNode<TensorValue> | null = null;
     if (this.#recording && (left.requiresGrad || right.requiresGrad) && definition.derivative !== null) {
       if (definition.derivative === undefined) throw new TabgradError("UNSUPPORTED_GRADIENT", "This tensor signature has no derivative.");
+      const geometry = admitted.broadcast;
+      if (geometry !== undefined && isCompactGradientDType(admitted.outputMetadata.dtype)
+        && ((left.requiresGrad && geometry.operands[0]!.elements !== geometry.elements)
+          || (right.requiresGrad && geometry.operands[1]!.elements !== geometry.elements))) {
+        throw new TabgradError("UNSUPPORTED_GRADIENT", "Compact gradient broadcasting requires its reduction rule.");
+      }
       history = this.#history.record(admitted.outputMetadata.shape, admitted.broadcast === undefined ? definition.derivative
         : pointwiseDerivative(definition.derivative, admitted.broadcast, definition.derivative === POINTWISE_PASS_DERIVATIVE),
-        [left.history, right.history], admitted.record.inputs);
+        [left.history, right.history], admitted.record.inputs, [], admitted.outputMetadata.dtype);
     }
     return this.#recordOperation(admitted, history);
   }
@@ -2354,7 +2410,7 @@ export class RuntimeSession {
     value.outcomes = captured.outcomes;
     const requiresGrad = source.requiresGrad;
     const history = !this.#recording || !requiresGrad ? null
-      : this.#history.record(value.shape, VIEW_OPERATION.derivative, [source.history], [captured]);
+      : this.#history.record(value.shape, VIEW_OPERATION.derivative, [source.history], [captured], [], value.dtype);
     source.family.identities += 1;
     this.#retainIdentity(source.identity);
     const identity = new TensorIdentity(source.family, value, history, requiresGrad,

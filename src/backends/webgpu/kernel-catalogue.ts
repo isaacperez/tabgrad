@@ -23,6 +23,8 @@ import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, index
 import { ARGMAX_PARAMETERS_BYTES, ARGMAX_PARTIAL_BYTES, ARGMAX_WORKGROUP_SIZE, argmaxSource } from "./kernels/argmax.js";
 
 import { indexGradientFoldSource, indexGradientKeysSource, indexGradientMergeSource } from "./kernels/index-selection-gradient.js";
+import { GRADIENT_CASTS, gradientCast, gradientCastKind } from "../../execution/gradient-types.js";
+import { GRADIENT_CAST_WORKGROUP_SIZE, gradientCastSource } from "./kernels/gradient-cast.js";
 
 export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
   | "index-gradient-merge" | "index-gradient-fold";
@@ -250,11 +252,18 @@ const factories: KernelFactories = Object.freeze({
 } satisfies KernelFactories);
 
 const kinds = [...Object.keys(factories) as ComputationKind[],
-  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS];
+  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS];
 
 function register<Kind extends ComputationKind>(kind: Kind): readonly [Kind, Registration] {
   const factory = factories[kind];
   if (factory !== undefined) return [kind, factory(kind)];
+  const cast = gradientCast(kind);
+  if (cast !== undefined) {
+    const lanes = cast.target === "float32" ? 1 : PACKED16_VALUES_PER_WORD;
+    const castKind = gradientCastKind(cast.source, cast.target);
+    return [kind, bufferedPointwise(GRADIENT_CAST_WORKGROUP_SIZE, lanes,
+      (_broadcast, layout) => gradientCastSource(cast.source, cast.target, layout))(castKind)];
+  }
   const comparison = tensorComparison(kind) ?? scalarComparison(kind);
   if (comparison === undefined) throw new TypeError("Unregistered WebGPU computation.");
   const parameterBytes = comparison.form === "scalar" ? 5 * Uint32Array.BYTES_PER_ELEMENT : DENSE_PACKED_PACKET_BYTES;

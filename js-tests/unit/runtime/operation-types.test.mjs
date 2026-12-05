@@ -9,7 +9,7 @@ import { COMPUTATION_SIGNATURES, computationSignature } from "../../../dist/exec
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, tensorComparison, tensorComparisonKind } from "../../../dist/execution/comparison.js";
 import { promotePair } from "../../../dist/execution/dtype-promotion.js";
 import { fixedTensorTypePolicy, resolveTensorType,
-  GRADIENT_STATE_TYPES, DEFAULT_GRADIENT_ASSIGNMENT_TYPES, PERSISTENT_COPY_TYPES } from "../../../dist/execution/operation-types.js";
+  SGD_PARAMETER_TYPES, PERSISTENT_COPY_TYPES } from "../../../dist/execution/operation-types.js";
 
 const provenance = { operation: "type-boundary", source: "test" };
 
@@ -49,7 +49,7 @@ test("family bindings share actual type rules while coefficient and state domain
   assert.equal(computationSignature("add-alpha-f32").types, computationSignature("add-f32").types);
   assert.equal(computationSignature("add-alpha-f32").family.parameters, "coefficient");
   assert.equal(computationSignature("add-f32").family.parameters, "none");
-  for (const policy of [GRADIENT_STATE_TYPES, DEFAULT_GRADIENT_ASSIGNMENT_TYPES, PERSISTENT_COPY_TYPES]) {
+  for (const policy of [SGD_PARAMETER_TYPES, PERSISTENT_COPY_TYPES]) {
     assert.equal(resolveTensorType(policy, policy.inputs.map(dtype => ({ dtype }))), "float32");
     assert.equal(resolveTensorType(policy, policy.inputs.map(() => ({ dtype: "float16" }))), undefined);
   }

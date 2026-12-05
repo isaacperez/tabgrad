@@ -2,6 +2,7 @@ import { WriterOutcome, captureWriterOutcomes, retainWriterOutcomes, releaseWrit
 import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
 import type { BroadcastGeometry, ReceivingGeometry } from "../../execution/broadcast-geometry.js";
 import { requireDerivativeResources, type DerivativeResources } from "./derivative-resources.js";
+import type { TensorDType } from "../../shared/tensor-dtype.js";
 
 /** A canonical operation supplies its saved-operand selection and local VJP. */
 export interface DerivativeRecipe {
@@ -27,6 +28,7 @@ export class DerivativeNode<Value> {
     public saved: readonly (readonly Value[])[],
     readonly outcomes: readonly WriterOutcome[] = [],
     readonly sequence: number = 0,
+    readonly dtype: TensorDType = "float32",
   ) {}
 }
 
@@ -73,6 +75,7 @@ function derivativePriority<Value>(node: DerivativeNode<Value>): number {
 export interface DerivativeOperations<Value, Gradient> {
   shape?(value: Gradient): readonly number[];
   receive?(value: Gradient, projection: ReceivingGeometry): Gradient;
+  normalize?(value: Gradient, dtype: TensorDType): Gradient;
   borrow(value: Value): Gradient;
   clone(value: Gradient, shape: readonly number[]): Gradient;
   rebase(value: Gradient, shape: readonly number[]): Gradient;
@@ -137,8 +140,8 @@ export class DerivativeHistory<Value> {
     private readonly releaseLeafOwner: (owner: object) => void = () => {},
   ) {}
 
-  leaf(shape: readonly number[], owner?: object): DerivativeNode<Value> {
-    const node = this.#create(shape, null, [], []);
+  leaf(shape: readonly number[], owner?: object, dtype: TensorDType = "float32"): DerivativeNode<Value> {
+    const node = this.#create(shape, null, [], [], [], dtype);
     if (owner !== undefined) {
       node.leafOwner = owner;
       node.references = 0;
@@ -152,6 +155,7 @@ export class DerivativeHistory<Value> {
     shape: readonly number[], recipe: DerivativeRecipe,
     inputs: readonly (DerivativeNode<Value> | null)[], values: readonly Value[],
     outcomes: readonly WriterOutcome[] = [],
+    dtype: TensorDType = "float32",
   ): DerivativeNode<Value> {
     requireDerivativeResources(recipe, inputs.length);
     // Admission decides advertised tracking. An active operation on a tracked
@@ -175,15 +179,16 @@ export class DerivativeHistory<Value> {
       }
     }
     return this.#create(shape, recipe, inputs, saved.some((operands) => operands.length !== 0) ? saved : [],
-      captureWriterOutcomes([outcomes, ...values.map(this.valueOutcomes)]));
+      captureWriterOutcomes([outcomes, ...values.map(this.valueOutcomes)]), dtype);
   }
 
   #create(
     shape: readonly number[], recipe: DerivativeRecipe | null,
     inputs: readonly (DerivativeNode<Value> | null)[], saved: readonly (readonly Value[])[],
     outcomes: readonly WriterOutcome[] = [],
+    dtype: TensorDType = "float32",
   ): DerivativeNode<Value> {
-    const node = new DerivativeNode(shape, recipe, inputs, saved, outcomes, this.#sequence++);
+    const node = new DerivativeNode(shape, recipe, inputs, saved, outcomes, this.#sequence++, dtype);
     retainWriterOutcomes(outcomes);
     this.#nodes.add(node);
     this.#references += 1;
@@ -297,6 +302,14 @@ export class DerivativeHistory<Value> {
           let contribution = node.recipe!.apply(incoming, node.saved[position] ?? [], input.shape, operations, position);
           temporaries.add(contribution);
           operations.inherit?.(contribution, incoming);
+          if (operations.normalize !== undefined && (node.dtype !== "float32" || input.dtype !== "float32")) {
+            const normalized = operations.normalize(contribution, input.dtype);
+            if (normalized !== contribution) {
+              temporaries.add(normalized);
+              releaseTemporary(contribution, temporaries, operations);
+              contribution = normalized;
+            }
+          }
           const previous = gradients.get(input);
           if (previous !== undefined) {
             const combined = operations.add(previous, contribution);

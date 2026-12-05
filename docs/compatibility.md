@@ -36,9 +36,9 @@ each device.
 | [`Tensor.tolist`](reference/python-tensors.md#observe-numerical-values) | `float32`, `float16`, `bfloat16`, `bool`, `int32`, `int64` | `float32`, `float16`, `bfloat16`, `bool`, `int32`, `int64` |
 | [`Tensor.view`](reference/tensor-view.md#call-forms-and-shape-rules) | `float32`, `float16`, `bfloat16`, `bool`, `int32`, `int64` | `float32`, `float16`, `bfloat16`, `bool`, `int32`, `int64` |
 | [`Tensor.copy_`](reference/tensor-copy.md#calling-forms-and-values) | `float32` | `float32` |
-| [`Tensor.backward`](reference/backward-gradients.md#python-calls) | `float32` | `float32` |
+| [`Tensor.backward`](reference/backward-gradients.md#python-calls) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`torch.no_grad`](reference/gradient-recording.md#python-context) | Supported | Supported |
-| [`torch.autograd.grad`](reference/functional-gradients.md#python-call-and-example) | `float32` | `float32` |
+| [`torch.autograd.grad`](reference/functional-gradients.md#python-call-and-example) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`torch.optim.SGD`](reference/sgd.md#python-calls) | `float32` | `float32` |
 
 WebGPU arithmetic also depends on the [acquired device's limits](reference/webgpu-runtime.md#device-and-operation-domain).
@@ -62,8 +62,8 @@ qualified environments and release-specific claims.
       "limits": "Creates a contiguous tensor with the dtype specified by the caller.",
       "variants": [
         {"inputs": [], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
-        {"inputs": [], "result": "float16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
-        {"inputs": [], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
+        {"inputs": [], "result": "float16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": [], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
         {"inputs": [], "result": "bool", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": [], "result": "int32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": [], "result": "int64", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}}
@@ -77,11 +77,11 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "admit-addition",
-      "limits": "Elementwise addition with broadcasting for tensors of the same dtype. The public coefficient is one.",
+      "limits": "Elementwise addition with broadcasting for tensors of the same dtype. The public coefficient is one. Float16 and bfloat16 gradients support tracked inputs that need no broadcast reduction.",
       "variants": [
         {"inputs": ["float32", "float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
-        {"inputs": ["float16", "float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
-        {"inputs": ["bfloat16", "bfloat16"], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}}
+        {"inputs": ["float16", "float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["bfloat16", "bfloat16"], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
       ]
     },
     {
@@ -260,8 +260,8 @@ qualified environments and release-specific claims.
       "limits": "Creates a shape-only view over the whole contiguous storage.",
       "variants": [
         {"inputs": ["float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
-        {"inputs": ["float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
-        {"inputs": ["bfloat16"], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
+        {"inputs": ["float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["bfloat16"], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
         {"inputs": ["bool"], "result": "bool", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": ["int32"], "result": "int32", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}},
         {"inputs": ["int64"], "result": "int64", "cpu": {"status": "supported", "gradients": "none"}, "webgpu": {"status": "supported", "gradients": "none"}}
@@ -290,7 +290,9 @@ qualified environments and release-specific claims.
       "fragment": "python-calls",
       "limits": "Accumulates first-order gradients for the supported tracked operations.",
       "variants": [
-        {"inputs": ["float32"], "result": null, "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
+        {"inputs": ["float32"], "result": null, "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["float16"], "result": null, "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["bfloat16"], "result": null, "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
       ]
     },
     {
@@ -316,7 +318,9 @@ qualified environments and release-specific claims.
       "fragment": "python-call-and-example",
       "limits": "Returns first-order gradients for supported tracked operations. The returned gradients are untracked.",
       "variants": [
-        {"inputs": ["float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
+        {"inputs": ["float32"], "result": "float32", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["float16"], "result": "float16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}},
+        {"inputs": ["bfloat16"], "result": "bfloat16", "cpu": {"status": "supported", "gradients": "first-order"}, "webgpu": {"status": "supported", "gradients": "first-order"}}
       ]
     },
     {

@@ -26,6 +26,5 @@ export const UNARY_FLOAT32 = fixedTensorTypePolicy(["float32"], "float32");
 export const BINARY_FLOAT32 = fixedTensorTypePolicy(["float32", "float32"], "float32");
 
 /** These bindings describe the supported state domains, not universal dtype laws. */
-export const GRADIENT_STATE_TYPES = UNARY_FLOAT32;
-export const DEFAULT_GRADIENT_ASSIGNMENT_TYPES = BINARY_FLOAT32;
+export const SGD_PARAMETER_TYPES = UNARY_FLOAT32;
 export const PERSISTENT_COPY_TYPES = BINARY_FLOAT32;

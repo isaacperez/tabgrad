@@ -6,10 +6,12 @@
       import { connectPythonWorker, createWebGpuWorker } from "/python.js";
       import { checkPythonGpuSGDCycle, checkPythonGpuSGDResources } from "/helpers/gpu-sgd-cases.mjs";
       import { gpuSgdResourceProfiles } from "/helpers/gpu-sgd-profiles.mjs";
+      import { pythonCompactGradientChecks } from "/helpers/compact-gradient-cases.mjs";
       const parameters = new URLSearchParams(location.search);
       const token = parameters.get("token");
       const scenario = parameters.get("scenario");
       const scripts = new Map([
+        ["compact-gradient", pythonCompactGradientChecks("webgpu")],
         ["functional-values", `
 import _test_grad
 await eval_code_async(str(_test_grad.values), globals=globals())

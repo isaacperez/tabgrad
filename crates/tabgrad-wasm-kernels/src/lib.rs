@@ -11,6 +11,7 @@ mod comparison;
 mod comparison_typed;
 mod expansion;
 mod fused_multiply_add;
+mod gradient_cast;
 mod index_selection;
 mod matrix_product;
 mod matrix_product_packed;

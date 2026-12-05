@@ -1,8 +1,9 @@
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import type { ComputationKind } from "../../execution/operation-contracts.js";
+import { GRADIENT_CASTS, gradientCast } from "../../execution/gradient-types.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 19;
+export const CPU_MODULE_VERSION = 20;
 
 interface Capability {
   readonly name: string;
@@ -16,7 +17,8 @@ interface KernelSymbol<Name extends string = string, Arity extends number = numb
 }
 
 const ABI_ARITY = Object.freeze({ pointwise: 4, broadcast: 5, ternaryPointwise: 5, ternaryBroadcast: 6, inputLength: 3, outputLength: 3,
-  coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8, typedComparison: 6, scalarComparison: 6 } as const);
+  coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8,
+  typedComparison: 6, scalarComparison: 6, gradientCast: 4 } as const);
 type PointwiseLayout = "pointwise" | "ternaryPointwise";
 type SingleLayout = Exclude<keyof typeof ABI_ARITY, PointwiseLayout | "broadcast" | "ternaryBroadcast">;
 
@@ -50,6 +52,8 @@ const ARGMAX = capability("argmax", 65536);
 const INDEX_SELECTION = capability("index-selection", 131072);
 const INDEX_SELECTION_GRADIENT = capability("index-selection-gradient", 262144);
 const TYPED_COMPARISON = capability("typed-comparison", 524288);
+const TYPED_GRADIENT = capability("typed-gradient", 1048576);
+const gradientCastKernel = kernel("gradientCast", "tabgrad_gradient_cast", TYPED_GRADIENT);
 const typedComparisonKernel = kernel("typedComparison", "tabgrad_gt_typed", TYPED_COMPARISON);
 const scalarComparisonKernel = kernel("scalarComparison", "tabgrad_gt_scalar", TYPED_COMPARISON);
 const selectU32I32 = kernel("indexSelection", "tabgrad_index_select_u32_i32", INDEX_SELECTION);
@@ -98,10 +102,11 @@ const declarations = Object.freeze({
 
 export const CPU_COMPUTATIONS: readonly ComputationKind[] = Object.freeze([
   ...Object.keys(declarations) as (keyof typeof declarations)[],
-  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS,
+  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS,
 ]);
 
-type RegisteredKernel = (typeof declarations)[keyof typeof declarations] | typeof typedComparisonKernel | typeof scalarComparisonKernel;
+type RegisteredKernel = (typeof declarations)[keyof typeof declarations] | typeof typedComparisonKernel
+  | typeof scalarComparisonKernel | typeof gradientCastKernel;
 const catalogue: Readonly<Partial<Record<ComputationKind, RegisteredKernel>>> = declarations;
 
 export function cpuKernel(kind: ComputationKind): RegisteredKernel | undefined {
@@ -109,11 +114,12 @@ export function cpuKernel(kind: ComputationKind): RegisteredKernel | undefined {
   if (fixed !== undefined) return fixed;
   if (tensorComparison(kind) !== undefined) return typedComparisonKernel;
   if (scalarComparison(kind) !== undefined) return scalarComparisonKernel;
+  if (gradientCast(kind) !== undefined) return gradientCastKernel;
   return undefined;
 }
 
 const kernelSymbols = new Set<KernelSymbol>();
-for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel]) {
+for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel, gradientCastKernel]) {
   if ("dense" in declaration) {
     kernelSymbols.add(declaration.dense);
     kernelSymbols.add(declaration.broadcast);

@@ -153,10 +153,11 @@ export async function compactJavaScriptCases(session, oracle, device, dtype, fra
     const totalSums = sums.length ? await checkCompactSums(session, options, sums, decode) : 0;
     const matrixProducts = matrices.length ? await checkCompactMatrices(session, options, matrices, decode) : 0;
     const f32 = session.tensor([1], { device }); owned.push(f32);
+    const tracked = session.tensor([1], { ...options, requiresGrad: true }); owned.push(tracked);
     const before = session.diagnostics();
     for (const operation of [...(sums.length ? [] : [() => left.sum()]),
       ...(matrices.length ? [] : [() => left.matmul(right)]), () => left.copy_(left),
-      () => left.add(f32), () => left.matmul(f32), () => session.tensor([1], { ...options, requiresGrad: true })]) {
+      () => left.add(f32), () => left.matmul(f32), () => tracked.mul(tracked)]) {
       let error;
       try { operation(); } catch (value) { error = value; }
       if (!error || !['UNSUPPORTED_DTYPE', 'UNSUPPORTED_GRADIENT'].includes(error.code)) throw Error('Unsupported compact float request was not rejected');

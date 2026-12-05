@@ -18,9 +18,9 @@ export interface TensorMetadata {
 }
 
 export interface NumericalOperationDefinition {
-  readonly name: "add" | "mul" | "sum" | "expand" | "matmul" | "reduce" | "gt" | "where" | "where-mask-gradient" | "argmax" | "index_select" | "index-selection-gradient";
+  readonly name: "add" | "mul" | "sum" | "expand" | "matmul" | "reduce" | "gt" | "where" | "where-mask-gradient" | "argmax" | "index_select" | "index-selection-gradient" | "gradient-cast";
   readonly provenanceSource: "Tensor.add" | "Tensor.mul" | "Tensor.sum" | "Tensor.matmul" | "Tensor.gt" | "RuntimeSession.where"
-    | "DerivativeHistory.sum" | "DerivativeHistory.receive" | "DerivativeHistory.where" | "SGD.step" | "Tensor.argmax" | "Tensor.indexSelect" | "DerivativeHistory.indexSelect";
+    | "DerivativeHistory.sum" | "DerivativeHistory.receive" | "DerivativeHistory.where" | "SGD.step" | "Tensor.argmax" | "Tensor.indexSelect" | "DerivativeHistory.indexSelect" | "DerivativeHistory.cast";
   readonly loweredKind: LoweredComputation["kind"];
   readonly pure: true;
 }

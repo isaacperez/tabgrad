@@ -82,9 +82,9 @@ export function hasCanonicalPointwiseControls(recipe: DerivativeRecipe): boolean
 
 /** Local products remain in the output domain until reception completes. */
 export function pointwiseBackingBytes(
-  resources: DerivativeResources, projection: ReceivingGeometry, outputElements: number, receiverElements: number,
+  resources: DerivativeResources, projection: ReceivingGeometry, localBytes: number, reducedBytes: number,
 ): number {
-  return resources.localBackings * outputElements * 4 + (projection.exact ? 0 : receiverElements * 4);
+  return resources.localBackings * localBytes + (projection.exact ? 0 : reducedBytes);
 }
 
 /** Reception and its optional shape restoration use ordinary capture costs. */

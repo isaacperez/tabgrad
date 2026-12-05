@@ -107,3 +107,30 @@ test("consumption failure preserves its cause while retiring every temporary and
   assert.equal(history.diagnostics().liveSavedValues, 0);
   history.release(output); history.release(leaf);
 });
+
+test("a wide recipe receives its full precision before conversion to the compact edge", () => {
+  const history = new DerivativeHistory(() => {}, () => {});
+  const leaf = history.leaf([], undefined, "float16");
+  const delta = 2 ** -11;
+  const root = history.record([2], declaredRecipe(1, {
+    savedOperands: () => [],
+    apply: incoming => ({ shape: [], dtype: incoming.dtype, data: [incoming.data[0] + incoming.data[1]] }),
+  }), [leaf], []);
+  const seed = { shape: [2], dtype: "float32", data: [1 + delta, -1] };
+  const closed = new Set();
+  const result = history.execute(history.plan(root, [leaf]), seed, {
+    normalize: (value, dtype) => {
+      assert.deepEqual(value, { shape: [], dtype: "float32", data: [delta] });
+      return { ...value, dtype };
+    },
+    view: (value, shape) => ({ ...value, shape }),
+    close: value => {
+      assert.ok(!closed.has(value));
+      closed.add(value);
+    },
+  });
+  assert.deepEqual(result, [{ shape: [], dtype: "float16", data: [delta] }]);
+  assert.equal(closed.size, 2);
+  history.release(root);
+  history.release(leaf);
+});

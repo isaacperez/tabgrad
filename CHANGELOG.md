@@ -7,6 +7,13 @@ established by the corresponding verified release record.
 
 ## Unreleased
 
+### Added
+
+- Use float16 and bfloat16 for leaf gradients, whole-storage views and
+  same-dtype addition on CPU and WebGPU when tracked operands need no
+  broadcast reduction. Functional gradients and `.grad` keep the input dtype
+  ([#643](https://github.com/isaacperez/tabgrad/issues/643)).
+
 ## 0.8.0 - 2026-12-01
 
 ### Added

@@ -100,7 +100,7 @@ int32 or int64 storage in
 the frontend/device domains stated above.
 It does not provide dtype reinterpretation, reshape with copy fallback,
 `view_as`, transpose, slicing, offsets, arbitrary strides.
-[Float16](float16.md) and [bfloat16](python-tensors.md#bfloat16-tensors) support forward operations. Same-device equal-shape float32 mutation through
+[Float16 and bfloat16 views](backward-gradients.md#compact-floating-point-gradients) also support first-order gradients. Same-device equal-shape float32 mutation through
 [`copy_`](tensor-copy.md) updates the shared alias family on CPU or WebGPU.
 There is no public storage-pointer interface.
 

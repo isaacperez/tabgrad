@@ -6,7 +6,7 @@ import { browserDefinitions, browserVersion, resolveBrowser, runBrowserPage, sel
 
 const managedRuntimePage = "python-webgpu/python-webgpu.html";
 const managedScenarios = ["functional-values", "functional-ownership", "matrix", "views-and-broadcast",
-  "copy-and-backward", "device-and-branching", "multiplication", "sum-and-addition",
+  "copy-and-backward", "compact-gradient", "device-and-branching", "multiplication", "sum-and-addition",
   "uninterrupted-observation", "optimizer", "effect-cleanup", ...gpuSgdResourceProfiles.keys(), "sgd-cycle"];
 const profiles = [
   ...["controlled-axis", "large"].map(mode => ({ page: "python-webgpu/python-webgpu-dispatch.html", mode })),
@@ -24,7 +24,7 @@ const profiles = [
   ...["device-loss", "worker-loss", "interpreter-loss"].map((mode) => ({ page: "python-webgpu/python-webgpu-loss.html", mode })),
 ];
 const server = await startBrowserServer(profiles.map(({ page }) => page), { crossOriginIsolation: true,
-  assets: ["python-webgpu/python-webgpu-dispatch.mjs", "python-webgpu/python-webgpu-dispatch-device.mjs", "helpers/gpu-dispatch-cases.mjs", "python-webgpu/python-webgpu-diagnostics.mjs", "python-webgpu/python-webgpu.mjs", "python-webgpu/python-webgpu-revocation.mjs", "python-webgpu/python-webgpu-delayed.mjs", "python-webgpu/python-webgpu-attachment.mjs", "python-webgpu/python-webgpu-loss.mjs", "helpers/float32-addition-oracle.mjs", "helpers/float32-sum-oracle.mjs", "helpers/float32-multiplication-oracle.mjs", "helpers/functional-gradient-cases.mjs", "helpers/python-copy-cases.mjs", "helpers/gradient-progress-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs", "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs", "helpers/gpu-sgd-cases.mjs", "helpers/gpu-sgd-profiles.mjs", "helpers/float32-coefficient-oracle.mjs", "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", "helpers/python-view-cases.mjs", functionalGradientOracleAsset],
+  assets: ["python-webgpu/python-webgpu-dispatch.mjs", "python-webgpu/python-webgpu-dispatch-device.mjs", "helpers/gpu-dispatch-cases.mjs", "python-webgpu/python-webgpu-diagnostics.mjs", "python-webgpu/python-webgpu.mjs", "python-webgpu/python-webgpu-revocation.mjs", "python-webgpu/python-webgpu-delayed.mjs", "python-webgpu/python-webgpu-attachment.mjs", "python-webgpu/python-webgpu-loss.mjs", "helpers/float32-addition-oracle.mjs", "helpers/float32-sum-oracle.mjs", "helpers/float32-multiplication-oracle.mjs", "helpers/functional-gradient-cases.mjs", "helpers/compact-gradient-cases.mjs", "helpers/python-copy-cases.mjs", "helpers/gradient-progress-cases.mjs", "helpers/backward-cases.mjs", "helpers/python-tensor-device.mjs", "helpers/backward-lifetime.mjs", "helpers/sgd-cases.mjs", "helpers/sgd-lifetime.mjs", "helpers/gpu-sgd-cases.mjs", "helpers/gpu-sgd-profiles.mjs", "helpers/float32-coefficient-oracle.mjs", "helpers/matrix-cases.mjs", "helpers/float32-matrix-oracle.mjs", "helpers/python-matrix-cases.mjs", "helpers/broadcast-cases.mjs", "helpers/python-view-cases.mjs", functionalGradientOracleAsset],
   readAsset: readSourceGpuBrowserAsset,
 });
 try {
