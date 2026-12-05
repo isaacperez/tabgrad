@@ -392,6 +392,9 @@ with one thread. Both Tabgrad devices route the seed in the output dtype,
 use the reference binary32 association and round at the output dtype before
 conversion to the receiver dtype. Rank-only projection performs a sum.
 Separate reduced axes accumulate in binary32 before the compact store.
+For long reductions, WebGPU can dispatch independent cascade blocks or
+separate reduced components in parallel. A second dispatch combines the
+bounded partials in the same order as the direct kernel.
 Native PyTorch can use a different numerical order with another backend,
 layout or architecture.
 

@@ -38,6 +38,57 @@ export async function checkJavaScriptBooleanMask(session, device, grid) {
     for (const tensor of [emptyMask, rankZero, empty, zero, scalar]) tensor.close();
   }
   await checkJavaScriptSelection(session, device, grid);
+  if (!grid) await checkLongReceiving(session, device);
+}
+
+async function checkLongReceiving(session, device) {
+  // Pinned PyTorch CPU outputs. Sparse values straddle complete cascade
+  // blocks, block carries and the scalar tail at 65,539 terms.
+  const terms = 65539, tiny = 2 ** -24, dtype = "float16", high = 65504;
+  const positive = [0, 15, 31, 64, 256, 32767];
+  const negative = [7, 16, 63, 128, 1024, 65535];
+  const residual = [1, 8, 17, 32, 127, 255, 1023, 32768, 65536, 65538];
+  for (const [trailing, groups] of [[true, 3], [false, 17]]) {
+    const shape = trailing ? [groups, terms] : [terms, groups];
+    const receiver = trailing ? [groups, 1] : [1, groups];
+    const size = groups * terms;
+    const data = new Float32Array(size);
+    for (const [offsets, value] of [[positive, high], [negative, -high], [residual, tiny]]) {
+      for (const offset of offsets) for (let group = 0; group < groups; group++) {
+        data[trailing ? group * terms + offset : offset * groups + group] = value;
+      }
+    }
+    const expected = trailing ? Array(groups).fill(4 * tiny) : [...Array(16).fill(2 * tiny), 5 * tiny];
+    await assertLongReceiving(session, device, dtype, shape, receiver, data, expected);
+  }
+  // Keep the middle dimension. The two profiles exercise full components
+  // and block splitting within each component, with different scalar tails.
+  for (const [outer, inner, expected] of [[17, 2049, 34 * tiny], [2, 32771, 4 * tiny]]) {
+    const data = new Float32Array(2 * outer * inner);
+    for (let base = 0; base < data.length; base += inner) {
+      for (const [index, value] of [[0, high], [1, tiny], [4, -high], [inner - 1, tiny]]) data[base + index] = value;
+    }
+    await assertLongReceiving(session, device, dtype, [outer, 2, inner], [1, 2, 1], data, [expected, expected]);
+  }
+}
+
+async function assertLongReceiving(session, device, dtype, shape, receiver, data, expected) {
+  const subject = session.tensor(new Float32Array(expected.length), { shape: receiver, dtype, device, requiresGrad: true });
+  const seed = session.tensor(data, { shape, dtype, device });
+  const mask = session.tensor([true], { shape: [], dtype: "bool", device });
+  const fallback = session.tensor(new Uint8Array(data.length), { shape, dtype: "bool", device });
+  const result = session.where(mask, subject, fallback);
+  const [grad] = session.grad(result, [subject], seed);
+  try {
+    const before = session.diagnostics();
+    const observed = await grad.toArray();
+    if (observed.length !== expected.length || !expected.every((value, i) => observed[i] === value)) {
+      throw Error("Long receiving changed the PyTorch association");
+    }
+    if (device === "webgpu" && session.diagnostics().webgpu.kernelCalls - before.webgpu.kernelCalls !== 3) {
+      throw Error("Long receiving did not use both GPU passes");
+    }
+  } finally { for (const tensor of [grad, result, fallback, mask, seed, subject]) tensor.close(); }
 }
 
 async function checkJavaScriptSelection(session, device, grid) {

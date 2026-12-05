@@ -121,6 +121,25 @@ test("half GPU dispatch owns complete output words and projects both broadcast l
   }
 });
 
+test("long receiving plans bounded partials and retains the direct path for small groups", () => {
+  const provenance = { operation: "reduce", source: "ordered-receiving-test" };
+  const limits = { maxBufferSize: 64 * 1024 ** 2, maxStorageBufferBindingSize: 64 * 1024 ** 2, maxComputeWorkgroupsPerDimension: 17 };
+  function plan(terms, bindings) {
+    const values = [[3, terms], [3, 1]].map((shape, slot) => ({ slot, storageSlot: slot, shape, dtype: "float16", device: "webgpu",
+      layout: "contiguous", source: slot ? "computed" : "binding", provenance }));
+    const computation = { kind: "reduce-ordered-f16", inputs: [0], output: 1, provenance };
+    return planKernelDispatch(computation, new ExecutableProgram(values, [computation], 1), limits, bindings);
+  }
+  assert.equal(plan(17).path, "pointwise");
+  assert.equal(plan(65539, 3).path, "pointwise");
+  const long = plan(65539, 4);
+  assert.equal(long.path, "ordered-receiving");
+  assert.equal(long.parts.dispatch.layout, "grid");
+  assert.equal(long.finish.dispatch.layout, "linear");
+  assert.equal(long.words.at(-1), 2048);
+  assert.equal(long.scratchBytes, 3 * 2048 * 4);
+});
+
 test("packed pipelines stay bounded across distinct dense and broadcast shapes", async () => {
   const device = executionDevice();
   device.limits.maxComputeWorkgroupsPerDimension = 17;

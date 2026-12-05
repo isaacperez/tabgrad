@@ -30,7 +30,8 @@ import { GRADIENT_CASTS, gradientCast, gradientCastKind } from "../../execution/
 import { GRADIENT_CAST_WORKGROUP_SIZE, gradientCastSource } from "./kernels/gradient-cast.js";
 
 export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
-  | "index-gradient-merge" | "index-gradient-fold";
+  | "index-gradient-merge" | "index-gradient-fold"
+  | `ordered-receiving-${"parts" | "finish"}-${Parameters<typeof orderedReceivingSource>[0]}`;
 type ShaderSource = (layout: LinearDispatchLayout) => string;
 export type PipelineKey = `${KernelKind}/${LinearDispatchLayout}`;
 
@@ -71,7 +72,8 @@ type Registration = (
   | { readonly strategy: "index-selection-gradient"; readonly direct: PhysicalKernel<InvocationIndexSpace>;
       readonly merge: PhysicalKernel<InvocationIndexSpace>; readonly fold: PhysicalKernel<InvocationIndexSpace> }
   | { readonly strategy: "receiving"; readonly direct: PhysicalKernel<{ readonly kind: "window" }> }
-  | { readonly strategy: "ordered-receiving"; readonly direct: PhysicalKernel<InvocationIndexSpace> }
+  | { readonly strategy: "ordered-receiving"; readonly direct: PhysicalKernel<InvocationIndexSpace>;
+      readonly parts: PhysicalKernel<InvocationIndexSpace>; readonly finish: PhysicalKernel<InvocationIndexSpace> }
 ) & { readonly supported?: (limits: GPUSupportedLimits) => boolean };
 
 const POINTWISE_STORAGE_BINDINGS = 4;
@@ -155,10 +157,15 @@ function receivingSupported(limits: GPUSupportedLimits): boolean {
 }
 
 function orderedReceivingKernel(dtype: Parameters<typeof orderedReceivingSource>[0]): (kind: ComputationKind) => Registration {
+  const lanes = dtype === "float32" ? 1 : PACKED16_VALUES_PER_WORD;
   return kind => Object.freeze({
     strategy: "ordered-receiving",
-    direct: invocation(kind, ORDERED_RECEIVING_WORKGROUP_SIZE, dtype === "float32" ? 1 : PACKED16_VALUES_PER_WORD,
+    direct: invocation(kind, ORDERED_RECEIVING_WORKGROUP_SIZE, lanes,
       layout => orderedReceivingSource(dtype, layout), 3),
+    parts: invocation(`ordered-receiving-parts-${dtype}`, ORDERED_RECEIVING_WORKGROUP_SIZE, 1,
+      layout => orderedReceivingSource(dtype, layout, "parts"), 3),
+    finish: invocation(`ordered-receiving-finish-${dtype}`, ORDERED_RECEIVING_WORKGROUP_SIZE, lanes,
+      layout => orderedReceivingSource(dtype, layout, "finish"), 4),
     supported: (limits: GPUSupportedLimits) => limits.maxComputeInvocationsPerWorkgroup >= ORDERED_RECEIVING_WORKGROUP_SIZE
       && limits.maxComputeWorkgroupSizeX >= ORDERED_RECEIVING_WORKGROUP_SIZE
       && limits.maxStorageBuffersPerShaderStage >= 3 && limits.maxStorageBufferBindingSize >= 16,

@@ -4,11 +4,13 @@ import { WEBGPU_ADDITION_ARITHMETIC_SOURCE } from "./addition.js";
 import { BFLOAT16_NARROW_SOURCE } from "./bfloat16.js";
 import { BINARY16_NARROW_SOURCE } from "./half.js";
 import { ShaderTensorFormats } from "./typed-conversion.js";
+import { ORDERED_RECEIVING_BLOCKS_SOURCE, orderedReceivingBlocks, orderedReceivingFinish } from "./ordered-receiving-parallel.js";
 
 export const ORDERED_RECEIVING_WORKGROUP_SIZE = 64;
 
 /** Match the pinned CPU association with the existing precise binary32 adder. */
-export function orderedReceivingSource(dtype: GradientDType, layout: LinearDispatchLayout): string {
+export function orderedReceivingSource(dtype: GradientDType, layout: LinearDispatchLayout,
+  stage?: "parts" | "finish"): string {
   const entry = invocationEntry(layout, ORDERED_RECEIVING_WORKGROUP_SIZE);
   const formats = new ShaderTensorFormats();
   const read = formats.read("input", "index", dtype, "float32");
@@ -23,10 +25,11 @@ export function orderedReceivingSource(dtype: GradientDType, layout: LinearDispa
   output[word] = packed;` : `
   if word >= geometry[0] { return; }
   output[word] = receive(word);`;
-  return `${WEBGPU_ADDITION_ARITHMETIC_SOURCE}${formats.source()}${codec}
+  const common = `${WEBGPU_ADDITION_ARITHMETIC_SOURCE}${formats.source()}${stage === "parts" ? "" : codec}
 @group(0) @binding(0) var<storage, read> input: array<u32>;
 @group(0) @binding(1) var<storage, read_write> output: array<u32>;
-@group(0) @binding(2) var<storage, read> geometry: array<u32>;
+${stage === "finish" ? "@group(0) @binding(2) var<storage, read> partials: array<u32>;" : ""}
+@group(0) @binding(${stage === "finish" ? 3 : 2}) var<storage, read> geometry: array<u32>;
 
 fn project(index: u32, start: u32, rank: u32) -> u32 {
   var remainder = index;
@@ -48,9 +51,21 @@ fn load_pair(index: u32, pair: u32) -> u32 {
   return add_binary32(first, load_value(index + pair));
 }
 
-fn cascade(base: u32, stride: u32, count: u32, pair: u32) -> u32 {
+fn cascade_power(count: u32) -> u32 {
   let bits = 32u - countLeadingZeros(max(count, 1u) - 1u);
-  let power = max(bits / 4u, 4u);
+  return max(bits / 4u, 4u);
+}
+`;
+  const main = `
+@compute @workgroup_size(${ORDERED_RECEIVING_WORKGROUP_SIZE})
+${entry.signature}
+  let word = ${entry.index};${store}
+}
+`;
+  const width = compact ? 8 : 4;
+  const sumRows = `
+fn cascade(base: u32, stride: u32, count: u32, pair: u32) -> u32 {
+  let power = cascade_power(count);
   let span = 1u << power;
   var partials: array<u32, 4>;
   var index = 0u;
@@ -99,6 +114,13 @@ fn component(base: u32, stride: u32, count: u32, grouped: bool, width: u32) -> u
   return result;
 }
 
+`;
+  if (stage === "parts") return `${common}${sumRows}${ORDERED_RECEIVING_BLOCKS_SOURCE}
+@compute @workgroup_size(${ORDERED_RECEIVING_WORKGROUP_SIZE})
+${orderedReceivingBlocks(width, entry)}`;
+  if (stage === "finish") return `${common}${ORDERED_RECEIVING_BLOCKS_SOURCE}${orderedReceivingFinish(width)}${main}`;
+  return `${common}
+${sumRows}
 fn receive(group: u32) -> u32 {
   let terms = geometry[1];
   if terms == 0u { return 0u; }
@@ -126,9 +148,6 @@ fn receive(group: u32) -> u32 {
   return value;
 }
 
-@compute @workgroup_size(${ORDERED_RECEIVING_WORKGROUP_SIZE})
-${entry.signature}
-  let word = ${entry.index};${store}
-}
+${main}
 `;
 }
