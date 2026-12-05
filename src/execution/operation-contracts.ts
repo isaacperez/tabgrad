@@ -6,6 +6,7 @@ import { axisReductionGeometry, type AxisReduction } from "./axis-geometry.js";
 import { indexSelectionGeometry } from "./index-selection.js";
 import { BINARY_FLOAT32, fixedTensorTypePolicy, UNARY_FLOAT32, type TensorTypePolicy } from "./operation-types.js";
 import { GRADIENT_CASTS, gradientCast, type GradientCastKind } from "./gradient-types.js";
+import { TYPED_SELECTIONS, typedSelection, type TypedSelectionKind } from "./selection.js";
 
 const POINTWISE = Object.freeze({ arity: 2, parameters: "none", geometry: "pointwise", plan: pointwiseGeometry } as const);
 const UNARY_POINTWISE = Object.freeze({ ...POINTWISE, arity: 1 } as const);
@@ -53,9 +54,16 @@ const FIXED_SIGNATURES = Object.freeze({
   "where-f32": signature("where", TERNARY_POINTWISE, fixedTensorTypePolicy(["bool", "float32", "float32"], "float32")),
   "where-then-gradient-f32": signature("where-mask-gradient", POINTWISE, MASK_GRADIENT),
   "where-else-gradient-f32": signature("where-mask-gradient", POINTWISE, MASK_GRADIENT),
+  "where-then-gradient-f16": signature("where-mask-gradient", POINTWISE, fixedTensorTypePolicy(["bool", "float16"], "float16")),
+  "where-else-gradient-f16": signature("where-mask-gradient", POINTWISE, fixedTensorTypePolicy(["bool", "float16"], "float16")),
+  "where-then-gradient-bf16": signature("where-mask-gradient", POINTWISE, fixedTensorTypePolicy(["bool", "bfloat16"], "bfloat16")),
+  "where-else-gradient-bf16": signature("where-mask-gradient", POINTWISE, fixedTensorTypePolicy(["bool", "bfloat16"], "bfloat16")),
   "sum-bf16": signature("sum", SCALAR, fixedTensorTypePolicy(["bfloat16"], "bfloat16")),
   "matmul-bf16": signature("matmul", MATRIX, BINARY_BFLOAT16),
   "reduce-f32": signature("reduce", RECEIVING, UNARY_FLOAT32),
+  "reduce-ordered-f32": signature("reduce", RECEIVING, UNARY_FLOAT32),
+  "reduce-ordered-f16": signature("reduce", RECEIVING, fixedTensorTypePolicy(["float16"], "float16")),
+  "reduce-ordered-bf16": signature("reduce", RECEIVING, fixedTensorTypePolicy(["bfloat16"], "bfloat16")),
   "argmax-f32": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["float32"], "int64")),
   "argmax-f16": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["float16"], "int64")),
   "argmax-bf16": signature("argmax", AXIS_REDUCTION, fixedTensorTypePolicy(["bfloat16"], "int64")),
@@ -86,8 +94,13 @@ const gradientCastSignatures = Object.fromEntries(GRADIENT_CASTS.map(kind => {
   return [kind, signature("gradient-cast", UNARY_POINTWISE, fixedTensorTypePolicy([source], target))];
 })) as Record<GradientCastKind, ReturnType<typeof signature<"gradient-cast", typeof UNARY_POINTWISE>>>;
 
+const selectionSignatures = Object.fromEntries(TYPED_SELECTIONS.map(kind => {
+  const { left, right, common } = typedSelection(kind)!;
+  return [kind, signature("where", TERNARY_POINTWISE, fixedTensorTypePolicy(["bool", left, right], common))];
+})) as Record<TypedSelectionKind, ReturnType<typeof signature<"where", typeof TERNARY_POINTWISE>>>;
+
 export const COMPUTATION_SIGNATURES = Object.freeze({
-  ...FIXED_SIGNATURES, ...promotedTensorSignatures, ...wrappedScalarSignatures, ...gradientCastSignatures,
+  ...FIXED_SIGNATURES, ...promotedTensorSignatures, ...wrappedScalarSignatures, ...gradientCastSignatures, ...selectionSignatures,
 });
 export type ComputationKind = keyof typeof COMPUTATION_SIGNATURES;
 

@@ -1,7 +1,7 @@
 import { TabgradError } from "../../shared/errors.js";
 import type { ExecutableProgram, LoweredComputation } from "../../execution/executable-program.js";
 import { tensorElementCount } from "../../runtime/tensor-shape.js";
-import { pointwiseGeometry, receivingGeometry } from "../../execution/broadcast-geometry.js";
+import { pointwiseGeometry, receivingGeometry, type ReceivingGeometry } from "../../execution/broadcast-geometry.js";
 import { pointwiseParameters, receivingParameters, receivingStages, type BroadcastDispatchLimits, type ReceivingStage } from "./broadcast-dispatch.js";
 import { planLinearDispatch, type LinearDispatch, type LinearDispatchLayout } from "./linear-dispatch.js";
 import { reductionStages, type ReductionStage } from "./reduction-stages.js";
@@ -54,11 +54,34 @@ export type KernelDispatchPlan =
       readonly bounds: ReturnType<typeof indexSelectionGeometry> }
   | { readonly path: "argmax"; readonly stages: readonly SumStage[]; readonly inner: number }
   | { readonly path: "receiving"; readonly stages: readonly ReceivingStage[]; readonly words: Uint32Array;
-      readonly terms: number; readonly groups: number; readonly pipeline: PipelineSelection };
+      readonly terms: number; readonly groups: number; readonly pipeline: PipelineSelection }
+  | { readonly path: "ordered-receiving"; readonly parts: InvocationStage; readonly finish: InvocationStage;
+      readonly words: Uint32Array; readonly scratchBytes: number };
+
+// At this size the direct kernel would keep an individual invocation busy
+// for thousands of additions. Independent low-level blocks can fill the GPU.
+const PARALLEL_RECEIVING_MIN_TERMS = 32768;
+
+function receivingPartialSlots(projection: ReceivingGeometry, compact: boolean): number {
+  if (projection.terms < PARALLEL_RECEIVING_MIN_TERMS) return 0;
+  const length = projection.termDimensions.at(-1)!;
+  const contiguous = projection.termStrides.at(-1) === 1;
+  const chunks = (count: number) => Math.floor(count / 2 ** Math.max(4, Math.floor(Math.ceil(Math.log2(count)) / 4)));
+  if (projection.termDimensions.length === 1) {
+    if (contiguous) return 16 * chunks(Math.floor(length / (compact ? 32 : 16)));
+    return Math.max(chunks(length), 4 * chunks(Math.floor(length / 4)));
+  }
+  // An interleaved projection accumulates outer components in order.
+  // With short components, decline scratch larger than 4 bytes per 16 terms.
+  if (length < 16) return 0;
+  const components = projection.terms / length;
+  if (length < PARALLEL_RECEIVING_MIN_TERMS) return components;
+  return components * (contiguous ? 16 * chunks(Math.floor(length / 16)) : 4 * chunks(Math.floor(length / 4)));
+}
 
 /** Derive finite invocation metadata before compilation, writes or allocation. */
 export function planKernelDispatch(computation: LoweredComputation, program: ExecutableProgram,
-  limits: BroadcastDispatchLimits): KernelDispatchPlan {
+  limits: BroadcastDispatchLimits, storageBindings = 4): KernelDispatchPlan {
   const registration = webGpuKernel(computation.kind);
   if (registration === undefined) {
     throw new TabgradError("BACKEND_CAPABILITY_MISMATCH", "The selected backend does not support this computation signature.");
@@ -147,6 +170,25 @@ export function planKernelDispatch(computation: LoweredComputation, program: Exe
       return { path: "receiving", stages: receivingStages(projection, limits), words: receivingParameters(projection, limits),
         terms: projection.terms, groups: projection.groups, pipeline: selectPipeline(registration.direct, "linear") };
     }
+    case "ordered-receiving": {
+      const projection = receivingGeometry(pointwiseGeometry([program.values[computation.inputs[0]!]!.shape, output.shape]), 1);
+      const slots = storageBindings < 4 ? 0 : receivingPartialSlots(projection, output.dtype !== "float32");
+      if (slots !== 0) {
+        const partials = projection.groups * slots;
+        const scratchBytes = partials * Uint32Array.BYTES_PER_ELEMENT;
+        if (scratchBytes > gpuStorageCapacityBytes(limits)) {
+          throw new TabgradError("RESOURCE_EXHAUSTED", "Ordered receiving partials exceed the device storage limit.");
+        }
+        const parts = planLinearDispatch(partials, registration.parts.indexSpace, axis);
+        const finish = planLinearDispatch(projection.groups, registration.finish.indexSpace, axis);
+        return { path: "ordered-receiving", words: receivingParameters(projection, limits, true, slots), scratchBytes,
+          parts: { dispatch: parts, pipeline: selectPipeline(registration.parts, parts.layout) },
+          finish: { dispatch: finish, pipeline: selectPipeline(registration.finish, finish.layout) } };
+      }
+      const dispatch = planLinearDispatch(projection.groups, registration.direct.indexSpace, axis);
+      return { path: "pointwise", dispatch, words: receivingParameters(projection, limits, true),
+        pipeline: selectPipeline(registration.direct, dispatch.layout) };
+    }
   }
 }
 
@@ -158,5 +200,6 @@ export function requestedPipelines(plan: KernelDispatchPlan): readonly PipelineS
     const merge = plan.merges[0];
     return merge === undefined ? [plan.keys.pipeline, plan.fold.pipeline] : [plan.keys.pipeline, merge.pipeline, plan.fold.pipeline];
   }
+  if (plan.path === "ordered-receiving") return [plan.parts.pipeline, plan.finish.pipeline];
   return plan.path === "index-selection" && plan.dispatch.workgroups === 0 ? [] : [plan.pipeline];
 }

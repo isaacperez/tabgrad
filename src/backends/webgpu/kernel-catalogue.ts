@@ -18,7 +18,10 @@ import { BINARY16_ARITHMETIC } from "./kernels/half.js";
 import { PACKED16_WORKGROUP_SIZE, packed16PointwiseSource } from "./kernels/packed-pointwise.js";
 import { BOOL_VALUES_PER_WORD, PACKED16_VALUES_PER_WORD } from "./kernels/packed-words.js";
 import { createGreaterSource, createTypedGreaterSource } from "./kernels/comparison.js";
-import { createMaskGradientSource, createSelectionSource } from "./kernels/selection.js";
+import { createMaskGradientSource, createSelectionSource, createTypedSelectionSource } from "./kernels/selection.js";
+import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
+import { tensorDType } from "../../shared/tensor-dtype.js";
+import { ORDERED_RECEIVING_WORKGROUP_SIZE, orderedReceivingSource } from "./kernels/ordered-receiving.js";
 import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource } from "./kernels/index-selection.js";
 import { ARGMAX_PARAMETERS_BYTES, ARGMAX_PARTIAL_BYTES, ARGMAX_WORKGROUP_SIZE, argmaxSource } from "./kernels/argmax.js";
 
@@ -27,7 +30,8 @@ import { GRADIENT_CASTS, gradientCast, gradientCastKind } from "../../execution/
 import { GRADIENT_CAST_WORKGROUP_SIZE, gradientCastSource } from "./kernels/gradient-cast.js";
 
 export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
-  | "index-gradient-merge" | "index-gradient-fold";
+  | "index-gradient-merge" | "index-gradient-fold"
+  | `ordered-receiving-${"parts" | "finish"}-${Parameters<typeof orderedReceivingSource>[0]}`;
 type ShaderSource = (layout: LinearDispatchLayout) => string;
 export type PipelineKey = `${KernelKind}/${LinearDispatchLayout}`;
 
@@ -68,6 +72,8 @@ type Registration = (
   | { readonly strategy: "index-selection-gradient"; readonly direct: PhysicalKernel<InvocationIndexSpace>;
       readonly merge: PhysicalKernel<InvocationIndexSpace>; readonly fold: PhysicalKernel<InvocationIndexSpace> }
   | { readonly strategy: "receiving"; readonly direct: PhysicalKernel<{ readonly kind: "window" }> }
+  | { readonly strategy: "ordered-receiving"; readonly direct: PhysicalKernel<InvocationIndexSpace>;
+      readonly parts: PhysicalKernel<InvocationIndexSpace>; readonly finish: PhysicalKernel<InvocationIndexSpace> }
 ) & { readonly supported?: (limits: GPUSupportedLimits) => boolean };
 
 const POINTWISE_STORAGE_BINDINGS = 4;
@@ -148,6 +154,22 @@ function receivingSupported(limits: GPUSupportedLimits): boolean {
   return sumSupported(limits, WEBGPU_SUM_WORKGROUP_SIZE, WEBGPU_SUM_WORKGROUP_BYTES)
     && limits.maxBufferSize >= WEBGPU_RECEIVING_UNIFORM_BYTES
     && limits.maxStorageBuffersPerShaderStage >= 3;
+}
+
+function orderedReceivingKernel(dtype: Parameters<typeof orderedReceivingSource>[0]): (kind: ComputationKind) => Registration {
+  const lanes = dtype === "float32" ? 1 : PACKED16_VALUES_PER_WORD;
+  return kind => Object.freeze({
+    strategy: "ordered-receiving",
+    direct: invocation(kind, ORDERED_RECEIVING_WORKGROUP_SIZE, lanes,
+      layout => orderedReceivingSource(dtype, layout), 3),
+    parts: invocation(`ordered-receiving-parts-${dtype}`, ORDERED_RECEIVING_WORKGROUP_SIZE, 1,
+      layout => orderedReceivingSource(dtype, layout, "parts"), 3),
+    finish: invocation(`ordered-receiving-finish-${dtype}`, ORDERED_RECEIVING_WORKGROUP_SIZE, lanes,
+      layout => orderedReceivingSource(dtype, layout, "finish"), 4),
+    supported: (limits: GPUSupportedLimits) => limits.maxComputeInvocationsPerWorkgroup >= ORDERED_RECEIVING_WORKGROUP_SIZE
+      && limits.maxComputeWorkgroupSizeX >= ORDERED_RECEIVING_WORKGROUP_SIZE
+      && limits.maxStorageBuffersPerShaderStage >= 3 && limits.maxStorageBufferBindingSize >= 16,
+  });
 }
 
 function argmaxKernel(dtype: Parameters<typeof argmaxSource>[0]): (kind: ComputationKind) => Registration {
@@ -234,6 +256,13 @@ const factories: KernelFactories = Object.freeze({
   "where-f32": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, 1, createSelectionSource),
   "where-then-gradient-f32": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, 1, createMaskGradientSource(true)),
   "where-else-gradient-f32": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, 1, createMaskGradientSource(false)),
+  "where-then-gradient-f16": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, PACKED16_VALUES_PER_WORD, createMaskGradientSource(true, true)),
+  "where-else-gradient-f16": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, PACKED16_VALUES_PER_WORD, createMaskGradientSource(false, true)),
+  "where-then-gradient-bf16": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, PACKED16_VALUES_PER_WORD, createMaskGradientSource(true, true)),
+  "where-else-gradient-bf16": bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, PACKED16_VALUES_PER_WORD, createMaskGradientSource(false, true)),
+  "reduce-ordered-f32": orderedReceivingKernel("float32"),
+  "reduce-ordered-f16": orderedReceivingKernel("float16"),
+  "reduce-ordered-bf16": orderedReceivingKernel("bfloat16"),
   "sum-bf16": sumKernel(WEBGPU_SUM_WORKGROUP_SIZE, WEBGPU_SUM_GROUP_ELEMENTS, WEBGPU_SUM_PARTIAL_BYTES, createBfloatSumSource),
   "matmul-bf16": matrixKernel(PACKED16_VALUES_PER_WORD, createBfloatMatrixSource),
   "argmax-f32": argmaxKernel("float32"),
@@ -252,11 +281,17 @@ const factories: KernelFactories = Object.freeze({
 } satisfies KernelFactories);
 
 const kinds = [...Object.keys(factories) as ComputationKind[],
-  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS];
+  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS, ...TYPED_SELECTIONS];
 
 function register<Kind extends ComputationKind>(kind: Kind): readonly [Kind, Registration] {
   const factory = factories[kind];
   if (factory !== undefined) return [kind, factory(kind)];
+  const selection = typedSelection(kind);
+  if (selection !== undefined) {
+    const lanes = Math.max(1, 4 / tensorDType(selection.common).bytesPerElement);
+    return [kind, bufferedPointwise(WEBGPU_POINTWISE_WORKGROUP_SIZE, lanes,
+      (broadcast, layout) => createTypedSelectionSource(selection, broadcast, layout))(kind as PointwiseKind)];
+  }
   const cast = gradientCast(kind);
   if (cast !== undefined) {
     const lanes = cast.target === "float32" ? 1 : PACKED16_VALUES_PER_WORD;

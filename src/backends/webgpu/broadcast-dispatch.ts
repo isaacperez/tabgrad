@@ -38,15 +38,20 @@ export function pointwiseParameters(geometry: BroadcastGeometry, limits: Broadca
   return result;
 }
 
-export function receivingParameters(projection: ReceivingGeometry, limits: BroadcastDispatchLimits): Uint32Array {
+export function receivingParameters(projection: ReceivingGeometry, limits: BroadcastDispatchLimits,
+  includeExtents = false, cascadeSlots?: number): Uint32Array {
   const nonempty = projection.terms !== 0;
   const groupRank = nonempty ? projection.groupDimensions.length : 0;
   const termRank = nonempty ? projection.termDimensions.length : 0;
-  storageBytes((2 + 2 * (groupRank + termRank)) * 4, limits);
-  const result = new Uint32Array(2 + 2 * (groupRank + termRank));
-  result.set([groupRank, termRank]);
-  for (let axis = 0; axis < groupRank; axis++) result.set([word(projection.groupDimensions[axis]!), word(projection.groupStrides[axis]!)], 2 + axis * 2);
-  for (let axis = 0; axis < termRank; axis++) result.set([word(projection.termDimensions[axis]!), word(projection.termStrides[axis]!)], 2 + 2 * (groupRank + axis));
+  const header = includeExtents ? [word(projection.groups), word(projection.terms), groupRank, termRank] : [groupRank, termRank];
+  const geometryWords = header.length + 2 * (groupRank + termRank);
+  const words = geometryWords + Number(cascadeSlots !== undefined);
+  storageBytes(words * 4, limits);
+  const result = new Uint32Array(words);
+  result.set(header);
+  for (let axis = 0; axis < groupRank; axis++) result.set([word(projection.groupDimensions[axis]!), word(projection.groupStrides[axis]!)], header.length + axis * 2);
+  for (let axis = 0; axis < termRank; axis++) result.set([word(projection.termDimensions[axis]!), word(projection.termStrides[axis]!)], header.length + 2 * (groupRank + axis));
+  if (cascadeSlots !== undefined) result[geometryWords] = word(cascadeSlots);
   return result;
 }
 

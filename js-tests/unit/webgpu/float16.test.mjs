@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS } from "../../../dist/execution/comparison.js";
 import { test } from "node:test";
 import { GRADIENT_CASTS } from "../../../dist/execution/gradient-types.js";
+import { TYPED_SELECTIONS } from "../../../dist/execution/selection.js";
 import { ExecutableProgram } from "../../../dist/execution/executable-program.js";
 import { ExecutionTicket } from "../../../dist/execution/execution-ticket.js";
 import { hostTensorPayload, decodeTensorPayload } from "../../../dist/execution/tensor-payload.js";
@@ -120,16 +121,37 @@ test("half GPU dispatch owns complete output words and projects both broadcast l
   }
 });
 
+test("long receiving plans bounded partials and retains the direct path for small groups", () => {
+  const provenance = { operation: "reduce", source: "ordered-receiving-test" };
+  const limits = { maxBufferSize: 64 * 1024 ** 2, maxStorageBufferBindingSize: 64 * 1024 ** 2, maxComputeWorkgroupsPerDimension: 17 };
+  function plan(terms, bindings) {
+    const values = [[3, terms], [3, 1]].map((shape, slot) => ({ slot, storageSlot: slot, shape, dtype: "float16", device: "webgpu",
+      layout: "contiguous", source: slot ? "computed" : "binding", provenance }));
+    const computation = { kind: "reduce-ordered-f16", inputs: [0], output: 1, provenance };
+    return planKernelDispatch(computation, new ExecutableProgram(values, [computation], 1), limits, bindings);
+  }
+  assert.equal(plan(17).path, "pointwise");
+  assert.equal(plan(65539, 3).path, "pointwise");
+  const long = plan(65539, 4);
+  assert.equal(long.path, "ordered-receiving");
+  assert.equal(long.parts.dispatch.layout, "grid");
+  assert.equal(long.finish.dispatch.layout, "linear");
+  assert.equal(long.words.at(-1), 2048);
+  assert.equal(long.scratchBytes, 3 * 2048 * 4);
+});
+
 test("packed pipelines stay bounded across distinct dense and broadcast shapes", async () => {
   const device = executionDevice();
   device.limits.maxComputeWorkgroupsPerDimension = 17;
   const backend = new WebGpuBackend(device);
   try {
     assert.deepEqual(backend.capabilities.computations, [
-      "add-f32", "add-alpha-f32", "matmul-f32", "mul-f32", "add-f16", "mul-f16", "sum-f32", "reduce-f32", "expand-f32", "sum-f16", "matmul-f16", "add-bf16", "mul-bf16", "gt-f32", "where-f32", "where-then-gradient-f32", "where-else-gradient-f32", "sum-bf16", "matmul-bf16",
+      "add-f32", "add-alpha-f32", "matmul-f32", "mul-f32", "add-f16", "mul-f16", "sum-f32", "reduce-f32", "expand-f32", "sum-f16", "matmul-f16", "add-bf16", "mul-bf16", "gt-f32", "where-f32", "where-then-gradient-f32", "where-else-gradient-f32",
+      "where-then-gradient-f16", "where-else-gradient-f16", "where-then-gradient-bf16", "where-else-gradient-bf16",
+      "reduce-ordered-f32", "reduce-ordered-f16", "reduce-ordered-bf16", "sum-bf16", "matmul-bf16",
       "argmax-f32", "argmax-f16", "argmax-bf16", "argmax-i32", "argmax-i64",
       "index-select-f32-i32", "index-select-f32-i64", "index-select-i32-i32", "index-select-i32-i64", "index-select-i64-i32", "index-select-i64-i64", "index-select-gradient-i32", "index-select-gradient-i64",
-      ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS,
+      ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS, ...TYPED_SELECTIONS,
     ]);
     for (const rows of [729, 3, 727, 1, 727]) {
       for (const shapes of [[[rows, 3], [rows, 3], [rows, 3]], [[rows, 1], [1, 3], [rows, 3]]]) {

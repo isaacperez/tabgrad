@@ -362,18 +362,20 @@ rank-zero tensors, empty dimensions and broadcasting:
 | Operation | Inputs → result | Behavior |
 | --- | --- | --- |
 | `torch.gt`, `Tensor.gt` and `greater` | Two tensors or one tensor and one wrapped Python number → bool | Select a common comparison type from the admitted operands. False if either operand is NaN. Both zero signs compare equal. Even tracked operands produce an untracked result with zero derivative edges. JavaScript exposes `Tensor.gt(other)` for tensor operands. |
-| `torch.where(condition, input, other)` | `bool, float32, float32 → float32` | Broadcast the three operands and select the stored value from the chosen branch. Preserve its signed zero, finite value, infinity or NaN classification. NaN payload identity is outside this contract. JavaScript exposes `RuntimeSession.where(condition, input, other)`. |
+| `torch.where(condition, input, other)` | Bool condition and two tensor or scalar branches → promoted branch dtype | Broadcast the three shapes. Read the selected branch and convert its element directly to the result dtype. JavaScript exposes the three-tensor form via `RuntimeSession.where(condition, input, other)`. |
 
 Comparison uses the typed admission rules above. Rank-zero tensor operands
 keep their storage and category. A wrapped Python number is converted at
 admission and captured with the computation, without a scalar tensor
 allocation. Each backend compares using its selected readers and writes the
-boolean mask directly. The selection contract here still has float32
-tensor branches. Selection scalar overloads, other branch types, deprecated
-byte conditions, and one-argument `where` have their own contracts.
-Destination-writing overloads, cross-device forms and mutation are separate.
+boolean mask directly. Selection uses the same tensor promotion rules.
+Python numbers keep their wrapped category during admission and become
+single-element payloads in the resolved dtype on the condition's device.
+Regular tensors are converted in the selected kernel reader without a
+converted backing. Byte conditions, one-argument `where`, destination
+overloads and cross-device forms have separate contracts.
 
-For float32 branch gradients, capture the mask as a saved value with no
+For floating-point branch gradients, capture the mask as a saved value with no
 derivative edge. It remains available after its public handle closes. Later
 changes to the comparison inputs or branches do not enter the saved mask.
 For each tracked branch, select the incoming seed or positive zero and then
@@ -381,13 +383,20 @@ receive that contribution into the original branch shape. The selection
 preserves a selected negative zero and isolates an unselected NaN. Both
 contributions accumulate when the branches share an input. Apply the current
 first-order gradient lifetime and reservation rules to local contributions and
-receiving reductions. Exact-shape receiving performs no sum. Receiving that
-changes shape uses the existing
-[backend-specific group sum](broadcasting.md#numerical-meaning-of-each-receiving-group), including
-projections that remove a singleton axis. For example, for a true mask of
-shape `[4]` and a branch of shape `[1]`, the float32 seed
-`[1e20, 1, -1e20, 1]` produces a branch gradient of 1 in the pinned PyTorch
-reference, 0 on CPU and 2 on WebGPU under these receiving rules.
+receiving reductions. Exact-shape receiving performs no sum. When both
+branches entered as float32 tensors, shape-changing reception retains the
+[backend-specific group sum](broadcasting.md#numerical-meaning-of-each-receiving-group).
+Other signatures, including Python scalar forms, use the dense contiguous
+sum order of [PyTorch 2.14 CPU on Apple Silicon](https://github.com/isaacperez/tabgrad/issues/569#issuecomment-7436701580)
+with one thread. Both Tabgrad devices route the seed in the output dtype,
+use the reference binary32 association and round at the output dtype before
+conversion to the receiver dtype. Rank-only projection performs a sum.
+Separate reduced axes accumulate in binary32 before the compact store.
+For long reductions, WebGPU can dispatch independent cascade blocks or
+separate reduced components in parallel. A second dispatch combines the
+bounded partials in the same order as the direct kernel.
+Native PyTorch can use a different numerical order with another backend,
+layout or architecture.
 
 One canonical descriptor owns the byte encoding, with 0 or 1 per element.
 CPU stores those bytes directly. WebGPU addresses four elements per

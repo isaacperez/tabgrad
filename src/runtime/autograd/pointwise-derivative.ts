@@ -1,13 +1,14 @@
 import { receivingGeometry, type BroadcastGeometry, type ReceivingGeometry } from "../../execution/broadcast-geometry.js";
 import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
-import type { DerivativeOperations, DerivativeRecipe } from "./derivative-history.js";
+import type { DerivativeOperations, DerivativeRecipe, ReceivingRule } from "./derivative-history.js";
 import { equalTensorShapes } from "../tensor-shape.js";
 import { requireDerivativeResources, type DerivativeResources, type DerivativeCapturePolicy } from "./derivative-resources.js";
 import { hasCanonicalDerivativeControls } from "./derivative-recipes.js";
 
 /** Bind immutable family geometry, leaving saved-value scheduling with history. */
-export function pointwiseDerivative(local: DerivativeRecipe, geometry: BroadcastGeometry, aliasesIncoming = false): DerivativeRecipe {
-  return new PointwiseDerivative(local, geometry, aliasesIncoming);
+export function pointwiseDerivative(local: DerivativeRecipe, geometry: BroadcastGeometry, aliasesIncoming = false,
+  receivingRule: ReceivingRule = "standard"): DerivativeRecipe {
+  return new PointwiseDerivative(local, geometry, aliasesIncoming, receivingRule);
 }
 
 /** One immutable binding, with shared methods and no per-edge resource records. */
@@ -17,7 +18,7 @@ class PointwiseDerivative implements DerivativeRecipe {
   readonly consumesHistory: boolean;
   readonly pointwise: NonNullable<DerivativeRecipe["pointwise"]>;
 
-  constructor(local: DerivativeRecipe, geometry: BroadcastGeometry, aliasesIncoming: boolean) {
+  constructor(local: DerivativeRecipe, geometry: BroadcastGeometry, aliasesIncoming: boolean, receivingRule: ReceivingRule) {
     this.resources = requireDerivativeResources(local, geometry.operands.length);
     if (aliasesIncoming && this.resources.localBackings !== 0) {
       throw new TabgradError("UNSUPPORTED_GRADIENT", "An incoming alias cannot declare local numerical backings.");
@@ -25,7 +26,7 @@ class PointwiseDerivative implements DerivativeRecipe {
     this.#local = local;
     this.consumesHistory = local.consumesHistory === true;
     const receivers = Object.freeze(geometry.operands.map((_operand, position) => receivingGeometry(geometry, position)));
-    this.pointwise = Object.freeze({ geometry, receivers, aliasesIncoming });
+    this.pointwise = Object.freeze({ geometry, receivers, aliasesIncoming, receivingRule });
     Object.freeze(this);
   }
 
@@ -50,7 +51,7 @@ class PointwiseDerivative implements DerivativeRecipe {
       if (!equalTensorShapes(shapeOf(contribution), geometry.shape)) throw new TabgradError("SHAPE_MISMATCH", "A local pointwise derivative must have the complete output shape.");
       if (projection.exact) result = contribution;
       else {
-        result = receive(contribution, projection);
+        result = receive(contribution, projection, this.pointwise.receivingRule);
         if (result === incoming) throw new TabgradError("INVALID_TENSOR", "Receiving reduction cannot return its borrowed seed.");
         owned.add(result);
         if (!equalTensorShapes(shapeOf(result), shape)) throw new TabgradError("SHAPE_MISMATCH", "A received contribution must have the complete input shape.");

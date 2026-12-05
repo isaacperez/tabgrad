@@ -1,4 +1,4 @@
-import type { TensorDType } from "../shared/tensor-dtype.js";
+import { TENSOR_DTYPES, type TensorDType } from "../shared/tensor-dtype.js";
 
 type PromotionDType = TensorDType | "uint8" | "int8" | "int16";
 type OperandCategory = "dimensional" | "rank-zero" | "wrapped";
@@ -34,4 +34,14 @@ export function promotePair(left: PromotionOperand<PromotionDType>, right: Promo
 
 export function tensorPromotionOperand(tensor: { readonly dtype: TensorDType; readonly shape: readonly number[] }): PromotionOperand<TensorDType> {
   return { dtype: tensor.dtype, category: tensor.shape.length === 0 ? "rank-zero" : "dimensional" };
+}
+
+export function* tensorPromotionSignatures() {
+  const dtypes = Object.keys(TENSOR_DTYPES) as TensorDType[];
+  const categories = ["rank-zero", "dimensional"] as const;
+  for (const left of dtypes) for (const right of dtypes) {
+    for (const l of categories) for (const r of categories) {
+      yield { left, right, common: promotePair({ dtype: left, category: l }, { dtype: right, category: r }) };
+    }
+  }
 }

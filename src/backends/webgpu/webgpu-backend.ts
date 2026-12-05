@@ -181,7 +181,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     }
     return program.computations.map(computation => {
       try {
-        const plan = planKernelDispatch(computation, program, this.#limits);
+        const plan = planKernelDispatch(computation, program, this.#limits, this.#device.limits.maxStorageBuffersPerShaderStage);
         if (plan.path === "pointwise"
           && this.#device.limits.maxStorageBuffersPerShaderStage < plan.pipeline.minimumStorageBindings) {
           throw new TabgradError("BACKEND_CAPABILITY_MISMATCH", "Unsupported WebGPU broadcast bindings.");
@@ -349,6 +349,14 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
         this.#encodeReceiving(encoder, inputs[0]!, output, storage, plan);
         return;
       }
+      if (plan.path === "ordered-receiving") {
+        const scratch = this.#allocate(plan.scratchBytes, GPUBufferUsage.STORAGE);
+        storage.created.add(scratch);
+        const geometry = this.#uploadParameters(plan.words, GPUBufferUsage.STORAGE, storage);
+        this.#encodeStorageStage(encoder, [inputs[0]!, scratch, geometry], plan.parts);
+        this.#encodeStorageStage(encoder, [inputs[0]!, output, scratch, geometry], plan.finish);
+        return;
+      }
       if (plan.path === "pointwise") {
         this.#encodePointwise(encoder, inputs, output, storage, plan);
         return;
@@ -512,14 +520,19 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
 
   #encodePointwise(encoder: GPUCommandEncoder, inputs: readonly GpuAllocation[], output: GpuAllocation,
     storage: GpuInvocationStorage, plan: Extract<KernelDispatchPlan, { path: "pointwise" }>): void {
-    const pipeline = this.#pipelines.get(plan.pipeline.key);
-    if (pipeline === undefined) throw new Error("Broadcast computation was not prepared.");
     const parameters = this.#uploadParameters(plan.words, GPUBufferUsage.STORAGE, storage);
-    const entries = [...inputs, output, parameters].map((allocation, binding) => ({ binding, resource: { buffer: allocation.buffer } }));
+    this.#encodeStorageStage(encoder, [...inputs, output, parameters], plan);
+  }
+
+  #encodeStorageStage(encoder: GPUCommandEncoder, allocations: readonly GpuAllocation[],
+    stage: { readonly pipeline: PipelineSelection; readonly dispatch: LinearDispatch }): void {
+    const pipeline = this.#pipelines.get(stage.pipeline.key);
+    if (pipeline === undefined) throw new Error("Buffered computation was not prepared.");
+    const entries = allocations.map((allocation, binding) => ({ binding, resource: { buffer: allocation.buffer } }));
     const bindGroup = this.#device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
     const pass = encoder.beginComputePass();
     pass.setPipeline(pipeline); pass.setBindGroup(0, bindGroup);
-    pass.dispatchWorkgroups(plan.dispatch.x, plan.dispatch.y, plan.dispatch.z); pass.end();
+    pass.dispatchWorkgroups(stage.dispatch.x, stage.dispatch.y, stage.dispatch.z); pass.end();
     this.#kernelCalls++;
   }
 

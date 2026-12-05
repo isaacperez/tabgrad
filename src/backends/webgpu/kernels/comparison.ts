@@ -2,7 +2,7 @@ import type { ScalarComparison, TensorComparison } from "../../../execution/comp
 import type { TensorDType } from "../../../shared/tensor-dtype.js";
 import { invocationEntry, type LinearDispatchLayout } from "../linear-dispatch.js";
 import { pointwiseElementIndices, WEBGPU_POINTWISE_WORKGROUP_SIZE } from "./broadcast.js";
-import { ComparisonShaderFormats } from "./comparison-conversion.js";
+import { ShaderTensorFormats } from "./typed-conversion.js";
 import { BOOL_VALUES_PER_WORD } from "./packed-words.js";
 
 const greaterFloat = `
@@ -43,7 +43,7 @@ export function createTypedGreaterSource(signature: TensorComparison | ScalarCom
   const entry = invocationEntry(layout, WEBGPU_POINTWISE_WORKGROUP_SIZE);
   const scalar = signature.form === "scalar";
   const output = scalar ? 1 : 2;
-  const formats = new ComparisonShaderFormats();
+  const formats = new ShaderTensorFormats();
   let operands: readonly [string, string];
   let scalarValue = "";
   if (scalar) {

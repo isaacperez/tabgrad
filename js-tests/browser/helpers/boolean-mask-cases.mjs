@@ -38,6 +38,57 @@ export async function checkJavaScriptBooleanMask(session, device, grid) {
     for (const tensor of [emptyMask, rankZero, empty, zero, scalar]) tensor.close();
   }
   await checkJavaScriptSelection(session, device, grid);
+  if (!grid) await checkLongReceiving(session, device);
+}
+
+async function checkLongReceiving(session, device) {
+  // Pinned PyTorch CPU outputs. Sparse values straddle complete cascade
+  // blocks, block carries and the scalar tail at 65,539 terms.
+  const terms = 65539, tiny = 2 ** -24, dtype = "float16", high = 65504;
+  const positive = [0, 15, 31, 64, 256, 32767];
+  const negative = [7, 16, 63, 128, 1024, 65535];
+  const residual = [1, 8, 17, 32, 127, 255, 1023, 32768, 65536, 65538];
+  for (const [trailing, groups] of [[true, 3], [false, 17]]) {
+    const shape = trailing ? [groups, terms] : [terms, groups];
+    const receiver = trailing ? [groups, 1] : [1, groups];
+    const size = groups * terms;
+    const data = new Float32Array(size);
+    for (const [offsets, value] of [[positive, high], [negative, -high], [residual, tiny]]) {
+      for (const offset of offsets) for (let group = 0; group < groups; group++) {
+        data[trailing ? group * terms + offset : offset * groups + group] = value;
+      }
+    }
+    const expected = trailing ? Array(groups).fill(4 * tiny) : [...Array(16).fill(2 * tiny), 5 * tiny];
+    await assertLongReceiving(session, device, dtype, shape, receiver, data, expected);
+  }
+  // Keep the middle dimension. The two profiles exercise full components
+  // and block splitting within each component, with different scalar tails.
+  for (const [outer, inner, expected] of [[17, 2049, 34 * tiny], [2, 32771, 4 * tiny]]) {
+    const data = new Float32Array(2 * outer * inner);
+    for (let base = 0; base < data.length; base += inner) {
+      for (const [index, value] of [[0, high], [1, tiny], [4, -high], [inner - 1, tiny]]) data[base + index] = value;
+    }
+    await assertLongReceiving(session, device, dtype, [outer, 2, inner], [1, 2, 1], data, [expected, expected]);
+  }
+}
+
+async function assertLongReceiving(session, device, dtype, shape, receiver, data, expected) {
+  const subject = session.tensor(new Float32Array(expected.length), { shape: receiver, dtype, device, requiresGrad: true });
+  const seed = session.tensor(data, { shape, dtype, device });
+  const mask = session.tensor([true], { shape: [], dtype: "bool", device });
+  const fallback = session.tensor(new Uint8Array(data.length), { shape, dtype: "bool", device });
+  const result = session.where(mask, subject, fallback);
+  const [grad] = session.grad(result, [subject], seed);
+  try {
+    const before = session.diagnostics();
+    const observed = await grad.toArray();
+    if (observed.length !== expected.length || !expected.every((value, i) => observed[i] === value)) {
+      throw Error("Long receiving changed the PyTorch association");
+    }
+    if (device === "webgpu" && session.diagnostics().webgpu.kernelCalls - before.webgpu.kernelCalls !== 3) {
+      throw Error("Long receiving did not use both GPU passes");
+    }
+  } finally { for (const tensor of [grad, result, fallback, mask, seed, subject]) tensor.close(); }
 }
 
 async function checkJavaScriptSelection(session, device, grid) {
@@ -99,6 +150,56 @@ async function checkJavaScriptSelection(session, device, grid) {
     }
   } finally {
     for (const tensor of [dx, dy, incoming, output, x, y, keep]) tensor.close();
+  }
+
+  const mask3 = session.tensor([true, false, true], { dtype: "bool", device });
+  const int = session.tensor([2n ** 62n + 1n, -5n, -6n], { dtype: "int64", device });
+  const small = session.tensor([-7], { dtype: "int32", shape: [], device });
+  const exact = session.where(mask3, int, small);
+  try {
+    const data = await exact.toArray({ format: "typed" });
+    if (exact.dtype !== "int64" || data[0] !== 2n ** 62n + 1n || data[1] !== -7n || data[2] !== -6n) {
+      throw Error("Typed where lost exact int64 bits");
+    }
+  } finally {
+    for (const tensor of [exact, mask3, int, small]) tensor.close();
+  }
+  // Pinned single-thread PyTorch CPU on Apple Silicon. Both packed formats
+  // give d in the residual column and zero in each complete 16-column group.
+  for (const [dtype, high] of [["float16", 65504], ["bfloat16", 512]]) {
+    const tiny = 2 ** -24, columns = grid ? 1101 : 17;
+    const mask = session.tensor(Uint8Array.from({ length: 5 }, () => 1), { dtype: "bool", shape: [5, 1], device });
+    const input = session.tensor(new Float32Array(columns), { dtype, shape: [1, columns], device, requiresGrad: true });
+    const fallback = session.tensor([1], { dtype: "int32", shape: [], device });
+    const output = session.where(mask, input, fallback);
+    const seed = session.tensor(Float32Array.from({ length: 5 * columns },
+      (_, index) => [high, tiny, 0, 0, -high][Math.floor(index / columns)]), { dtype, shape: [5, columns], device });
+    const [grad] = session.grad(output, [input], seed);
+    try {
+      if (output.dtype !== dtype || grad.dtype !== dtype) throw Error("Selection lost its compact dtype");
+      const actual = await grad.toArray();
+      if (actual.length !== columns || !actual.every((value, i) => Object.is(value, i >= columns - columns % 16 ? tiny : 0))) {
+        throw Error(`Invalid PyTorch gradient order for ${dtype}`);
+      }
+    } finally { for (const tensor of [grad, seed, output, fallback, input, mask]) tensor.close(); }
+
+    const condition = session.tensor([true, false, false, true, true], { dtype: "bool", device });
+    const x = session.tensor([1, 1, 1, 1, 1], { dtype, device, requiresGrad: true });
+    const y = session.tensor([2, 2, 2, 2, 2], { dtype, device, requiresGrad: true });
+    const selected = session.where(condition, x, y);
+    const shared = session.where(condition, x, x);
+    condition.close();
+    const selectedSeed = session.tensor([-0, NaN, -Infinity, Infinity, 4], { dtype, device });
+    const finite = session.tensor([1, 2, 3, 4, 5], { dtype, device });
+    const [dx, dy] = session.grad(selected, [x, y], selectedSeed);
+    const [combined] = session.grad(shared, [x], finite);
+    try {
+      const actual = await Promise.all([dx.toArray(), dy.toArray(), combined.toArray()]);
+      const native = [[-0, 0, 0, Infinity, 4], [0, NaN, -Infinity, 0, 0], [1, 2, 3, 4, 5]];
+      if (!native.every((gradient, i) => gradient.every((value, j) => Object.is(value, actual[i][j])))) {
+        throw Error(`Invalid selected bits or shared branch gradient for ${dtype}`);
+      }
+    } finally { for (const tensor of [dx, dy, combined, selectedSeed, finite, shared, selected, x, y]) tensor.close(); }
   }
 }
 
@@ -178,12 +279,54 @@ def check_boolean_mask():
         pass
     else:
         raise AssertionError("Selection admitted a float condition")
+    select = torch.tensor([True, False], dtype=torch.bool, **options)
+    exact = torch.where(select, torch.tensor([2**62 + 1, -8], dtype=torch.int64, **options), 2**62 + 3)
+    assert exact.dtype is torch.int64 and exact.tolist() == [2**62 + 1, 2**62 + 3]
+    control = torch.where(select, True, 2**31)
+    assert control.dtype is torch.int64 and control.tolist() == [1, 2**31]
     try:
-        torch.where(scalar, a, torch.tensor([1.0], dtype=torch.float16, **options))
+        torch.where(select, torch.tensor([1, 2], dtype=torch.int32, **options), 2**31)
     except RuntimeError:
         pass
     else:
-        raise AssertionError("Selection admitted a float16 branch")
+        raise AssertionError("Selection admitted an out-of-range int32 scalar")
+    try:
+        torch.where(select, a, 1e40)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Selection admitted an out-of-range float32 scalar")
+    rounded = torch.where(select, torch.tensor([0.0, 0.0], dtype=torch.float16, **options), 1.0 + 2.0**-11 + 2.0**-30)
+    assert rounded.tolist() == [0.0, 1.0 + 2.0**-10]
+    # This scalar overload uses the pinned order even though both materialized
+    # branches are float32. The previously published tensor overload is above.
+    tracked = torch.tensor(2.0, dtype=torch.float32, requires_grad=True, **options)
+    mask = torch.tensor([True] * 4, dtype=torch.bool, **options)
+    seed = torch.tensor([2.0**30, 1.0, -(2.0**30), 1.0], dtype=torch.float32, **options)
+    assert torch.autograd.grad(torch.where(mask, tracked, 0.0), (tracked,), seed)[0].tolist() == 1.0
+    for dtype, high in [(torch.float16, 65504.0), (torch.bfloat16, 512.0)]:
+        alternating = torch.tensor([True, False, False, True, True], dtype=torch.bool, **options)
+        x = torch.tensor([1.0] * 5, dtype=dtype, requires_grad=True, **options)
+        y = torch.tensor([2.0] * 5, dtype=dtype, requires_grad=True, **options)
+        selected = torch.where(alternating, x, y)
+        shared = torch.where(alternating, x, x)
+        del alternating
+        seed = torch.tensor([-0.0, nan, -inf, inf, 4.0], dtype=dtype, **options)
+        dx, dy = torch.autograd.grad(selected, (x, y), seed)
+        assert dx.tolist() == [0.0, 0.0, 0.0, inf, 4.0] and copysign(1.0, dx.tolist()[0]) < 0
+        assert isnan(dy.tolist()[1]) and dy.tolist()[2:] == [-inf, 0.0, 0.0]
+        finite = torch.tensor([1.0, 2.0, 3.0, 4.0, 5.0], dtype=dtype, **options)
+        assert torch.autograd.grad(shared, (x,), finite)[0].tolist() == finite.tolist()
+        branch = torch.tensor([[[0.0] * 16], [[0.0] * 16]], dtype=dtype,
+                              requires_grad=True, **options).view(1, 2, 1, 16)
+        mask = torch.tensor([[[[True]]]] * 4, dtype=torch.bool, **options)
+        row = [[value] * 16 for value in [high, 2.0**-24, 0.0, 0.0, -high, 0.0]]
+        seed = torch.tensor([[row, row]] * 4, dtype=dtype, **options)
+        # A second branch fixes the full output geometry before seed admission.
+        fallback = torch.tensor([[row, row]], dtype=dtype, **options)
+        selected = torch.where(mask, branch, fallback)
+        gradient = torch.autograd.grad(selected, (branch,), seed)[0]
+        assert gradient.dtype is dtype and gradient.tolist() == [[[[4 * 2.0**-24] * 16]] * 2]
 check_boolean_mask()
 del check_boolean_mask
 `;

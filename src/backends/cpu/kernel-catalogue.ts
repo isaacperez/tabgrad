@@ -1,9 +1,10 @@
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import type { ComputationKind } from "../../execution/operation-contracts.js";
 import { GRADIENT_CASTS, gradientCast } from "../../execution/gradient-types.js";
+import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 20;
+export const CPU_MODULE_VERSION = 21;
 
 interface Capability {
   readonly name: string;
@@ -18,7 +19,7 @@ interface KernelSymbol<Name extends string = string, Arity extends number = numb
 
 const ABI_ARITY = Object.freeze({ pointwise: 4, broadcast: 5, ternaryPointwise: 5, ternaryBroadcast: 6, inputLength: 3, outputLength: 3,
   coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8,
-  typedComparison: 6, scalarComparison: 6, gradientCast: 4 } as const);
+  typedComparison: 6, scalarComparison: 6, gradientCast: 4, typedSelection: 7 } as const);
 type PointwiseLayout = "pointwise" | "ternaryPointwise";
 type SingleLayout = Exclude<keyof typeof ABI_ARITY, PointwiseLayout | "broadcast" | "ternaryBroadcast">;
 
@@ -53,6 +54,8 @@ const INDEX_SELECTION = capability("index-selection", 131072);
 const INDEX_SELECTION_GRADIENT = capability("index-selection-gradient", 262144);
 const TYPED_COMPARISON = capability("typed-comparison", 524288);
 const TYPED_GRADIENT = capability("typed-gradient", 1048576);
+const TYPED_SELECTION = capability("typed-selection", 2097152);
+const typedSelectionKernel = kernel("typedSelection", "tabgrad_where_typed", TYPED_SELECTION);
 const gradientCastKernel = kernel("gradientCast", "tabgrad_gradient_cast", TYPED_GRADIENT);
 const typedComparisonKernel = kernel("typedComparison", "tabgrad_gt_typed", TYPED_COMPARISON);
 const scalarComparisonKernel = kernel("scalarComparison", "tabgrad_gt_scalar", TYPED_COMPARISON);
@@ -60,6 +63,10 @@ const selectU32I32 = kernel("indexSelection", "tabgrad_index_select_u32_i32", IN
 const selectU32I64 = kernel("indexSelection", "tabgrad_index_select_u32_i64", INDEX_SELECTION);
 const selectU64I32 = kernel("indexSelection", "tabgrad_index_select_u64_i32", INDEX_SELECTION);
 const selectU64I64 = kernel("indexSelection", "tabgrad_index_select_u64_i64", INDEX_SELECTION);
+const whereThen16 = pointwise("tabgrad_where_then_gradient_u16", TYPED_SELECTION,
+  "tabgrad_broadcast_where_then_gradient_u16", TYPED_SELECTION);
+const whereElse16 = pointwise("tabgrad_where_else_gradient_u16", TYPED_SELECTION,
+  "tabgrad_broadcast_where_else_gradient_u16", TYPED_SELECTION);
 
 // Every CPU specialization declares its external symbols and calling layout here.
 const declarations = Object.freeze({
@@ -70,6 +77,9 @@ const declarations = Object.freeze({
   "expand-f32": kernel("outputLength", "tabgrad_expand_f32", capability("expand-f32", 8)),
   "matmul-f32": kernel("matrix", "tabgrad_matmul_f32", capability("matmul-f32", 32)),
   "reduce-f32": kernel("receiving", "tabgrad_receive_f32", capability("reduce-f32", 128)),
+  "reduce-ordered-f32": kernel("receiving", "tabgrad_receive_ordered_f32", TYPED_SELECTION),
+  "reduce-ordered-f16": kernel("receiving", "tabgrad_receive_ordered_f16", TYPED_SELECTION),
+  "reduce-ordered-bf16": kernel("receiving", "tabgrad_receive_ordered_bf16", TYPED_SELECTION),
   "add-f16": pointwise("tabgrad_add_f16", POINTWISE_FLOAT16, "tabgrad_broadcast_add_f16", POINTWISE_FLOAT16),
   "mul-f16": pointwise("tabgrad_mul_f16", POINTWISE_FLOAT16, "tabgrad_broadcast_mul_f16", POINTWISE_FLOAT16),
   "sum-f16": kernel("inputLength", "tabgrad_sum_f16", capability("sum-f16", 512)),
@@ -83,6 +93,10 @@ const declarations = Object.freeze({
     "tabgrad_broadcast_where_then_gradient_f32", POINTWISE_WHERE),
   "where-else-gradient-f32": pointwise("tabgrad_where_else_gradient_f32", POINTWISE_WHERE,
     "tabgrad_broadcast_where_else_gradient_f32", POINTWISE_WHERE),
+  "where-then-gradient-f16": whereThen16,
+  "where-else-gradient-f16": whereElse16,
+  "where-then-gradient-bf16": whereThen16,
+  "where-else-gradient-bf16": whereElse16,
   "sum-bf16": kernel("inputLength", "tabgrad_sum_bf16", capability("sum-bf16", 4096)),
   "matmul-bf16": kernel("matrix", "tabgrad_matmul_bf16", capability("matmul-bf16", 8192)),
   "argmax-f32": kernel("axisReduction", "tabgrad_argmax_f32", ARGMAX),
@@ -102,11 +116,11 @@ const declarations = Object.freeze({
 
 export const CPU_COMPUTATIONS: readonly ComputationKind[] = Object.freeze([
   ...Object.keys(declarations) as (keyof typeof declarations)[],
-  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS,
+  ...TENSOR_COMPARISONS.filter(kind => kind !== "gt-f32"), ...SCALAR_COMPARISONS, ...GRADIENT_CASTS, ...TYPED_SELECTIONS,
 ]);
 
 type RegisteredKernel = (typeof declarations)[keyof typeof declarations] | typeof typedComparisonKernel
-  | typeof scalarComparisonKernel | typeof gradientCastKernel;
+  | typeof scalarComparisonKernel | typeof gradientCastKernel | typeof typedSelectionKernel;
 const catalogue: Readonly<Partial<Record<ComputationKind, RegisteredKernel>>> = declarations;
 
 export function cpuKernel(kind: ComputationKind): RegisteredKernel | undefined {
@@ -115,11 +129,12 @@ export function cpuKernel(kind: ComputationKind): RegisteredKernel | undefined {
   if (tensorComparison(kind) !== undefined) return typedComparisonKernel;
   if (scalarComparison(kind) !== undefined) return scalarComparisonKernel;
   if (gradientCast(kind) !== undefined) return gradientCastKernel;
+  if (typedSelection(kind) !== undefined) return typedSelectionKernel;
   return undefined;
 }
 
 const kernelSymbols = new Set<KernelSymbol>();
-for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel, gradientCastKernel]) {
+for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel, gradientCastKernel, typedSelectionKernel]) {
   if ("dense" in declaration) {
     kernelSymbols.add(declaration.dense);
     kernelSymbols.add(declaration.broadcast);

@@ -2,6 +2,8 @@ import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
 import { compareTensorScalar, getTensorIncomingIdentity, isTensorExposureOpen, acquireGradientExposure, gradientExposureNeedsCompletion, completeGradientExposure, getRecordingMode, enterNoGradScope, restoreRecordingMode, observeTensorSynchronously, completeRuntimeSession, shouldWarnUnretainedGradient, finalizeTensorExposure, registerOptimizerLease, isOptimizableParameter, type RuntimeSession, type Tensor } from "../../runtime/runtime.js";
 import type { OptimizerLease } from "../../runtime/optimizer-lease.js";
 import type { ScalarComparison, ScalarSource } from "../../execution/comparison.js";
+import { decodeScalar } from "../../execution/wrapped-scalar.js";
+import { selectTensorScalars } from "../../runtime/runtime.js";
 import type { TensorDevice } from "../../execution/backend.js";
 import { TENSOR_DTYPES, tensorDType, type PythonNumericInput, type TensorDType, type TensorObservation } from "../../shared/tensor-dtype.js";
 
@@ -54,6 +56,12 @@ export class PythonRuntimeBridge {
 
   where(condition: Tensor, input: Tensor, other: Tensor): Tensor {
     return this.session.where(condition, input, other);
+  }
+
+  whereScalars(condition: Tensor, left: Tensor | null, right: Tensor | null,
+    leftSource: ScalarSource, leftLow: number, leftHigh: number, rightSource: ScalarSource, rightLow: number, rightHigh: number): Tensor {
+    return selectTensorScalars(this.session, condition, left ?? decodeScalar(leftSource, leftLow, leftHigh),
+      right ?? decodeScalar(rightSource, rightLow, rightHigh));
   }
 
   registerSGD(groups: readonly (readonly Tensor[])[]): OptimizerLease {

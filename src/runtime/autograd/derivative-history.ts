@@ -5,10 +5,13 @@ import { requireDerivativeResources, type DerivativeResources } from "./derivati
 import type { TensorDType } from "../../shared/tensor-dtype.js";
 
 /** A canonical operation supplies its saved-operand selection and local VJP. */
+export type ReceivingRule = "standard" | "pytorch";
+
 export interface DerivativeRecipe {
   readonly resources: DerivativeResources;
   readonly consumesHistory?: boolean;
-  readonly pointwise?: Readonly<{ geometry: BroadcastGeometry; receivers: readonly ReceivingGeometry[]; aliasesIncoming: boolean }>;
+  readonly pointwise?: Readonly<{ geometry: BroadcastGeometry; receivers: readonly ReceivingGeometry[];
+    aliasesIncoming: boolean; receivingRule: ReceivingRule }>;
   savedOperands(position: number): readonly number[];
   apply<Value, Gradient>(
     incoming: Gradient, saved: readonly Value[], shape: readonly number[],
@@ -74,7 +77,7 @@ function derivativePriority<Value>(node: DerivativeNode<Value>): number {
 /** Numerical and handle ownership stays with the runtime's ordinary admission path. */
 export interface DerivativeOperations<Value, Gradient> {
   shape?(value: Gradient): readonly number[];
-  receive?(value: Gradient, projection: ReceivingGeometry): Gradient;
+  receive?(value: Gradient, projection: ReceivingGeometry, rule: ReceivingRule): Gradient;
   normalize?(value: Gradient, dtype: TensorDType): Gradient;
   borrow(value: Value): Gradient;
   clone(value: Gradient, shape: readonly number[]): Gradient;

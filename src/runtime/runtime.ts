@@ -26,13 +26,14 @@ import { GRADIENT_CASTS, gradientCastKind, isCompactGradientDType, isGradientDTy
   from "../execution/gradient-types.js";
 import { WebGpuBackend, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "../backends/webgpu/webgpu-backend.js";
 export type { TensorDevice } from "../execution/backend.js";
-import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type DerivativeRecipe } from "./autograd/derivative-history.js";
+import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type DerivativeRecipe, type ReceivingRule } from "./autograd/derivative-history.js";
 import { COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE, IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, MATMUL_DERIVATIVE, SUM_DERIVATIVE, WHERE_DERIVATIVE, IndexSelectionDerivative, hasCanonicalDerivativeControls } from "./autograd/derivative-recipes.js";
 import { MatrixShapeError } from "../execution/matrix-geometry.js";
 import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry.js";
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, resolveScalarComparison, tensorComparisonKind,
   type ScalarComparison, type ScalarSource } from "../execution/comparison.js";
 import { indexSelectionGeometry } from "../execution/index-selection.js";
+import { encodeSelectionScalar, selectionKind, selectionScalarType, type TypedSelectionKind, type WrappedSelectionOperand } from "../execution/selection.js";
 import { BroadcastCapacityError, type BroadcastGeometry, type ReceivingGeometry } from "../execution/broadcast-geometry.js";
 import { pointwiseDerivative, hasCanonicalPointwiseControls } from "./autograd/pointwise-derivative.js";
 import { planDerivativeResources } from "./autograd/derivative-resource-plan.js";
@@ -284,6 +285,8 @@ interface RuntimeSessionAccess {
   readonly observeSynchronously: (state: TensorState, format: ObservationFormat) => TensorObservation;
   readonly binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => Tensor;
   readonly compareScalar: (tensor: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number) => Tensor;
+  readonly selectScalars: (condition: TensorState, left: TensorState | WrappedSelectionOperand,
+    right: TensorState | WrappedSelectionOperand) => Tensor;
   readonly ownership: () => RuntimeOwnership;
   readonly semanticOwnership: () => RuntimeSemanticOwnership;
   readonly copy: (destination: TensorState, source: unknown) => void;
@@ -848,6 +851,11 @@ for (const kind of Object.keys(COMPUTATION_SIGNATURES) as ComputationKind[]) {
 const RECEIVE_OPERATION: NumericalOperationDefinition = Object.freeze({
   name: "reduce", provenanceSource: "DerivativeHistory.receive", loweredKind: "reduce-f32", pure: true,
 });
+const orderedReceivingOperations = {
+  float32: Object.freeze({ ...RECEIVE_OPERATION, loweredKind: "reduce-ordered-f32" }),
+  float16: Object.freeze({ ...RECEIVE_OPERATION, loweredKind: "reduce-ordered-f16" }),
+  bfloat16: Object.freeze({ ...RECEIVE_OPERATION, loweredKind: "reduce-ordered-bf16" }),
+} as const;
 
 const GRADIENT_CAST_OPERATIONS = new Map(GRADIENT_CASTS.map(kind => [kind, Object.freeze({
   name: "gradient-cast", provenanceSource: "DerivativeHistory.cast", loweredKind: kind, pure: true,
@@ -856,13 +864,18 @@ const GRADIENT_CAST_OPERATIONS = new Map(GRADIENT_CASTS.map(kind => [kind, Objec
 const WHERE_OPERATION = Object.freeze({
   name: "where", provenanceSource: "RuntimeSession.where", loweredKind: "where-f32", pure: true,
 } as const satisfies NumericalOperationDefinition);
-const WHERE_GRADIENT_OPERATIONS = Object.freeze({
-  then: Object.freeze({ name: "where-mask-gradient", provenanceSource: "DerivativeHistory.where",
-    loweredKind: "where-then-gradient-f32", pure: true } as const),
-  else: Object.freeze({ name: "where-mask-gradient", provenanceSource: "DerivativeHistory.where",
-    loweredKind: "where-else-gradient-f32", pure: true } as const),
-} satisfies Record<string, NumericalOperationDefinition>);
-type SelectionOperation = typeof WHERE_OPERATION | (typeof WHERE_GRADIENT_OPERATIONS)[keyof typeof WHERE_GRADIENT_OPERATIONS];
+type MaskGradientKind = `where-${"then" | "else"}-gradient-${"f32" | "f16" | "bf16"}`;
+type SelectionOperation = NumericalOperationDefinition & {
+  readonly loweredKind: "where-f32" | TypedSelectionKind | MaskGradientKind;
+};
+const MASK_GRADIENT_SUFFIX = { float32: "f32", float16: "f16", bfloat16: "bf16" } as const;
+const maskGradientOperations = new Map<MaskGradientKind, SelectionOperation>();
+for (const suffix of Object.values(MASK_GRADIENT_SUFFIX)) for (const branch of ["then", "else"] as const) {
+  const loweredKind = `where-${branch}-gradient-${suffix}` as const;
+  maskGradientOperations.set(loweredKind, Object.freeze({
+    name: "where-mask-gradient", provenanceSource: "DerivativeHistory.where", loweredKind, pure: true,
+  }));
+}
 
 /** Canonical metadata admission; a view introduces no numerical dependency. */
 class ViewOperationDefinition {
@@ -995,6 +1008,8 @@ export class RuntimeSession {
       ownership: () => this.#ownership(),
       compareScalar: (tensor: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number) =>
         this.#compareScalar(tensor, side, source, low, high),
+      selectScalars: (condition: TensorState, left: TensorState | WrappedSelectionOperand,
+        right: TensorState | WrappedSelectionOperand) => this.#selectScalars(condition, left, right),
       semanticOwnership: () => this.#semanticOwnership(),
       copy: (destination: TensorState, source: unknown) => this.#copy(destination, source),
       sum: (source: TensorState) => this.#sum(source),
@@ -1313,23 +1328,55 @@ export class RuntimeSession {
     return previous;
   }
 
-  /** Select from two float32 tensors with a broadcast-compatible boolean mask. */
+  /** Select from two tensors with a broadcast-compatible boolean mask. */
   where(condition: Tensor, input: Tensor, other: Tensor): Tensor {
     this.#assertOpen();
     if (arguments.length !== 3) throw new TypeError("RuntimeSession.where() requires exactly three tensor arguments.");
-    const mask = requireTensorState(condition);
-    const left = requireTensorState(input);
-    const right = requireTensorState(other);
+    return this.#select(requireTensorState(condition), requireTensorState(input), requireTensorState(other));
+  }
+
+  #select(mask: TensorState, left: TensorState, right: TensorState, scalarForm = false): Tensor {
     const states = [mask, left, right];
     for (const state of states) {
       assertTensorOpen(state);
       if (state.session !== this) throw new TabgradError("DIFFERENT_SESSION", "Selection inputs must belong to this session.");
     }
-    const admitted = this.#admitSelection(WHERE_OPERATION, states.map(state => state.value));
+    const loweredKind = selectionKind(left.value, right.value);
+    const definition = loweredKind === "where-f32" ? WHERE_OPERATION : { ...WHERE_OPERATION, loweredKind };
+    const admitted = this.#admitSelection(definition, states.map(state => state.value));
     const history = this.#recording && (left.requiresGrad || right.requiresGrad)
-      ? this.#history.record(admitted.outputMetadata.shape, pointwiseDerivative(WHERE_DERIVATIVE, admitted.broadcast),
-        [null, left.history, right.history], admitted.record.inputs) : null;
+      ? this.#history.record(admitted.outputMetadata.shape, pointwiseDerivative(WHERE_DERIVATIVE, admitted.broadcast,
+        false, loweredKind === "where-f32" && !scalarForm ? "standard" : "pytorch"),
+        [null, left.history, right.history], admitted.record.inputs, [], admitted.outputMetadata.dtype) : null;
     return this.#recordOperation(admitted, history);
+  }
+
+  #selectScalars(mask: TensorState, left: TensorState | WrappedSelectionOperand,
+    right: TensorState | WrappedSelectionOperand): Tensor {
+    this.#assertOpen();
+    assertTensorOpen(mask);
+    if (mask.session !== this) throw new TabgradError("DIFFERENT_SESSION", "Selection inputs must belong to this session.");
+    const tensorOperand = (candidate: TensorState | WrappedSelectionOperand) => "category" in candidate ? candidate : candidate.value;
+    const dtype = selectionScalarType(tensorOperand(left), tensorOperand(right));
+    const owned: Tensor[] = [];
+    const admit = (operand: TensorState | WrappedSelectionOperand) => {
+      if (!("category" in operand)) return operand;
+      const payload = hostTensorPayload(dtype, 1, encodeSelectionScalar(operand, dtype));
+      const handle = this.#importTensor(payload, [], mask.value.device, false);
+      owned.push(handle);
+      return requireTensorState(handle);
+    };
+    let result: Tensor | undefined, failures: unknown[] | undefined;
+    try { result = this.#select(mask, admit(left), admit(right), true); }
+    catch (error) { failures = [error]; }
+    for (const handle of owned) {
+      try { handle.close(); } catch (error) { (failures ??= []).push(error); }
+    }
+    if (failures !== undefined) {
+      try { result?.close(); } catch (error) { failures.push(error); }
+      throwCleanupFailures(failures, "Scalar selection and cleanup failed.");
+    }
+    return result!;
   }
 
   tensor(data: Iterable<number> | ArrayLike<number>, options?: TensorOptions): Tensor;
@@ -1372,16 +1419,20 @@ export class RuntimeSession {
       });
     }
     const shape = copyTensorShape(options.shape, payload.elements);
+    return this.#importTensor(payload, shape, device, options.requiresGrad === true);
+  }
+
+  #importTensor(payload: HostTensorPayload, shape: readonly number[], device: TensorDevice, tracked: boolean): Tensor {
     const value = new TensorValue({
       shape,
-      dtype,
+      dtype: payload.dtype,
       device,
       layout: "contiguous",
     }, null);
     this.#registerValue(value);
     this.#materializations.setHost(value, payload);
-    const handle = this.#createHandle(value, null, options.requiresGrad === true);
-    if (options.requiresGrad === true) {
+    const handle = this.#createHandle(value, null, tracked);
+    if (tracked) {
       const identity = requireTensorState(handle).identity;
       identity.entry = this.#history.leaf(value.shape, identity, value.dtype);
     }
@@ -1727,7 +1778,7 @@ export class RuntimeSession {
   #derivativeOperations(device: TensorDevice = "cpu") {
     return {
       shape: (value: Tensor) => requireTensorState(value).shape,
-      receive: (value: Tensor, projection: ReceivingGeometry) => this.#receivePointwise(value, projection),
+      receive: (value: Tensor, projection: ReceivingGeometry, rule: ReceivingRule) => this.#receivePointwise(value, projection, rule),
       normalize: (value: Tensor, dtype: TensorDType) => {
         const source = requireTensorState(value).value;
         return source.dtype === dtype ? value : this.#castGradient(source, dtype);
@@ -1737,10 +1788,12 @@ export class RuntimeSession {
       rebase: (value: Tensor, shape: readonly number[]) => this.#rebaseDerivative(value, shape),
       add: (left: Tensor, right: Tensor) => this.#combineIncoming(left, right),
       mul: (left: Tensor, right: Tensor) => this.noGrad(() => left.mul(right)),
-      selectMask: (mask: Tensor, incoming: Tensor, whenTrue: boolean) => this.#recordOperation(this.#admitSelection(
-        whenTrue ? WHERE_GRADIENT_OPERATIONS.then : WHERE_GRADIENT_OPERATIONS.else,
-        [requireTensorState(mask).value, requireTensorState(incoming).value],
-      )),
+      selectMask: (mask: Tensor, incoming: Tensor, whenTrue: boolean) => {
+        const seed = requireTensorState(incoming).value;
+        if (!isGradientDType(seed.dtype)) throw new TabgradError("UNSUPPORTED_GRADIENT", "Selection requires a floating gradient.");
+        const kind = `where-${whenTrue ? "then" : "else"}-gradient-${MASK_GRADIENT_SUFFIX[seed.dtype]}` as const;
+        return this.#recordOperation(this.#admitSelection(maskGradientOperations.get(kind)!, [requireTensorState(mask).value, seed]));
+      },
       indexSelectionGradient: (incoming: Tensor, indices: Tensor, shape: readonly number[], axis: number) =>
         this.#indexSelectionGradient(incoming, indices, shape, axis),
       matmul: (left: Tensor, right: Tensor, transpose: "left" | "right") => this.noGrad(() => this.#binary(
@@ -1767,12 +1820,14 @@ export class RuntimeSession {
     };
   }
 
-  #receivePointwise(value: Tensor, projection: ReceivingGeometry): Tensor {
+  #receivePointwise(value: Tensor, projection: ReceivingGeometry, rule: ReceivingRule): Tensor {
     const state = requireTensorState(value);
     const inputs = [state.value];
-    const dtype = this.#requireComputation(inputs, RECEIVE_OPERATION);
+    const definition = rule === "pytorch" && isGradientDType(state.value.dtype)
+      ? orderedReceivingOperations[state.value.dtype] : RECEIVE_OPERATION;
+    const dtype = this.#requireComputation(inputs, definition);
     this.#checkCapturedAdmission(inputs, projection.shape, 0, dtype);
-    const base = this.#recordOperation({ record: new OperationRecord(RECEIVE_OPERATION, inputs),
+    const base = this.#recordOperation({ record: new OperationRecord(definition, inputs),
       outputMetadata: { shape: projection.shape, dtype, device: state.value.device, layout: state.value.layout } });
     if (equalTensorShapes(projection.shape, projection.originalShape)) return base;
     // Scalars are plain; non-scalar rank restoration has a fresh no-grad base.
@@ -2331,7 +2386,7 @@ export class RuntimeSession {
     }
     const outputMetadata = { shape: broadcast.shape, dtype, device, layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, broadcast.shape);
+    this.#checkCapturedAdmission(inputs, broadcast.shape, 0, dtype);
     return { broadcast, record: new OperationRecord(definition, inputs), outputMetadata };
   }
 
@@ -3150,6 +3205,13 @@ export function compareTensorScalar(session: RuntimeSession, handle: unknown, si
   const state = requireTensorState(handle);
   if (state.session !== session) throw new TabgradError("DIFFERENT_SESSION", "Comparison requires a tensor from this session.");
   return runtimeSessionAccess(session).compareScalar(state, side, source, low, high);
+}
+
+/** @internal Admit managed Python scalar branches on the condition's device. */
+export function selectTensorScalars(session: RuntimeSession, condition: Tensor,
+  left: Tensor | WrappedSelectionOperand, right: Tensor | WrappedSelectionOperand): Tensor {
+  return runtimeSessionAccess(session).selectScalars(requireTensorState(condition),
+    "category" in left ? left : requireTensorState(left), "category" in right ? right : requireTensorState(right));
 }
 
 /** @internal Observe an opaque handle through its owning session's common request path. */

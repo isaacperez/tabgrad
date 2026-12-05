@@ -120,6 +120,61 @@ for (const forceVariant of ["scalar", "simd128"]) {
   });
 }
 
+test("where selects exact int64 values and preserves rank-sensitive promotion", async () => {
+  const session = createTestRuntimeSession({ manifestUrl });
+  try {
+    const mask = session.tensor([true, false, false], { dtype: "bool" });
+    const integers = session.tensor([2n ** 62n + 1n, -5n, -6n], { dtype: "int64" });
+    const scalar = session.tensor([-7], { dtype: "int32", shape: [] });
+    const selected = session.where(mask, integers, scalar);
+    assert.equal(selected.dtype, "int64");
+    for (const value of [mask, integers, scalar]) value.close();
+    assert.deepEqual(await selected.toArray({ format: "typed" }), BigInt64Array.of(2n ** 62n + 1n, -7n, -7n));
+    assert.equal(session.diagnostics().wasmToHostBytes, 24);
+    selected.close();
+    assert.equal(session.diagnostics().liveAllocationBytes, 0);
+  } finally { await session.close(); }
+});
+
+test("where casts broadcast contributions after reducing in the output dtype", async () => {
+  const session = createTestRuntimeSession({ manifestUrl });
+  try {
+    const mask = session.tensor([true, true, false], { dtype: "bool" });
+    const compact = session.tensor([0], { dtype: "float16", shape: [], requiresGrad: true });
+    const full = session.tensor([0, 0, 0], { requiresGrad: true });
+    const selected = session.where(mask, compact, full);
+    const seed = session.tensor([1 + 2 ** -11, -1, -0]);
+    mask.close();
+    const [left, right] = session.grad(selected, [compact, full], seed);
+    assert.equal(selected.dtype, "float32");
+    assert.equal(left.dtype, "float16");
+    assert.deepEqual(left.shape, []);
+    assert.deepEqual(await left.toArray(), Float32Array.of(2 ** -11));
+    assert.deepEqual(await right.toArray(), Float32Array.of(0, 0, -0));
+    for (const value of [left, right, seed, selected, compact, full]) value.close();
+    assert.equal(session.diagnostics().liveSavedValues, 0);
+    assert.equal(session.diagnostics().liveAllocationBytes, 0);
+  } finally { await session.close(); }
+});
+
+test("where charges the selected output width for pending mask captures", async () => {
+  const session = createTestRuntimeSession({ manifestUrl, updateLimits: { backingBytes: 92 } });
+  try {
+    const updated = session.tensor([1, 1, 1, 1]);
+    const thresholds = session.tensor([0, 2, 0, 2]);
+    const replacement = thresholds.add(thresholds);
+    updated.copy_(replacement);
+    const condition = updated.gt(thresholds);
+    const exact = session.tensor(new BigInt64Array(4), { dtype: "int64" });
+    const alternative = session.tensor([5n], { dtype: "int64", shape: [] });
+    assert.throws(() => session.where(condition, exact, alternative), { code: "RESOURCE_EXHAUSTED" });
+    const bools = session.tensor(new Uint8Array(8), { dtype: "bool", shape: [2, 4] });
+    const compact = session.where(condition, bools, bools);
+    assert.deepEqual(await compact.toArray({ format: "typed" }), new Uint8Array(8));
+    for (const value of [compact, bools, exact, alternative, condition, replacement, thresholds, updated]) value.close();
+  } finally { await session.close(); }
+});
+
 test("where captures the mask and accumulates gradients from repeated branches", async () => {
   const session = createTestRuntimeSession({ manifestUrl });
   try {

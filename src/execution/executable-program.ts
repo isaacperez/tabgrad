@@ -4,6 +4,7 @@ import { tensorDType, type TensorDType } from "../shared/tensor-dtype.js";
 import { assertComputationParameters, requireComputationSignature, type ComputationKind, type OperationFamily } from "./operation-contracts.js";
 import { resolveTensorType } from "./operation-types.js";
 import { normalizeAxis, type AxisReduction } from "./axis-geometry.js";
+import { selectionKind, typedSelection } from "./selection.js";
 
 export type ProgramSlot = number;
 
@@ -188,6 +189,10 @@ export class ExecutableProgram {
         if (tensorComparison(captured.kind) !== undefined
           && tensorComparisonKind(this.values[captured.inputs[0]!]!, this.values[captured.inputs[1]!]!) !== captured.kind) {
           throw new TypeError("Comparison signature requires its admitted operand categories.");
+        }
+        if (typedSelection(captured.kind) !== undefined
+          && selectionKind(this.values[captured.inputs[1]!]!, this.values[captured.inputs[2]!]!) !== captured.kind) {
+          throw new TypeError("Selection signature requires its admitted operand categories.");
         }
         const device = this.values[captured.output]!.device;
         if (device !== this.values[result]!.device
