@@ -601,9 +601,11 @@ inventory identify which parts of this contract have qualified implementations.
    source. In the pinned CPU profile, a multirank zero-element input can
    narrow a wide logical bound for `int32` indices. Tabgrad uses the full
    logical bound for both signed index types. The
-   [pinned CPU source](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/TensorAdvancedIndexing.cpp#L1562-L1584)
-   and [pinned Metal source](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/mps/operations/Indexing.mm#L674-L696)
-   explain the observed paths.
+   [pinned CPU call](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/TensorAdvancedIndexing.cpp#L1659-L1675)
+   passes the bound to a
+   [check typed to the index width](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/TensorAdvancedIndexing.cpp#L1548-L1560).
+   The [pinned Metal source](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/mps/operations/Indexing.mm#L733-L758)
+   shows the empty-output dispatch and scalar copy paths.
 
    Revisit this boundary if a caller needs a separate checked operation or an
    alternative can establish an earlier verdict while preserving the public
