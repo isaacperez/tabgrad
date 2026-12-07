@@ -266,7 +266,7 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "select-values-along-an-axis",
-      "limits": "Selects slices in index order for all six source dtypes. Indices are int32 or int64. Floating sources support first-order gradients. Index values are checked at execution.",
+      "limits": "Selects slices in index order for all six source dtypes. Indices are int32 or int64. Floating sources support first-order gradients. Tabgrad checks index values at execution, including for empty results with nonempty indices. PyTorch CPU checks values during the call.",
       "variants": [
         {"inputs":["float32","int32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
         {"inputs":["float32","int64"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},

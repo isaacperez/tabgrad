@@ -258,9 +258,17 @@ retains the source dtype, order of selection and repeated entries. Read signed
 integer results with `toArray({ format: "typed" })`. Floating-point sources support
 first-order gradients on CPU and GPU. Repeated indices add their contributions
 in index order. The rounding boundary for compact gradients depends on the
-axis, input rank and index dtype. There is no gradient for the indices. Payload bounds errors can
-surface when an observation or effect needs the selection or its gradient.
-See the [shape and bounds reference](reference/python-tensors.md#select-values-along-an-axis).
+axis, input rank and index dtype. There is no gradient for the indices.
+
+`indexSelect()` returns a tensor handle synchronously. Bad arguments fail at
+the call, including a nonempty index into an empty selected axis. If an
+admitted selection contains an out-of-range value, its asynchronous
+observation, such as `await result.toArray({ format: "typed" })`, rejects with
+`INDEX_OUT_OF_BOUNDS` on CPU or WebGPU. This also applies to an empty result
+with nonempty indices and to an observation that depends on a failed
+selection or its gradient. A dependent `copy_` can accept the write and later
+fail without publishing the invalid result. See the
+[shape and bounds reference](reference/python-tensors.md#select-values-along-an-axis).
 
 ## Select a manifest location
 
