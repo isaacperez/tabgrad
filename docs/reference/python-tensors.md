@@ -224,13 +224,26 @@ returns a scalar. The free function accepts `out=None`.
 The dimension can be a Python integer or a rank-zero int32 or int64 tensor.
 Negative dimensions count from the last axis. Tabgrad observes only the axis
 value when a scalar tensor supplies it, using the active managed Python
-entry. Every index value must be nonnegative and
-less than the length of the selected axis. Bad arguments and impossible shapes
-fail at the call. Index values are checked when an observation or an effect such
-as `copy_` needs the result. For example, `invalid.tolist()` can raise after a
-successful `index_select` call. This also applies when a different axis makes
-the output empty. The pinned PyTorch CPU exceptions determine whether an
-out-of-range value raises `IndexError` or `RuntimeError`.
+entry. Every index value must be nonnegative and less than the length of the
+selected axis. Bad arguments fail at the call, including a nonempty index into
+an empty selected axis.
+
+Tabgrad checks index values when a read such as `tolist()` or an effect such as
+`copy_` needs the result. Use `tolist()` before `copy_` if you need to catch
+the error before submitting the write. A submitted write can advance the
+destination's version and later fail without publishing the result. Reads
+through affected aliases or completion of the managed Python entry can report
+that failure.
+
+PyTorch CPU checks index values during the `index_select` call. Tabgrad uses
+the corresponding CPU exception category for an out-of-range value
+(`IndexError` or `RuntimeError`). It checks nonempty indices even if another
+axis makes the output empty, and compares `int32` and `int64` indices with
+the full logical axis length. For example, in shape `(0, 4294967298)`, index
+`2` on axis `1` is valid for both index types. The pinned PyTorch CPU path
+rejects this example with `int32` indices. See the
+[backend comparison](../architecture/typed-tensors.md#implementation-boundaries-and-realistic-alternatives)
+for the observed Metal differences.
 
 Floating-point sources support first-order gradients on CPU and GPU. If you select
 the same position more than once, its gradient adds each contribution in the

@@ -527,19 +527,16 @@ inventory identify which parts of this contract have qualified implementations.
   should identify the operation, with the invalid index position available where
   practical. Exact native wording is unnecessary. An int64 value exposed in a diagnostic
   must be exact and can be serialized as decimal text.
-- Timing of bounds errors. PyTorch CPU validates payload values during the call. Tabgrad
-  validates them when a dependent observation or effect demands execution, on both
-  backends and in both frontends, regardless of where the indices currently reside.
-  Check before any potentially invalid address. Permit private results to be computed
-  while collecting status, but do not publish new allocations or commit a payload to a
-  mutation from a failed program. Preserve prior residents, drain temporary work and
-  route effect failure through the existing writer outcome owner. A previously admitted
-  deferred writer can still fail, including observable failure on affected aliases and
-  mandatory completion. The existing writer policy can advance a target's version when
-  copy_ is admitted and block later writes in that session when a deferred source fails.
-  The failed gather must never write its invalid result into the target. Cover affected
-  and independent observations and effect targets, including copy_ and normal managed
-  completion, against that failure model.
+- Tabgrad checks index values when a dependent observation or effect demands
+  execution. This applies to both frontends and backends, regardless of whether
+  the indices come from host data or another computation. Check bounds before
+  using an index as an address. Private results can be computed while collecting
+  status. Publish allocations and complete dependent writes only after validation
+  succeeds. Preserve prior residents and drain temporary work on failure.
+  Route failure through the existing writer outcome. Admission of `copy_` can
+  advance the target's version. If the source later fails, affected aliases and
+  mandatory completion can report the failure, and subsequent writes in that
+  session can be refused. The failed gather publishes no result to the target.
 - The floating-point VJP saves the indices through the existing history owner. Only the
   source has a gradient edge, and its payload is unnecessary. The VJP validates
   the saved indices even when execution has skipped the forward gather or the
@@ -585,14 +582,36 @@ inventory identify which parts of this contract have qualified implementations.
    bound. Small physical probes verified correctness for both approaches. They did not
    select a latency or throughput winner. Choose the production dispatch strategy with
    targeted evidence in #532.
-3. **Synchronously validate every index at the Python call** would match native timing.
-   On resident GPU tensors it forces execution and a completion barrier even if the
-   output is never used. Fast-pathing only host-resident inputs creates timing
-   differences caused by internal residency. A deferred validated program lets an argmax
-   result feed selection directly. A checked internal proof may make a range status
-   unnecessary when the producer guarantees indices below a bound no greater than the
-   selected axis length. Without that proof, collect a small status at completion before
-   publishing output. No intermediate full index readback is admitted.
+3. **Check index values at execution.** This is the contract confirmed in
+   [#570](https://github.com/isaacperez/tabgrad/issues/570). A synchronous check
+   at every call would match PyTorch CPU's error timing and introduce a wait
+   for resident GPU indices. For direct JavaScript, an early GPU verdict
+   would require an asynchronous boundary. Checking only indices held on the
+   host would make the error phase depend on storage residency and require
+   tracking which values and versions remain valid there. The shared deferred
+   path lets an `argmax` result feed selection without a host read. A proven
+   range can make a separate status check unnecessary when the producer's
+   bound fits the selected axis.
+
+   PyTorch 2.14.0 on Metal reports ordinary invalid indices at synchronization
+   or a nonempty host read. In the observed empty-output case it returned
+   an empty list before synchronization raised. Its scalar path also returned
+   the source for an invalid index. Tabgrad validates nonempty indices on
+   observation even for empty outputs, and accepts only zero for a scalar
+   source. In the pinned CPU profile, a multirank zero-element input can
+   narrow a wide logical bound for `int32` indices. Tabgrad uses the full
+   logical bound for both signed index types. The
+   [pinned CPU call](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/TensorAdvancedIndexing.cpp#L1659-L1675)
+   passes the bound to a
+   [check typed to the index width](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/TensorAdvancedIndexing.cpp#L1548-L1560).
+   The [pinned Metal source](https://github.com/pytorch/pytorch/blob/08187d9e0fba026dc8217405802ab5381dc88d90/aten/src/ATen/native/mps/operations/Indexing.mm#L733-L758)
+   shows the empty-output dispatch and scalar copy paths.
+
+   Revisit this boundary if a caller needs a separate checked operation or an
+   alternative can establish an earlier verdict while preserving the public
+   interfaces and resident composition. Measure any proposed cost change
+   against the fused path. The #570 experiments measured a separate precheck
+   and a full index readback, with the original fused check still in place.
 4. **Deliver float32 gradients with the initial selection** would offer more immediate
    PyTorch coverage. Native order, saved-index lifetime, duplicated indices, error
    propagation and bounded GPU resources are additional independent risks. The forward
