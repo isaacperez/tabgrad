@@ -24,7 +24,7 @@ each device.
 | [`sum`](reference/tensor-sum.md#call-forms-and-result) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`matmul`](reference/tensor-matmul.md#calls-and-differentiation) | `float32`, `float16`, `bfloat16` | `float32`, `float16`, `bfloat16` |
 | [`gt`](reference/python-tensors.md#greater-than-comparison) | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` | `float32`, `bool`, `float16`, `bfloat16`, `int32`, `int64` |
-| [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `float32`, `float16`, `bfloat16`, `int32`, `int64` | `bool`, `float32`, `float16`, `bfloat16`, `int32`, `int64` |
+| [`where`](reference/python-tensors.md#select-with-a-boolean-mask) | `bool`, `int64`, `float32`, `float16`, `bfloat16`, `int32` | `bool`, `int64`, `float32`, `float16`, `bfloat16`, `int32` |
 | [`argmax`](reference/python-tensors.md#find-the-index-of-a-maximum) | `float32`, `int64`, `float16`, `bfloat16`, `int32` | `float32`, `int64`, `float16`, `bfloat16`, `int32` |
 | [`index_select`](reference/python-tensors.md#select-values-along-an-axis) | `float32`, `int32`, `int64`, `bool`, `float16`, `bfloat16` | `float32`, `int32`, `int64`, `bool`, `float16`, `bfloat16` |
 
@@ -191,8 +191,14 @@ qualified environments and release-specific claims.
       "arithmetic": true,
       "source": "docs/reference/python-tensors.md",
       "fragment": "select-with-a-boolean-mask",
-      "limits": "Broadcasts a bool condition and two branches. The branch types promote by rank and scalar category. Python accepts real scalar branches. Floating branches support first-order gradients.",
+      "limits": "One condition returns a tuple of int64 coordinate vectors without gradients. With two branches, broadcasts a bool condition and both branches, with promotion by rank and scalar category. Floating branches support first-order gradients.",
       "variants": [
+        {"inputs":["bool"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["float32"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["float16"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["bfloat16"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["int32"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
+        {"inputs":["int64"],"result":"int64","cpu":{"status":"supported","gradients":"not-applicable"},"webgpu":{"status":"supported","gradients":"not-applicable"}},
         {"inputs":["bool","float32","float32"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
         {"inputs":["bool","float32","float16"],"result":"float32","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},
         {"inputs":["bool","float32","float16"],"result":"float16","cpu":{"status":"supported","gradients":"first-order"},"webgpu":{"status":"supported","gradients":"first-order"}},

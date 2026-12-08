@@ -9,6 +9,7 @@ mod binary16;
 mod coefficient_addition;
 mod comparison;
 mod comparison_typed;
+mod coordinates;
 mod expansion;
 mod fused_multiply_add;
 mod gradient_cast;

@@ -4,6 +4,7 @@ import { checkJavaScriptBooleanMask } from '/helpers/boolean-mask-cases.mjs';
 import { checkJavaScriptComparison } from '/helpers/comparison-cases.mjs';
 import { checkJavaScriptArgmax } from '/helpers/integer-argmax-cases.mjs';
 import { checkJavaScriptIndexSelection } from "/helpers/index-selection-cases.mjs";
+import { checkJavaScriptCoordinates } from "/helpers/where-coordinate-cases.mjs";
 const parameters = new URLSearchParams(location.search), token = parameters.get('token');
 const language = parameters.get('language') ?? 'javascript', device = parameters.get('device') ?? 'cpu';
 const grid = parameters.get('grid') === 'true';
@@ -26,6 +27,8 @@ try {
   const reference = comparisonBatch ? null : await (await fetch('/helpers/compact-float-oracle.json')).json();
   const comparisonReference = booleanMask || comparisonBatch
     ? await (await fetch('/helpers/promotion-gt-oracle.json')).json() : null;
+  const coordinateReference = indexSelection
+    ? await (await fetch('/helpers/where-coordinates-oracle.json')).json() : null;
   await send('/__phase', { phase: 'assets-loaded' });
   await send('/__phase', { phase: 'runtime-started' });
   let result;
@@ -38,7 +41,7 @@ try {
       worker.addEventListener('error', event => reject(Error(event.message)), { once: true });
       worker.addEventListener('message', ({ data }) => data.ok ? resolve(data) : reject(Error(data.error)), { once: true });
       worker.postMessage({ reference, comparisonReference, comparison, dtype, fractionBits, device, variant, arithmetic, grid,
-        booleanMask, integerArgmax, indexSelection, ...(controller ? { webgpu: controller.connection } : {}) },
+        booleanMask, integerArgmax, indexSelection, coordinateReference, ...(controller ? { webgpu: controller.connection } : {}) },
       controller?.transferables ?? []);
     });
   } else {
@@ -57,7 +60,10 @@ try {
       await checkJavaScriptComparison(session, device, comparisonReference, grid);
     }
     if (integerArgmax) await checkJavaScriptArgmax(session, device);
-    if (indexSelection) await checkJavaScriptIndexSelection(session, device);
+    if (indexSelection) {
+      await checkJavaScriptIndexSelection(session, device);
+      await checkJavaScriptCoordinates(session, device, coordinateReference, grid);
+    }
     const beforeClose = session.diagnostics();
     await session.close();
     result = { ok: true, cases, beforeClose, final: session.diagnostics(), booleanMask };

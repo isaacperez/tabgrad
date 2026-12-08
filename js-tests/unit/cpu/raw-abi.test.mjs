@@ -70,7 +70,7 @@ test("SIMD inspection distinguishes code prefixes from constants and custom-sect
 for (const variant of ["scalar", "simd128"]) {
   test(`the matched CPU import permits smaller session limits and rejects a larger maximum (${variant})`, async () => {
     const manifest = JSON.parse(await readFile(join(distributionRoot, "manifest.json"), "utf8"));
-    assert.equal(manifest.moduleVersion, 22);
+    assert.equal(manifest.moduleVersion, 23);
     assert.deepEqual(manifest.memory, { initialPages: 32, maximumPages: 4096, alignment: 16 });
     const module = await WebAssembly.compile(await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`)));
     for (const maximum of [32, 2048, 4096]) {
@@ -170,5 +170,33 @@ for (const variant of ["scalar", "simd128"]) {
     assert.deepEqual(result, Uint16Array.of(0x3c00, 0, 0xffff));
     assert.equal(gradient(seed, index, out, 2, 0, 3, 1, 2, 0), 0);
     assert.deepEqual(result, Uint16Array.of(0, 0, 0xffff));
+  });
+}
+
+for (const variant of ["scalar", "simd128"]) {
+  test(`raw coordinate scatter validates every output span before writing (${variant})`, async () => {
+    const bytes = await readFile(join(distributionRoot, `wasm/kernels-${variant}.wasm`));
+    const memory = new WebAssembly.Memory({ initial: 32, maximum: 1024 });
+    const { instance } = await WebAssembly.instantiate(bytes, { env: { memory } });
+    const api = instance.exports;
+    const input = api.tabgrad_arena_base(), table = input + 32, rows = input + 64, columns = input + 96;
+    const boolCode = 0;
+    new Uint8Array(memory.buffer, input, 6).set([1, 0, 1, 1, 0, 1]);
+    const geometry = new Uint32Array(memory.buffer, table, 4);
+    const rowValues = new BigInt64Array(memory.buffer, rows, 4);
+    const columnValues = new BigInt64Array(memory.buffer, columns, 4);
+    rowValues.fill(-1n);
+    columnValues.fill(-1n);
+    assert.equal(api.tabgrad_coordinate_count(input, 6, boolCode), 4);
+    for (const [secondAxis, dimension, status] of [[rows, 3, 3], [columns, 0, 4], [memory.buffer.byteLength - 8, 3, 2]]) {
+      geometry.set([rows, 2, secondAxis, dimension]);
+      assert.equal(api.tabgrad_coordinate_scatter(input, 6, boolCode, 4, table, 2), status);
+    }
+    assert.deepEqual(rowValues, BigInt64Array.of(-1n, -1n, -1n, -1n));
+    assert.deepEqual(columnValues, BigInt64Array.of(-1n, -1n, -1n, -1n));
+    geometry.set([rows, 2, columns, 3]);
+    assert.equal(api.tabgrad_coordinate_scatter(input, 6, boolCode, 4, table, 2), 0);
+    assert.deepEqual(rowValues, BigInt64Array.of(0n, 0n, 1n, 1n));
+    assert.deepEqual(columnValues, BigInt64Array.of(0n, 2n, 0n, 2n));
   });
 }

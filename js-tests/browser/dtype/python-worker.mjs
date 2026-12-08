@@ -5,6 +5,7 @@ import { pythonComparisonSource, wrappedComparison } from '/helpers/comparison-c
 import { selectPythonComparisonBatch } from '/helpers/comparison-batches.mjs';
 import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
 import { pythonBadSelectionCopySource, pythonIndexSelectionSource } from "/helpers/index-selection-cases.mjs";
+import { pythonCoordinateSource } from "/helpers/where-coordinate-cases.mjs";
 
 async function checkComparisonBatch(binding, data) {
   const { rows, checks } = selectPythonComparisonBatch(data.comparisonReference, data.comparison);
@@ -72,6 +73,7 @@ addEventListener('message', async ({ data }) => {
     }
     if (data.indexSelection) {
       await binding.runPythonAsync(pythonIndexSelectionSource(data.device));
+      await binding.runPythonAsync(pythonCoordinateSource(data.device, data.coordinateReference));
       try {
         await binding.runPythonAsync(pythonBadSelectionCopySource(data.device));
         throw Error("The managed entry accepted a failed index_select copy");

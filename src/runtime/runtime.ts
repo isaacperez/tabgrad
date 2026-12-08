@@ -33,6 +33,7 @@ import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry
 import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, resolveScalarComparison, tensorComparisonKind,
   type ScalarComparison, type ScalarSource } from "../execution/comparison.js";
 import { indexSelectionGeometry } from "../execution/index-selection.js";
+import { COORDINATE_DTYPE, coordinatePayloadBytes, type WhereCoordinates } from "../execution/where-coordinates.js";
 import { encodeSelectionScalar, selectionKind, selectionScalarType, type TypedSelectionKind, type WrappedSelectionOperand } from "../execution/selection.js";
 import { BroadcastCapacityError, type BroadcastGeometry, type ReceivingGeometry } from "../execution/broadcast-geometry.js";
 import { pointwiseDerivative, hasCanonicalPointwiseControls } from "./autograd/pointwise-derivative.js";
@@ -283,6 +284,7 @@ interface RuntimeSessionAccess {
   readonly prepare: () => Promise<void>;
   readonly complete: () => Promise<void>;
   readonly observeSynchronously: (state: TensorState, format: ObservationFormat) => TensorObservation;
+  readonly coordinatesSynchronously: (state: TensorState) => Tensor[];
   readonly binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => Tensor;
   readonly compareScalar: (tensor: TensorState, side: ScalarComparison["side"], source: ScalarSource, low: number, high: number) => Tensor;
   readonly selectScalars: (condition: TensorState, left: TensorState | WrappedSelectionOperand,
@@ -1004,6 +1006,7 @@ export class RuntimeSession {
       prepare: () => this.#prepare(),
       complete: () => this.#complete(),
       observeSynchronously: (state: TensorState, format: ObservationFormat) => this.#observeSynchronously(state, format),
+      coordinatesSynchronously: (state: TensorState) => this.#coordinateRequest(state, true).read(),
       binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => (
         this.#binary(definition, left, rightHandle)
       ),
@@ -1330,11 +1333,99 @@ export class RuntimeSession {
     return previous;
   }
 
+  /** Resolve the ordered coordinates of a condition on its current device. */
+  where(condition: Tensor): Promise<Tensor[]>;
   /** Select from two tensors with a broadcast-compatible boolean mask. */
-  where(condition: Tensor, input: Tensor, other: Tensor): Tensor {
+  where(condition: Tensor, input: Tensor, other: Tensor): Tensor;
+  where(condition: Tensor, input?: Tensor, other?: Tensor): Tensor | Promise<Tensor[]> {
     this.#assertOpen();
-    if (arguments.length !== 3) throw new TypeError("RuntimeSession.where() requires exactly three tensor arguments.");
+    if (arguments.length === 1) return this.#coordinateRequest(requireTensorState(condition), false).asPromise();
+    if (arguments.length !== 3) throw new TypeError("RuntimeSession.where() requires one or three tensor arguments.");
     return this.#select(requireTensorState(condition), requireTensorState(input), requireTensorState(other));
+  }
+
+  #coordinateRequest(state: TensorState, synchronous: boolean): ExecutionRequest<Tensor[]> {
+    assertTensorOpen(state);
+    if (state.session !== this) throw new TabgradError("DIFFERENT_SESSION", "The condition must belong to this session.");
+    const captured = state.value;
+    this.#checkCapturedAdmission([captured]);
+    const backend = this.#selectBackend(captured.device, "where-coordinates");
+    this.#retainValue(captured);
+    if (synchronous) {
+      try {
+        if (backend.synchronousObservation) {
+          while (this.#requestHead !== undefined && this.#requestHead.advanceSynchronously()) {}
+        }
+        const failedWriter = this.#requestHead === undefined && failedWriterOutcome(captured.outcomes) !== undefined;
+        if (!failedWriter) {
+          backend.assertAvailable();
+          if (!backend.synchronousObservation || !backend.ready || this.#requestHead !== undefined) {
+            throw new TabgradError("SYNCHRONOUS_OBSERVATION_UNAVAILABLE",
+              "Coordinate selection requires a ready synchronous backend and no asynchronous predecessor.");
+          }
+        }
+      } catch (error) {
+        this.#releaseValue(captured);
+        throw error;
+      }
+    }
+    return this.#enqueue(this.#collectCoordinates(captured, backend), () => this.#releaseValue(captured));
+  }
+
+  *#collectCoordinates(value: TensorValue, backend: ExecutionBackend): Generator<ExecutionStep, Tensor[], unknown> {
+    this.#assertOpen();
+    const failure = failedWriterOutcome(value.outcomes);
+    if (failure !== undefined) {
+      this.#deliverFailure(failure);
+      throw failure.error;
+    }
+    const formed = this.#formProgram(value);
+    try {
+      yield* this.#prepareBackend(backend, formed.program);
+      this.#assertOpen();
+      yield* this.#materialize(value, formed, backend);
+      this.#assertOpen();
+      const resident = this.#materializations.get(value);
+      if (resident?.kind !== "resident") {
+        throw new TabgradError("BACKEND_STATUS_ERROR", "Coordinate selection requires a resident condition.");
+      }
+      const result = yield* awaitBackendResult(backend.whereCoordinates(resident.allocation, value.dtype, value.shape));
+      return this.#publishCoordinates(backend, value, result);
+    } catch (error) {
+      throw retainProgramFailureContext(error, formed.program, "execution");
+    }
+  }
+
+  #publishCoordinates(backend: ExecutionBackend, condition: TensorValue, result: WhereCoordinates): Tensor[] {
+    const outputs: Tensor[] = [];
+    let adopted = 0;
+    try {
+      this.#assertOpen();
+      const rank = Math.max(1, condition.shape.length);
+      if (result.axes.length !== rank || new Set(result.axes).size !== rank) {
+        throw new TabgradError("BACKEND_STATUS_ERROR", "Coordinate selection returned an invalid group of axes.");
+      }
+      coordinatePayloadBytes(result.count, tensorElementCount(condition.shape), rank, backend.capabilities.maximumTensorBytes);
+      for (const allocation of result.axes) {
+        const value = new TensorValue({ dtype: COORDINATE_DTYPE, layout: "contiguous", device: condition.device,
+          shape: [result.count] }, null);
+        this.#registerValue(value);
+        this.#materializations.setResident(value, allocation, backend);
+        adopted++;
+        outputs.push(this.#createHandle(value));
+      }
+      return outputs;
+    } catch (error) {
+      const failures = [error];
+      for (const output of outputs) {
+        try { output.close(); } catch (cleanup) { failures.push(cleanup); }
+      }
+      for (const allocation of result.axes.slice(adopted)) {
+        try { backend.release(allocation); } catch (cleanup) { failures.push(cleanup); }
+      }
+      throwCleanupFailures(failures, "Coordinate selection publication failed.");
+      throw error;
+    }
   }
 
   #select(mask: TensorState, left: TensorState, right: TensorState, scalarForm = false): Tensor {
@@ -3211,6 +3302,11 @@ export function selectTensorScalars(session: RuntimeSession, condition: Tensor,
   left: Tensor | WrappedSelectionOperand, right: Tensor | WrappedSelectionOperand): Tensor {
   return runtimeSessionAccess(session).selectScalars(requireTensorState(condition),
     "category" in left ? left : requireTensorState(left), "category" in right ? right : requireTensorState(right));
+}
+
+/** @internal Resolve exact coordinates while the managed interpreter is parked. */
+export function whereTensorCoordinatesSynchronously(session: RuntimeSession, condition: Tensor): Tensor[] {
+  return runtimeSessionAccess(session).coordinatesSynchronously(requireTensorState(condition));
 }
 
 /** @internal Observe an opaque handle through its owning session's common request path. */

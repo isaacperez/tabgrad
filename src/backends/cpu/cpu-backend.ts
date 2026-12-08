@@ -5,18 +5,19 @@ import { assertResidentTensor, assertTensorPayload, hostTensorPayload, type Host
 import { TENSOR_STORAGE_ENCODINGS, checkedElementBytes, tensorDType, type TensorDType } from "../../shared/tensor-dtype.js";
 import type { ExecutableProgram, ProgramSlot, ProgramValue } from "../../execution/executable-program.js";
 import { CpuArtifactLoader } from "./artifact-loader.js";
-import { CPU_COMPUTATIONS, cpuKernel, type KernelExports } from "./kernel-catalogue.js";
+import { CPU_COMPUTATIONS, CPU_DTYPE_CODES, cpuKernel, type KernelExports } from "./kernel-catalogue.js";
 import type { BackendDiagnostics, WasmVariant } from "./cpu-types.js";
 import { InvocationStorage } from "./invocation-storage.js";
 import { CpuAllocation, LinearMemoryAllocator, MAXIMUM_ADDRESS } from "./linear-memory.js";
 import { pointwiseGeometry, receivingGeometry } from "../../execution/broadcast-geometry.js";
-import { COMPARISON_TYPE_CODES, scalarComparison, tensorComparison } from "../../execution/comparison.js";
+import { scalarComparison, tensorComparison } from "../../execution/comparison.js";
 import { gradientCast } from "../../execution/gradient-types.js";
 import { typedSelection } from "../../execution/selection.js";
 import { pointwiseFamily } from "../../execution/operation-contracts.js";
 import { cpuPointwiseNeedsPacket, pointwisePacket, receivingPacket } from "./broadcast-packet.js";
 import { indexSelectionAccumulatesWide, indexSelectionBoundsError, indexSelectionGeometry } from "../../execution/index-selection.js";
 import { axisReductionGeometry } from "../../execution/axis-geometry.js";
+import { COORDINATE_DTYPE, coordinateGeometry, coordinatePayloadBytes, type WhereCoordinates } from "../../execution/where-coordinates.js";
 import { DEFAULT_CPU_LINEAR_MEMORY_BYTES, WEBASSEMBLY_PAGE_BYTES, type CpuMemoryCapacity } from "./memory-capacity.js";
 
 export type { BackendDiagnostics, WasmVariant } from "./cpu-types.js";
@@ -208,7 +209,7 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
               break;
             case "typedComparison": {
               const { left, right, common } = tensorComparison(computation.kind)!;
-              const readers = COMPARISON_TYPE_CODES[left] << 6 | COMPARISON_TYPE_CODES[right] << 3 | COMPARISON_TYPE_CODES[common];
+              const readers = CPU_DTYPE_CODES[left] << 6 | CPU_DTYPE_CODES[right] << 3 | CPU_DTYPE_CODES[common];
               status = context.exports[kernel.symbol.name](
                 inputs[0]!.offset, inputs[1]!.offset, output.offset, packet?.offset ?? length, parameters?.length ?? 0, readers,
               );
@@ -216,14 +217,14 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
             }
             case "scalarComparison": {
               const { tensor, common, side } = scalarComparison(computation.kind)!;
-              const readers = COMPARISON_TYPE_CODES[tensor] << 4 | COMPARISON_TYPE_CODES[common] << 1 | Number(side === "left");
+              const readers = CPU_DTYPE_CODES[tensor] << 4 | CPU_DTYPE_CODES[common] << 1 | Number(side === "left");
               const [low, high] = computation.comparisonScalar!;
               status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, length, low, high, readers);
               break;
             }
             case "typedSelection": {
               const { left, right, common } = typedSelection(computation.kind)!;
-              const readers = COMPARISON_TYPE_CODES[left] << 6 | COMPARISON_TYPE_CODES[right] << 3 | COMPARISON_TYPE_CODES[common];
+              const readers = CPU_DTYPE_CODES[left] << 6 | CPU_DTYPE_CODES[right] << 3 | CPU_DTYPE_CODES[common];
               status = context.exports[kernel.symbol.name](
                 inputs[0]!.offset, inputs[1]!.offset, inputs[2]!.offset, output.offset,
                 packet?.offset ?? length, parameters?.length ?? 0, readers,
@@ -241,7 +242,7 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
               break;
             case "gradientCast": {
               const { source, target } = gradientCast(computation.kind)!;
-              const types = COMPARISON_TYPE_CODES[source] << 3 | COMPARISON_TYPE_CODES[target];
+              const types = CPU_DTYPE_CODES[source] << 3 | CPU_DTYPE_CODES[target];
               status = context.exports[kernel.symbol.name](inputs[0]!.offset, output.offset, length, types);
               break;
             }
@@ -338,6 +339,68 @@ export class WebAssemblyCpuBackend implements ExecutionBackend {
     } catch (error) {
       storage.rollback();
       throw error;
+    }
+  }
+
+  whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): WhereCoordinates {
+    const context = this.#requiredContext();
+    if (context.poisoned) {
+      throw new TabgradError("BACKEND_TRAP", "The WebAssembly backend context is quarantined after a trap.",
+        { backend: "webassembly-cpu", phase: "execution" });
+    }
+    const { dimensions, elements } = coordinateGeometry(shape);
+    this.#validateAllocation(context, input);
+    assertResidentTensor(input.format, input.byteLength, dtype, elements);
+    const type = CPU_DTYPE_CODES[dtype];
+    const count = elements === 0 ? 0 : this.#coordinateKernel(context,
+      () => context.exports.tabgrad_coordinate_count(input.offset, elements, type)) >>> 0;
+    const arenaBytes = context.capacity.arenaCapacityBytes;
+    const bytes = coordinatePayloadBytes(count, elements, dimensions.length, arenaBytes);
+    const tableBytes = count === 0 ? 0 : checkedElementBytes(dimensions.length, 8);
+    const reservedBytes = context.allocator.reservationBytes(bytes) * dimensions.length + context.allocator.reservationBytes(tableBytes);
+    if (reservedBytes > arenaBytes - context.allocator.liveReservedBytes) {
+      throw new TabgradError("RESOURCE_EXHAUSTED", "Coordinate results exceed the available WebAssembly memory.",
+        { count, axes: dimensions.length, arenaBytes, reservedBytes, capacityDomain: "cpu-linear-memory" });
+    }
+    const axes: CpuAllocation[] = [];
+    let table: CpuAllocation | undefined;
+    try {
+      const format = tensorDType(COORDINATE_DTYPE);
+      for (const _ of dimensions) axes.push(context.allocator.allocate(bytes, format));
+      if (count !== 0) {
+        table = context.allocator.allocate(tableBytes);
+        const offset = table.offset;
+        // Every allocation is identical before compaction. Assign axes in
+        // address order so Wasm can validate all disjoint spans in one pass.
+        axes.sort((left, right) => left.offset - right.offset);
+        const words = new Uint32Array(context.memory.buffer, offset, dimensions.length * 2);
+        for (const [axis, target] of axes.entries()) {
+          words[axis * 2] = target.offset;
+          words[axis * 2 + 1] = dimensions[axis]!;
+        }
+        const status = this.#coordinateKernel(context, () =>
+          context.exports.tabgrad_coordinate_scatter(input.offset, elements, type, count, offset, dimensions.length));
+        if (status !== 0) {
+          throw new TabgradError("BACKEND_STATUS_ERROR", "The WebAssembly coordinate kernel rejected its call.", { status });
+        }
+      }
+      return { count, axes };
+    } catch (error) {
+      for (const axis of axes) context.allocator.release(axis);
+      throw error;
+    } finally {
+      if (table !== undefined) context.allocator.release(table);
+    }
+  }
+
+  #coordinateKernel(context: BackendContext, invoke: () => number): number {
+    try {
+      this.#kernelCalls++;
+      return invoke();
+    } catch (error) {
+      context.poisoned = true;
+      throw new TabgradError("BACKEND_TRAP", "The WebAssembly coordinate kernel trapped.",
+        { backend: "webassembly-cpu", phase: "execution", operation: "where-coordinates" }, error);
     }
   }
 

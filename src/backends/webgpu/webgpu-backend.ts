@@ -1,14 +1,15 @@
 import { planKernelDispatch, requestedPipelines, selectPipeline, pipelineSource, type PipelineKey, type PipelineSelection,
   type KernelDispatchPlan } from "./kernel-dispatch.js";
-import { webGpuComputations, webGpuKernel } from "./kernel-catalogue.js";
-import { gpuTensorCapacityBytes } from "./webgpu-capacity.js";
+import { coordinateCountPipeline, coordinateOffsetsPipeline, coordinateScatterPipeline,
+  webGpuComputations, webGpuKernel } from "./kernel-catalogue.js";
+import { gpuStorageCapacityBytes, gpuTensorCapacityBytes } from "./webgpu-capacity.js";
 import type { BackendCapabilities, ExecutionBackend, ProgramBinding, ResidentAllocation } from "../../execution/backend.js";
 import { assertResidentTensor, assertTensorPayload, hostTensorPayload, type HostTensorPayload } from "../../execution/tensor-payload.js";
 import { alignedByteLength, checkedElementBytes, TENSOR_STORAGE_ENCODINGS, tensorDType, type TensorDType, type TensorDTypeDescriptor } from "../../shared/tensor-dtype.js";
 import { TabgradError } from "../../shared/errors.js";
 import { assertBackendProgram } from "../../execution/backend.js";
 import { COMPUTATION_SIGNATURES } from "../../execution/operation-contracts.js";
-import type { LinearDispatch } from "./linear-dispatch.js";
+import { planLinearDispatch, type LinearDispatch } from "./linear-dispatch.js";
 import type { ExecutableProgram, LoweredComputation, ProgramSlot, ProgramValue } from "../../execution/executable-program.js";
 import { WEBGPU_COEFFICIENT_UNIFORM_BYTES } from "./kernels/coefficient-addition.js";
 import { WEBGPU_MATRIX_UNIFORM_BYTES } from "./kernels/matrix-product.js";
@@ -16,6 +17,9 @@ import { ExecutionTicket } from "../../execution/execution-ticket.js";
 import { indexSelectionBoundsError } from "../../execution/index-selection.js";
 import { INDEX_SELECTION_VALID } from "./kernels/index-selection.js";
 import { WEBGPU_RECEIVING_UNIFORM_BYTES } from "./kernels/receiving.js";
+import { COORDINATE_GROUP_SIZE, COORDINATE_SCAN_BYTES } from "./kernels/coordinates.js";
+import { COORDINATE_DTYPE, coordinateGeometry, coordinatePayloadBytes,
+  coordinateStrides, type WhereCoordinates } from "../../execution/where-coordinates.js";
 
 // WebGPU flag values are fixed by the API. The selected DOM declarations expose
 // their numeric types but not the namespace objects; no ambient typing patch is needed.
@@ -68,6 +72,14 @@ interface GpuReadback {
   staging?: GpuAllocation;
   drained?: Promise<void>;
   mapping?: Promise<HostTensorPayload>;
+}
+
+interface GpuCoordinateWork {
+  readonly created: Set<GpuAllocation>;
+  readonly axes: GpuAllocation[];
+  queuedWrites: boolean;
+  drained?: Promise<void>;
+  mapping?: Promise<number>;
 }
 
 /** Transfer whole GPU words, copying only the final partial word on the host. */
@@ -152,13 +164,9 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
       });
     }
     const pending: Promise<void>[] = [];
-    for (const [key, { pipeline, slot }] of requested) {
-      if (this.#pipelines.has(key)) continue;
-      let preparation = this.#preparations.get(key);
-      if (preparation === undefined) {
-        preparation = this.#compile(pipeline);
-        this.#preparations.set(key, preparation);
-      }
+    for (const { pipeline, slot } of requested.values()) {
+      const preparation = this.#preparePipeline(pipeline);
+      if (preparation === undefined) continue;
       // Cache physical preparation, never the requesting program's provenance.
       pending.push(preparation.catch((error: unknown) => {
         if (!(error instanceof TabgradError) || error.details.phase !== "preparation") throw error;
@@ -166,6 +174,16 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
       }));
     }
     return pending.length === 0 ? undefined : Promise.all(pending).then(() => undefined);
+  }
+
+  #preparePipeline(pipeline: PipelineSelection): Promise<void> | undefined {
+    if (this.#pipelines.has(pipeline.key)) return undefined;
+    let preparation = this.#preparations.get(pipeline.key);
+    if (preparation === undefined) {
+      preparation = this.#compile(pipeline);
+      this.#preparations.set(pipeline.key, preparation);
+    }
+    return preparation;
   }
 
   #planProgram(program: ExecutableProgram): readonly KernelDispatchPlan[] {
@@ -511,7 +529,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     pass.end();
   }
 
-  #uploadParameters(words: Uint32Array, usage: GPUBufferUsageFlags, storage: GpuInvocationStorage): GpuAllocation {
+  #uploadParameters(words: Uint32Array, usage: GPUBufferUsageFlags, storage: Pick<GpuInvocationStorage, "created" | "queuedWrites">): GpuAllocation {
     const allocation = this.#allocate(words.byteLength, usage | GPUBufferUsage.COPY_DST);
     storage.created.add(allocation);
     storage.queuedWrites = true;
@@ -570,6 +588,143 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     await Promise.allSettled([result, storage.drained, storage.indexValidation]);
     const retained = storage.success ? new Set(storage.allocations.values()) : new Set<GpuAllocation>();
     for (const allocation of storage.created) if (!retained.has(allocation)) this.release(allocation);
+  }
+
+  whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): ExecutionTicket<WhereCoordinates> {
+    const work: GpuCoordinateWork = { created: new Set(), axes: [], queuedWrites: false };
+    const result = this.#executeCoordinates(input, dtype, shape, work).then(async value => {
+      await this.#retireCoordinates(work, value.axes);
+      return value;
+    });
+    const drained = result.then(() => undefined, () => this.#retireCoordinates(work, []));
+    return new ExecutionTicket(result, drained);
+  }
+
+  async #executeCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[],
+    work: GpuCoordinateWork): Promise<WhereCoordinates> {
+    const { dimensions, elements } = coordinateGeometry(shape);
+    const condition = this.#residentTensor(input, dtype, elements);
+    let count = 0;
+    let offsets: GpuAllocation | undefined;
+    let dispatch: LinearDispatch | undefined;
+    const limits = this.#device.limits;
+    const batch = Math.min(4, limits.maxStorageBuffersPerShaderStage - 2, limits.maxBindingsPerBindGroup - 3,
+      Math.floor((limits.maxUniformBufferBindingSize - 16) / 16));
+    if (elements !== 0) {
+      if (batch < 1 || limits.maxComputeWorkgroupSizeX < COORDINATE_GROUP_SIZE
+        || limits.maxComputeInvocationsPerWorkgroup < COORDINATE_GROUP_SIZE
+        || limits.maxComputeWorkgroupStorageSize < COORDINATE_SCAN_BYTES) {
+        throw new TabgradError("BACKEND_CAPABILITY_MISMATCH", "WebGPU cannot dispatch coordinate selection on this device.");
+      }
+      dispatch = planLinearDispatch(elements, { kind: "workgroup", workgroupSize: COORDINATE_GROUP_SIZE,
+        elementsPerWorkgroup: COORDINATE_GROUP_SIZE }, limits.maxComputeWorkgroupsPerDimension);
+      const offsetBytes = checkedElementBytes(dispatch.workgroups + 1, 4);
+      const storageLimit = gpuStorageCapacityBytes(limits);
+      if (offsetBytes > storageLimit || condition.byteLength > storageLimit) {
+        throw new TabgradError("RESOURCE_EXHAUSTED", "Coordinate counting exceeds WebGPU storage limits.");
+      }
+      ({ count, offsets } = await this.#countCoordinates(condition, dtype, elements, dispatch, offsetBytes, work));
+    }
+    const bytes = coordinatePayloadBytes(count, elements, dimensions.length, this.capabilities.maximumTensorBytes);
+    if (!Number.isSafeInteger(this.#ownedBytes + Math.max(4, bytes) * dimensions.length)) {
+      throw new TabgradError("RESOURCE_EXHAUSTED", "Coordinate group exceeds WebGPU byte accounting.");
+    }
+    await this.#scatterCoordinates(condition, dtype, dimensions, elements, count, bytes, dispatch, offsets, batch, work);
+    return { count, axes: work.axes };
+  }
+
+  async #countCoordinates(condition: GpuAllocation, dtype: TensorDType, elements: number,
+    dispatch: LinearDispatch, offsetBytes: number, work: GpuCoordinateWork): Promise<{ count: number; offsets: GpuAllocation }> {
+    const pipeline = coordinateCountPipeline(dtype, dispatch.layout);
+    await Promise.all([this.#preparePipeline(pipeline), this.#preparePipeline(coordinateOffsetsPipeline)]);
+    return this.#checked("coordinate-count", async () => {
+      const offsets = this.#allocate(offsetBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+      work.created.add(offsets);
+      const staging = this.#allocate(4, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+      work.created.add(staging);
+      try {
+        const parameters = this.#uploadParameters(Uint32Array.of(elements, dispatch.workgroups, 0, 0),
+          GPUBufferUsage.UNIFORM, work);
+        const encoder = this.#device.createCommandEncoder();
+        this.#encodeStorageStage(encoder, [condition, offsets, parameters], { pipeline, dispatch });
+        this.#encodeStorageStage(encoder, [offsets, parameters], { pipeline: coordinateOffsetsPipeline,
+          dispatch: { layout: "linear", workgroups: 1, paddedWorkgroups: 1, x: 1, y: 1, z: 1 } });
+        encoder.copyBufferToBuffer(offsets.buffer, offsetBytes - 4, staging.buffer, 0, 4);
+        this.#device.queue.submit([encoder.finish()]);
+      } finally {
+        this.#drainCoordinates(work);
+      }
+      work.mapping = this.#readCoordinateCount(staging.buffer);
+      const [count] = await Promise.all([work.mapping, work.drained]);
+      return { count, offsets };
+    });
+  }
+
+  async #readCoordinateCount(staging: GPUBuffer): Promise<number> {
+    await this.#awaitLive(staging.mapAsync(GPUMapMode.READ));
+    this.assertAvailable();
+    try {
+      const count = new DataView(staging.getMappedRange(0, 4)).getUint32(0, true);
+      this.#readbackBytes += 4;
+      return count;
+    } finally { staging.unmap(); }
+  }
+
+  async #scatterCoordinates(condition: GpuAllocation, dtype: TensorDType, dimensions: readonly number[],
+    elements: number, count: number, bytes: number, dispatch: LinearDispatch | undefined,
+    offsets: GpuAllocation | undefined, batch: number, work: GpuCoordinateWork): Promise<void> {
+    const stages: { start: number; width: number; pipeline: PipelineSelection }[] = [];
+    if (count !== 0 && dispatch !== undefined) {
+      for (let start = 0; start < dimensions.length; start += batch) {
+        const width = Math.min(batch, dimensions.length - start);
+        stages.push({ start, width, pipeline: coordinateScatterPipeline(dtype, width, dispatch.layout) });
+      }
+      await Promise.all(stages.map(({ pipeline }) => this.#preparePipeline(pipeline)));
+    }
+    await this.#checked("coordinate-scatter", () => {
+      // The entire group is reserved before its first scatter is submitted.
+      const format = tensorDType(COORDINATE_DTYPE);
+      for (const _ of dimensions) {
+        const allocation = this.#allocate(bytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+        allocation.format = format;
+        work.created.add(allocation);
+        work.axes.push(allocation);
+      }
+      if (dispatch === undefined || offsets === undefined || count === 0) return undefined;
+      const strides = coordinateStrides(dimensions);
+      work.queuedWrites = false;
+      try {
+        const encoder = this.#device.createCommandEncoder();
+        for (const { start, width, pipeline } of stages) {
+          const words = new Uint32Array((width + 1) * 4);
+          words[0] = elements;
+          for (let lane = 0; lane < width; lane++) {
+            words[(lane + 1) * 4] = strides[start + lane]!;
+            words[(lane + 1) * 4 + 1] = dimensions[start + lane]!;
+          }
+          const parameters = this.#uploadParameters(words, GPUBufferUsage.UNIFORM, work);
+          this.#encodeStorageStage(encoder, [condition, offsets, parameters, ...work.axes.slice(start, start + width)],
+            { pipeline, dispatch });
+        }
+        this.#device.queue.submit([encoder.finish()]);
+      } finally {
+        this.#drainCoordinates(work);
+      }
+      return work.drained;
+    });
+  }
+
+  #drainCoordinates(work: GpuCoordinateWork): void {
+    if (!work.queuedWrites) return;
+    work.drained = this.#drain();
+    // Encoding can throw after writeBuffer. Account for the drain independently.
+    void work.drained.catch(() => {});
+  }
+
+  async #retireCoordinates(work: GpuCoordinateWork, axes: readonly ResidentAllocation[]): Promise<void> {
+    await Promise.allSettled([work.drained, work.mapping]);
+    const retained = new Set(axes);
+    for (const allocation of work.created) if (!retained.has(allocation)) this.release(allocation);
   }
 
   read(reference: ResidentAllocation, length: number, dtype: TensorDType): HostTensorPayload | ExecutionTicket<HostTensorPayload> {

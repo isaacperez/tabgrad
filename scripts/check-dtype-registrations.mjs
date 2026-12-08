@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { RuntimeSession, Tensor } from "../dist/index.js";
 import { TENSOR_DTYPES } from "../dist/shared/tensor-dtype.js";
 import { COMPUTATION_SIGNATURES } from "../dist/execution/operation-contracts.js";
+import { COORDINATE_DTYPE } from "../dist/execution/where-coordinates.js";
 import { cpuKernel } from "../dist/backends/cpu/kernel-catalogue.js";
 import { webGpuKernel } from "../dist/backends/webgpu/kernel-catalogue.js";
 import { compatibilitySignature, readOperationCompatibility, withOperationCompatibilityTables } from "./operation-compatibility.mjs";
@@ -117,6 +118,11 @@ export function verifyOperationCompatibilityRegistrations(inventory, {
       assert.ok(registered, `Missing arithmetic compatibility record for ${signature.operation}`);
       registered.add(compatibilitySignature(signature.types.inputs, signature.types.result));
     }
+    // The coordinate overload resolves its extent in a bounded request, outside
+    // the catalogue of statically shaped arithmetic computations.
+    const selection = actual.get("where");
+    assert.ok(selection, "Missing coordinate compatibility record");
+    for (const dtype of Object.keys(definitions)) selection.add(compatibilitySignature([dtype], COORDINATE_DTYPE));
     for (const [id, { variants }] of arithmetic) {
       const expected = variants.filter(variant => variant[device].status === "supported")
         .map(variant => compatibilitySignature(variant.inputs, variant.result)).sort();

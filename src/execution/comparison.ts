@@ -83,7 +83,3 @@ export function resolveScalarComparison(tensor: TensorOperand, side: ScalarCompa
   const common = promotePair(tensorPromotionOperand(tensor), scalar);
   return { kind: scalarKind(tensor.dtype, common, side), words: encodeScalar(common, scalar.value) };
 }
-
-/** Shared with the Wasm comparison exports. The word is a physical reader dispatch key. */
-export const COMPARISON_TYPE_CODES: Readonly<Record<TensorDType, number>> =
-  Object.freeze({ bool: 0, int32: 1, int64: 2, float16: 3, bfloat16: 4, float32: 5 });

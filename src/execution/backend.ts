@@ -5,6 +5,7 @@ import { TENSOR_STORAGE_ENCODINGS, tensorDType, type TensorDType, type TensorEnc
 import { computationSignature, type ComputationKind } from "./operation-contracts.js";
 import { resolveTensorType } from "./operation-types.js";
 import { TabgradError } from "../shared/errors.js";
+import type { WhereCoordinates } from "./where-coordinates.js";
 
 export type TensorDevice = "cpu" | "webgpu";
 
@@ -105,6 +106,8 @@ export interface ExecutionBackend {
   prepare(program?: ExecutableProgram): Promise<void> | ExecutionTicket<void> | undefined;
   execute(program: ExecutableProgram, bindings: ReadonlyMap<ProgramSlot, ProgramBinding>, retainedSlots: readonly boolean[]):
     ReadonlyMap<ProgramSlot, ResidentAllocation> | ExecutionTicket<ReadonlyMap<ProgramSlot, ResidentAllocation>>;
+  whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]):
+    WhereCoordinates | ExecutionTicket<WhereCoordinates>;
   read(allocation: ResidentAllocation, length: number, dtype: TensorDType): HostTensorPayload | ExecutionTicket<HostTensorPayload>;
   release(allocation: ResidentAllocation): void;
   /** Joins physical work even when a result has already failed. */
