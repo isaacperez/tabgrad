@@ -372,8 +372,9 @@ boolean mask directly. Selection uses the same tensor promotion rules.
 Python numbers keep their wrapped category during admission and become
 single-element payloads in the resolved dtype on the condition's device.
 Regular tensors are converted in the selected kernel reader without a
-converted backing. Byte conditions, one-argument `where`, destination
-overloads and cross-device forms have separate contracts.
+converted backing. Byte conditions, destination overloads and cross-device
+forms have separate contracts. The coordinate overload has its own admission
+and result contract.
 
 For floating-point branch gradients, capture the mask as a saved value with no
 derivative edge. It remains available after its public handle closes. Later
@@ -421,6 +422,70 @@ The pinned PyTorch and physical GPU evidence, independent reasoning, and
 alternatives are recorded in
 [#527](https://github.com/isaacperez/tabgrad/issues/527). Qualification of the
 published runtime belongs to the implementation issues.
+
+### Coordinates from a condition
+
+The [coordinate overload decision](https://github.com/isaacperez/tabgrad/issues/560)
+defines the design for `torch.where(condition)` and
+`await session.where(condition)`. The operation references and versioned
+compatibility record identify availability. An omitted pair of branches
+selects coordinates. In Python, `condition=` names the condition and an
+explicit `None` supplies an argument. Invalid arity, non-tensor conditions and
+the coordinate destination form raise a type error.
+
+The coordinate predicate follows PyTorch CPU for the six resident contiguous
+dtypes `bool`, `float16`, `bfloat16`, `float32`, `int32` and `int64`.
+Both signs of zero are false. All other stored numeric values, including
+subnormals, infinities and NaNs, are true. Both Tabgrad backends use that
+predicate. In the native Metal comparison, PyTorch omitted the smallest
+`float32` and `bfloat16` subnormals despite retaining their input bits.
+
+For a rank-`R` condition, the result has one same-device, contiguous
+`int64` vector per axis, each with length equal to the number of matches
+`K`. Coordinate order is row-major, with the last axis varying fastest.
+A scalar is treated as a length-one vector and produces one vector
+containing `0` or empty. A zero-length axis produces one empty vector per
+axis. The result has no autograd edge to the condition. Existing operations
+such as `index_select` can consume a coordinate vector on its device.
+
+Capture the versioned condition and its writer outcomes once at admission.
+Keep that value through a bounded count and compaction request, including
+on the empty path. Check the flattened extent and each stage's addressing,
+dispatch and binding bounds before dispatching it. Resolve the count in
+Wasm or read one 32-bit count from WebGPU while the condition and coordinates
+stay resident. Validate the returned count against the input extent, check
+per-axis and aggregate allocation limits, and reserve the group at `8 × K`
+logical bytes per axis. Compact in stable order into those allocations.
+Group offsets bound GPU scratch and batched scatters accommodate ranks
+beyond a dispatch's binding budget. When the count is zero the scatter is
+unnecessary.
+
+Publish all axes together after they are ready, with exact shapes on ordinary
+tensor handles. Python waits through the managed worker and returns its
+tuple. The one-argument JavaScript call resolves asynchronously and the
+three-argument call still returns its handle synchronously. Release
+temporary state and unpublished results through the runtime's existing
+ownership on failure, cancellation, device loss, or a partial transport or
+wrap. This targeted request keeps ordinary program shapes static and
+materializes only its dependency region.
+
+Each coordinate handle or Python wrapper has an independent lifetime.
+PyTorch's tuple entries share backing storage and a version, which can
+affect a consumer's backward pass when another axis is mutated. Tabgrad
+coordinate tensors follow the current `int64` read and selection contract.
+Revisit the ownership decision before extending that contract to writes
+or storage aliases.
+
+Counting first avoids worst-case reservation for sparse results and bulk GPU
+readback of the condition. In the linked experiments, a rank-three mask
+with 1,048,576 positions and 10,558 matches needed 253,392 bytes of exact
+coordinate storage. Dense flat scratch added 4 MiB. Full host observation
+of an all-true mask moved 1 MiB down and 24 MiB back to the device. Some small
+inputs and Wasm cases favored alternatives. The prototype timings omit
+managed-worker overhead and establish no general speed ordering. Returning
+ready axes can materialize siblings that go unused. Reconsider per-axis
+publication when observed usage justifies the extra lifetime and dispatch
+work.
 
 ## Signed integer tensors and indexing
 
