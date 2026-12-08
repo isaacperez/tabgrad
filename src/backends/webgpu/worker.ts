@@ -4,14 +4,15 @@ import { WebGpuBackend } from "./webgpu-backend.js";
 import type { ProgramBinding, ResidentAllocation } from "../../execution/backend.js";
 import { ExecutableProgram } from "../../execution/executable-program.js";
 import { assertTensorPayload, type HostTensorPayload } from "../../execution/tensor-payload.js";
-import type { TensorDType } from "../../shared/tensor-dtype.js";
+import { isTensorDType, type TensorDType } from "../../shared/tensor-dtype.js";
 import { ExecutionTicket } from "../../execution/execution-ticket.js";
 import { acquireWebGpuDevice } from "./webgpu-device.js";
 import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, assertGpuConnectionActive, retireGpuConnection, writeGpuMetrics } from "./webgpu-connection.js";
-import { publishSharedGpuDrain, publishSharedGpuFailure, publishSharedGpuSuccess } from "./webgpu-shared-completion.js";
+import { publishSharedGpuDrain, publishSharedGpuFailure, publishSharedGpuSuccess, sharedGpuPayload } from "./webgpu-shared-completion.js";
 import { TabgradError } from "../../shared/errors.js";
 import { isRecord } from "../../shared/object-shape.js";
 import { encodeGpuFailure } from "./webgpu-failure-diagnostic.js";
+import { coordinateGeometry, type WhereCoordinates } from "../../execution/where-coordinates.js";
 
 interface PhysicalRequest {
   progress: GpuProgressPath | undefined;
@@ -104,22 +105,32 @@ class PhysicalGpuWorker {
 
   async #run(message: Record<string, unknown>, completion: SharedArrayBuffer, request: PhysicalRequest): Promise<void> {
     let drained: Promise<void> | undefined;
+    let coordinates: WhereCoordinates | undefined;
     try {
       assertGpuConnectionActive(this.#control!);
       if (this.#backend === undefined || this.#closing !== undefined) throw new TabgradError("CLOSED_SESSION", "GPU service is unavailable.");
-      const pending = this.#perform(message);
+      const pending = message.kind === "where-coordinates"
+        ? this.#coordinateInvocation(message, completion) : this.#perform(message);
       this.#updateMetrics();
-      let result: Uint8Array;
+      let result: Uint8Array | WhereCoordinates;
       if (pending instanceof ExecutionTicket) {
         drained = pending.drained;
         result = await pending.result;
       } else result = await pending;
+      if (!(result instanceof Uint8Array)) coordinates = result;
       await drained;
       this.#updateMetrics();
       // Success is published after drain so parked Python can retire pins
       // without needing Promise callbacks in its own realm.
-      publishSharedGpuSuccess(completion, this.#control!, result, request.progress);
+      publishSharedGpuSuccess(completion, this.#control!, coordinates === undefined
+        ? result as Uint8Array : this.#encodeCoordinates(coordinates), request.progress);
     } catch (error) {
+      if (coordinates !== undefined) for (const allocation of coordinates.axes) {
+        const id = this.#identities.get(allocation);
+        if (id !== undefined) this.#allocations.delete(id);
+        this.#identities.delete(allocation);
+        this.#backend!.release(allocation);
+      }
       this.#updateMetrics();
       publishSharedGpuFailure(completion, this.#control!, error, request.progress);
       this.#port!.postMessage({ kind: "progress" });
@@ -129,6 +140,38 @@ class PhysicalGpuWorker {
     } finally {
       this.#port!.postMessage({ kind: "progress" });
     }
+  }
+
+  #coordinateInvocation(message: Record<string, unknown>, completion: SharedArrayBuffer): ExecutionTicket<WhereCoordinates> {
+    if (!isTensorDType(message.dtype) || !Array.isArray(message.shape)
+      || !Number.isSafeInteger(message.allocation) || (message.allocation as number) <= 0) {
+      throw new TabgradError("BACKEND_STATUS_ERROR", "Invalid GPU coordinate request.");
+    }
+    // The structured clone can preserve holes, which size reducers skip.
+    const shape = Array.from(message.shape as number[]);
+    const { dimensions } = coordinateGeometry(shape);
+    if (sharedGpuPayload(completion).byteLength !== (dimensions.length + 1) * Float64Array.BYTES_PER_ELEMENT) {
+      throw new TabgradError("BACKEND_STATUS_ERROR", "Invalid GPU coordinate completion capacity.");
+    }
+    return this.#backend!.whereCoordinates(this.#requireAllocation(message.allocation as number), message.dtype, shape);
+  }
+
+  #encodeCoordinates(result: WhereCoordinates): Uint8Array {
+    assertGpuConnectionActive(this.#control!);
+    const lastId = this.#nextAllocation + result.axes.length;
+    if (!Number.isSafeInteger(lastId)) {
+      throw new TabgradError("RESOURCE_EXHAUSTED", "GPU allocation identity space is exhausted.");
+    }
+    const words = new Float64Array(result.axes.length + 1);
+    words[0] = result.count;
+    for (const [axis, allocation] of result.axes.entries()) {
+      const id = this.#nextAllocation + axis + 1;
+      words[axis + 1] = id;
+      this.#identities.set(allocation, id);
+      this.#allocations.set(id, allocation);
+    }
+    this.#nextAllocation = lastId;
+    return new Uint8Array(words.buffer);
   }
 
   #perform(message: Record<string, unknown>): Uint8Array | Promise<Uint8Array> | ExecutionTicket<Uint8Array> {

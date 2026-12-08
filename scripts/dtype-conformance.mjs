@@ -9,14 +9,17 @@ import { planPythonComparisonBatches } from "../js-tests/browser/helpers/compari
 export const dtypeConformancePage = "dtype/conformance.html";
 const compactOracleAsset = "helpers/compact-float-oracle.json";
 const promotionOracleAsset = "helpers/promotion-gt-oracle.json";
+const coordinateOracleAsset = "helpers/where-coordinates-oracle.json";
 const compactOraclePath = fileURLToPath(new URL(`../js-tests/browser/${compactOracleAsset}`, import.meta.url));
 const promotionOraclePath = fileURLToPath(new URL(`../js-tests/browser/${promotionOracleAsset}`, import.meta.url));
 const promotionOracleSource = new URL("../js-tests/fixtures/promotion-gt-oracle.json", import.meta.url);
+const coordinateOraclePath = fileURLToPath(new URL(`../js-tests/browser/${coordinateOracleAsset}`, import.meta.url));
+const coordinateOracleSource = new URL("../js-tests/fixtures/where-coordinates-oracle.json", import.meta.url);
 const assets = ["dtype/conformance.mjs", "dtype/python-worker.mjs", "dtype/gpu-device.mjs", "dtype/restrict-gpu.mjs",
   "helpers/compact-float-cases.mjs", compactOracleAsset, "helpers/cpu-profile.mjs", "helpers/gpu-dispatch-cases.mjs",
   "helpers/boolean-mask-cases.mjs", "helpers/comparison-cases.mjs", "helpers/comparison-batches.mjs", promotionOracleAsset,
   "helpers/integer-argmax-cases.mjs",
-  "helpers/index-selection-cases.mjs",
+  "helpers/index-selection-cases.mjs", "helpers/where-coordinate-cases.mjs", coordinateOracleAsset,
   "helpers/bfloat16-cases.mjs", "helpers/float16-values.mjs", "helpers/float16-sum-cases.mjs", "helpers/float16-matrix-oracle.mjs",
   "helpers/float32-addition-oracle.mjs", "helpers/float32-multiplication-oracle.mjs", "helpers/float32-coefficient-oracle.mjs", "helpers/float32-matrix-oracle.mjs"];
 
@@ -63,6 +66,7 @@ export function startDTypeConformanceServer(compactOracleBytes, { distributionDi
       if (path === promotionOraclePath) {
         return readFile(promotionOracleSource);
       }
+      if (path === coordinateOraclePath) return readFile(coordinateOracleSource);
       return path === compactOraclePath ? compactOracleBytes : readFile(path);
     },
   });

@@ -177,6 +177,33 @@ single-thread PyTorch CPU order described in the
 Use `session.where(mask, input, other)` with three tensors in JavaScript. A mask made by
 `gt` can feed selection directly on either device before observation.
 
+## Find coordinates in a tensor
+
+```python
+import torch
+
+values = torch.tensor([[0, 3], [5, 0]], dtype=torch.int32)
+rows, columns = torch.where(values)
+print(rows.tolist(), columns.tolist())  # [0, 1] [1, 0]
+```
+
+`torch.where(condition)` and `torch.where(condition=condition)` return a tuple
+of contiguous `int64` vectors on the condition's device. Each match contributes
+one coordinate per axis, in row-major order. A scalar gives one vector with
+`0` or an empty vector. An empty axis gives one empty vector per axis.
+
+The condition can use any supported dtype on CPU or WebGPU. Both signs of
+zero are false. Nonzero values, including stored subnormals, infinities and
+NaNs, are true. This follows the PyTorch CPU reference. In the native Metal
+comparison, PyTorch omitted the smallest `float32` and `bfloat16` subnormals
+even though their stored bits survived transfer.
+
+Coordinates have no gradient history. You can pass any vector to
+[`torch.index_select`](#select-values-along-an-axis) directly on its device.
+Vectors have independent lifetimes under the current `int64` read and
+selection contract. GPU execution reads back the match count to resolve
+the result shapes and keeps the condition and coordinates on the device.
+
 ## Find the index of a maximum
 
 ```python

@@ -2904,6 +2904,43 @@ for position in (1,2):
 });
 
 
+test("Python where retires the whole coordinate group if tuple conversion fails", { timeout: 20_000 }, async () => {
+  const { attachPython } = await import("../../../dist/python.js");
+  const interpreter = await getInterpreter(), binding = await attachPython(interpreter);
+  try { await binding.runPythonAsync(`
+import torch, gc
+def check_coordinate_group(position):
+    condition = torch.tensor([[[True, False], [False, True]]], dtype=torch.bool)
+    expected = ((0, 0), (0, 1), (0, 1))
+    result = torch.where(condition=condition)
+    assert isinstance(result, tuple) and tuple(tuple(axis.tolist()) for axis in result) == expected
+    del result
+    gc.collect()
+    before = torch._runtime_session.diagnostics()
+    previous = torch.finalize
+    converted = 0
+    def failing_finalizer(value, *args, **kwargs):
+        nonlocal converted
+        converted += 1
+        if converted == position:
+            raise LookupError('coordinate wrapper sentinel')
+        return previous(value, *args, **kwargs)
+    torch.finalize = failing_finalizer
+    try:
+        try: torch.where(condition)
+        except LookupError as error: assert str(error) == 'coordinate wrapper sentinel'
+        else: raise AssertionError('coordinate wrapping failure was hidden')
+    finally: torch.finalize = previous
+    # Check while the input is live, before any session close could hide a leak.
+    after = torch._runtime_session.diagnostics()
+    assert after.liveTensorHandles == before.liveTensorHandles
+    assert after.liveAllocationBytes == before.liveAllocationBytes
+for fault in (1, 2, 3):
+    check_coordinate_group(fault)
+`); } finally { await binding.close();
+    interpreter.runPython("[globals().pop(name, None) for name in ('torch','gc','check_coordinate_group','fault')]; None"); }
+});
+
 test("Python shared gradient identity preserves native distinct targets, seeds and mutation groups", { timeout: 20_000 }, async () => {
   const oracle = JSON.parse(await readFile(new URL("../../fixtures/python-tensor-oracle.json", import.meta.url), "utf8"));
   const { attachPython } = await import("../../../dist/python.js");

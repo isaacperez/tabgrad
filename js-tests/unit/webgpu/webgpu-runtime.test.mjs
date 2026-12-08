@@ -340,6 +340,83 @@ test("scoped failure preserves pending mapping even after queue completion", asy
   assert.equal(session.diagnostics().liveRequestLeases, 0);
 });
 
+function coordinateCountDevice(count, options) {
+  const acquired = executionDevice(options);
+  const createBuffer = acquired.createBuffer;
+  acquired.createBuffer = function (descriptor) {
+    const buffer = createBuffer.call(this, descriptor);
+    if (descriptor.usage === 9 && descriptor.size === 4) {
+      buffer.getMappedRange = () => Uint32Array.of(count).buffer;
+    }
+    return buffer;
+  };
+  return acquired;
+}
+
+for (const [label, count, expected] of [["invalid count", 9, "BACKEND_STATUS_ERROR"], ["result bound", 8, "RESOURCE_EXHAUSTED"]]) {
+  test(`coordinate selection rejects ${label} before allocating axes`, async (context) => {
+    const acquired = coordinateCountDevice(count);
+    acquired.limits.maxStorageBufferBindingSize = 32;
+    installGpu(context, { requestAdapter: async () => ({ requestDevice: async () => acquired }) });
+    const session = await tabgrad.createWebGpuRuntimeSession();
+    try {
+      const input = session.tensor(new Uint8Array(8).fill(1), { dtype: "bool", shape: [2, 2, 2], device: "webgpu" });
+      await assert.rejects(session.where(input), { code: expected });
+      assert.equal(session.diagnostics().liveTensorHandles, 1);
+      assert.equal(acquired.buffers.some(buffer => buffer.data.byteLength === 64), false);
+      input.close();
+    } finally { await session.close(); }
+    assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+  });
+}
+
+test("coordinate selection retires the first result when allocating the second throws", async (context) => {
+  const acquired = coordinateCountDevice(3);
+  const createBuffer = acquired.createBuffer;
+  let axes = 0;
+  acquired.createBuffer = function (descriptor) {
+    if (descriptor.size === 24 && descriptor.usage === 132 && ++axes === 2) throw Error("Injected allocation failure");
+    return createBuffer.call(this, descriptor);
+  };
+  installGpu(context, { requestAdapter: async () => ({ requestDevice: async () => acquired }) });
+  const session = await tabgrad.createWebGpuRuntimeSession();
+  try {
+    const input = session.tensor([true, true, true, false], { dtype: "bool", shape: [2, 2], device: "webgpu" });
+    await assert.rejects(session.where(input), { code: "BACKEND_STATUS_ERROR" });
+    assert.equal(axes, 2);
+    assert.equal(acquired.dispatches.length, 2, "No scatter can run for the partly allocated group.");
+    await flushContinuations();
+    assert.equal(session.diagnostics().liveTensorHandles, 1);
+    assert.equal(session.diagnostics().liveRequestLeases, 0);
+    assert.deepEqual(acquired.buffers.filter(buffer => !buffer.destroyed), [acquired.buffers[0]],
+      "only the live condition can own a physical buffer once the rejected request drains");
+    input.close();
+  } finally { await session.close(); }
+  assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+});
+
+for (const mode of ["close", "loss"]) {
+  test(`coordinate selection never publishes axes after ${mode} during the GPU count`, async (context) => {
+    const started = deferred(), map = deferred();
+    const acquired = coordinateCountDevice(1, { mapping() { started.resolve(); return map.promise; } });
+    installGpu(context, { requestAdapter: async () => ({ requestDevice: async () => acquired }) });
+    const session = await tabgrad.createWebGpuRuntimeSession();
+    const input = session.tensor([true], { dtype: "bool", device: "webgpu" });
+    const pending = assert.rejects(session.where(input), { code: mode === "close" ? "CLOSED_SESSION" : "BACKEND_STATUS_ERROR" });
+    await started.promise;
+    input.close();
+    if (mode === "loss") acquired.lose();
+    const closing = session.close();
+    if (mode === "close") map.resolve();
+    await pending;
+    await closing;
+    map.resolve();
+    assert.equal(session.diagnostics().liveTensorHandles, 0);
+    assert.equal(session.diagnostics().liveRequestLeases, 0);
+    assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+  });
+}
+
 test("device loss retires an index selection with an unsettled validation map", async (context) => {
   const map = deferred(), started = deferred();
   const acquired = executionDevice({ mapping() {

@@ -60,6 +60,7 @@ def compareScalar(
 def where(
     condition: RuntimeTensor, input: RuntimeTensor, other: RuntimeTensor
 ) -> RuntimeTensor: ...
+def whereCoordinates(condition: RuntimeTensor) -> Sequence[RuntimeTensor]: ...
 def whereScalars(
     condition: RuntimeTensor,
     input: RuntimeTensor | None,

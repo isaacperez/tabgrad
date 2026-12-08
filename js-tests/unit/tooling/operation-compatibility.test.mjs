@@ -70,6 +70,10 @@ test("published arithmetic tuples match the implemented semantic and device cata
   const mismatched = structuredClone(current);
   mismatched.operations.find(operation => operation.id === "matmul").variants[0].result = "float16";
   assert.throws(() => verifyOperationCompatibilityRegistrations(mismatched), /matmul compatibility registrations differ/);
+  const missingCoordinates = structuredClone(current);
+  const where = missingCoordinates.operations.find(operation => operation.id === "where");
+  where.variants = where.variants.filter(variant => variant.inputs.length !== 1);
+  assert.throws(() => verifyOperationCompatibilityRegistrations(missingCoordinates), /where compatibility registrations differ/);
 });
 
 test("the readable compatibility summaries are reproducible from the inventory", () => {

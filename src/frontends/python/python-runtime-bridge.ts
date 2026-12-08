@@ -3,7 +3,7 @@ import { compareTensorScalar, getTensorIncomingIdentity, isTensorExposureOpen, a
 import type { OptimizerLease } from "../../runtime/optimizer-lease.js";
 import type { ScalarComparison, ScalarSource } from "../../execution/comparison.js";
 import { decodeScalar } from "../../execution/wrapped-scalar.js";
-import { selectTensorScalars } from "../../runtime/runtime.js";
+import { selectTensorScalars, whereTensorCoordinatesSynchronously } from "../../runtime/runtime.js";
 import type { TensorDevice } from "../../execution/backend.js";
 import { TENSOR_DTYPES, tensorDType, type PythonNumericInput, type TensorDType, type TensorObservation } from "../../shared/tensor-dtype.js";
 
@@ -56,6 +56,13 @@ export class PythonRuntimeBridge {
 
   where(condition: Tensor, input: Tensor, other: Tensor): Tensor {
     return this.session.where(condition, input, other);
+  }
+
+  whereCoordinates(condition: Tensor): Tensor[] {
+    if (!this.#managedEntry) {
+      throw new TabgradError("PYTHON_SYNC_CONTEXT_REQUIRED", "Coordinate selection requires an active managed script entry.");
+    }
+    return whereTensorCoordinatesSynchronously(this.session, condition);
   }
 
   whereScalars(condition: Tensor, left: Tensor | null, right: Tensor | null,

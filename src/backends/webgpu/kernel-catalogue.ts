@@ -20,7 +20,8 @@ import { BOOL_VALUES_PER_WORD, PACKED16_VALUES_PER_WORD } from "./kernels/packed
 import { createGreaterSource, createTypedGreaterSource } from "./kernels/comparison.js";
 import { createMaskGradientSource, createSelectionSource, createTypedSelectionSource } from "./kernels/selection.js";
 import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
-import { tensorDType } from "../../shared/tensor-dtype.js";
+import { tensorDType, type TensorDType } from "../../shared/tensor-dtype.js";
+import { coordinateCountSource, coordinateOffsetsSource, coordinateScatterSource } from "./kernels/coordinates.js";
 import { ORDERED_RECEIVING_WORKGROUP_SIZE, orderedReceivingSource } from "./kernels/ordered-receiving.js";
 import { INDEX_SELECTION_PARAMETERS_BYTES, INDEX_SELECTION_WORKGROUP_SIZE, indexSelectionSource,
   type IndexSelectionElementWidth } from "./kernels/index-selection.js";
@@ -32,6 +33,7 @@ import { GRADIENT_CAST_WORKGROUP_SIZE, gradientCastSource } from "./kernels/grad
 
 export type KernelKind = ComputationKind | `broadcast-${ComputationKind}`
   | "index-gradient-merge" | "index-gradient-fold" | "index-gradient-fold-f16" | "index-gradient-fold-bf16"
+  | "coordinate-offsets" | `coordinate-count-${TensorDType}` | `coordinate-scatter-${TensorDType}-${number}`
   | `ordered-receiving-${"parts" | "finish"}-${Parameters<typeof orderedReceivingSource>[0]}`;
 type ShaderSource = (layout: LinearDispatchLayout) => string;
 export type PipelineKey = `${KernelKind}/${LinearDispatchLayout}`;
@@ -83,6 +85,16 @@ const DENSE_PACKED_PACKET_BYTES = 3 * Uint32Array.BYTES_PER_ELEMENT;
 function pipeline(kind: KernelKind, layout: LinearDispatchLayout, source: ShaderSource,
   minimumStorageBindings: number): PipelineSelection {
   return Object.freeze({ key: `${kind}/${layout}`, layout, source, minimumStorageBindings });
+}
+
+export function coordinateCountPipeline(dtype: TensorDType, layout: LinearDispatchLayout): PipelineSelection {
+  return pipeline(`coordinate-count-${dtype}`, layout, variant => coordinateCountSource(dtype, variant), 2);
+}
+
+export const coordinateOffsetsPipeline = pipeline("coordinate-offsets", "linear", coordinateOffsetsSource, 1);
+
+export function coordinateScatterPipeline(dtype: TensorDType, axes: number, layout: LinearDispatchLayout): PipelineSelection {
+  return pipeline(`coordinate-scatter-${dtype}-${axes}`, layout, variant => coordinateScatterSource(dtype, axes, variant), 2 + axes);
 }
 
 function physicalKernel<Space extends IndexSpace>(kind: KernelKind, indexSpace: Space, source: ShaderSource,

@@ -899,11 +899,26 @@ def _scalar_words(value: object) -> tuple[_bridge.ScalarSource, float, int]:
     raise TypeError("Selection branches require tensors or real Python numbers.")
 
 
-def where(condition: object, input: object, other: object) -> Tensor:
-    """Select from tensors or real Python numbers using a boolean tensor."""
+_OMITTED_WHERE_BRANCH = object()
+
+
+@overload
+def where(condition: Tensor) -> tuple[Tensor, ...]: ...
+@overload
+def where(condition: object, input: object, other: object) -> Tensor: ...
+def where(
+    condition: object,
+    input: object = _OMITTED_WHERE_BRANCH,
+    other: object = _OMITTED_WHERE_BRANCH,
+) -> Tensor | tuple[Tensor, ...]:
+    """Return coordinates or select from two branches using a boolean tensor."""
     if not isinstance(condition, Tensor):
         raise TypeError("Tabgrad selection requires a condition tensor.")
     mask = condition._handle  # pyright: ignore[reportPrivateUsage]
+    if input is _OMITTED_WHERE_BRANCH and other is _OMITTED_WHERE_BRANCH:
+        return _where_coordinate_tuple(mask)
+    if input is _OMITTED_WHERE_BRANCH or other is _OMITTED_WHERE_BRANCH:
+        raise TypeError("Tabgrad selection requires both branches or neither.")
     try:
         if isinstance(input, Tensor) and isinstance(other, Tensor):
             handle = _bridge.where(mask, input._handle, other._handle)  # pyright: ignore[reportPrivateUsage]
@@ -924,6 +939,28 @@ def where(condition: object, input: object, other: object) -> Tensor:
         ):
             raise RuntimeError(str(error)) from error
         raise
+
+
+def _where_coordinate_tuple(condition: _bridge.RuntimeTensor) -> tuple[Tensor, ...]:
+    try:
+        handles = _bridge.whereCoordinates(condition)
+    except JsException as error:
+        _raise_index_selection_bounds(error)
+        raise
+    try:
+        return tuple(Tensor._from_handle(handle) for handle in handles)  # pyright: ignore[reportPrivateUsage]
+    except BaseException as error:
+        failures: list[BaseException] = [error]
+        for handle in handles:
+            try:
+                handle.close()
+            except BaseException as cleanup:
+                failures.append(cleanup)
+        if len(failures) == 1:
+            raise
+        raise BaseExceptionGroup(
+            "Coordinate tuple conversion and retirement failed.", failures
+        ) from None
 
 
 def mul(input: object, other: object, *, out: object = None) -> Tensor:

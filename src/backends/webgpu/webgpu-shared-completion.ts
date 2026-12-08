@@ -27,14 +27,14 @@ export class SharedGpuCompletion<T> implements SynchronousCompletion<T> {
   readonly #header: Int32Array;
   readonly #decode: (payload: Uint8Array) => T;
   readonly #retire: () => void;
-  readonly #failed: (() => void) | undefined;
+  readonly #failed: ((invalidResult: boolean) => void) | undefined;
   #resultObserver: { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void } | undefined;
   #drainObserver: { promise: Promise<void>; resolve: () => void } | undefined;
   #outcome: { value: T } | { error: unknown } | undefined;
   #drainCallbacks: (() => void)[] | undefined;
   #retired = false;
 
-  constructor(control: Int32Array, payloadBytes: number, decode: (payload: Uint8Array) => T, retire: () => void, failed?: () => void) {
+  constructor(control: Int32Array, payloadBytes: number, decode: (payload: Uint8Array) => T, retire: () => void, failed?: (invalidResult: boolean) => void) {
     this.#control = control;
     this.#decode = decode;
     this.#retire = retire;
@@ -58,19 +58,27 @@ export class SharedGpuCompletion<T> implements SynchronousCompletion<T> {
   refresh(): void {
     if (this.#outcome === undefined) {
       const status = Atomics.load(this.#header, STATUS);
+      let decodingResult = false;
       try {
         if (status === FAILURE) throw readSharedFailure(this.buffer, Atomics.load(this.#header, LENGTH));
         assertGpuConnectionActive(this.#control);
         if (status === SUCCESS) {
+          decodingResult = true;
           const length = Atomics.load(this.#header, LENGTH);
           const payload = sharedGpuPayload(this.buffer);
-          if (length < 0 || length > payload.byteLength) throw new Error("Invalid shared GPU result length.");
+          if (length < 0 || length > payload.byteLength) {
+            throw new TabgradError("BACKEND_STATUS_ERROR", "Invalid shared GPU result length.", { phase: "transport" });
+          }
           const value = this.#decode(payload.subarray(0, length));
           this.#outcome = { value };
         }
       } catch (error) {
         this.#outcome = { error };
-        this.#failed?.();
+        try { this.#failed?.(decodingResult); }
+        catch (failure) {
+          this.#outcome = { error: new TabgradError("BACKEND_STATUS_ERROR", "GPU failure handling did not complete.",
+            { phase: "transport" }, new AggregateError([error, failure])) };
+        }
       }
     }
     if (this.#outcome !== undefined && this.#resultObserver !== undefined) {

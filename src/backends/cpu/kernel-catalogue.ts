@@ -2,9 +2,14 @@ import { SCALAR_COMPARISONS, TENSOR_COMPARISONS, scalarComparison, tensorCompari
 import type { ComputationKind } from "../../execution/operation-contracts.js";
 import { GRADIENT_CASTS, gradientCast } from "../../execution/gradient-types.js";
 import { TYPED_SELECTIONS, typedSelection } from "../../execution/selection.js";
+import type { TensorDType } from "../../shared/tensor-dtype.js";
 
 export const CPU_ABI_VERSION = 1;
-export const CPU_MODULE_VERSION = 22;
+export const CPU_MODULE_VERSION = 23;
+
+/** Physical reader keys shared with the Wasm ABI. */
+export const CPU_DTYPE_CODES: Readonly<Record<TensorDType, number>> =
+  Object.freeze({ bool: 0, int32: 1, int64: 2, float16: 3, bfloat16: 4, float32: 5 });
 
 interface Capability {
   readonly name: string;
@@ -19,7 +24,8 @@ interface KernelSymbol<Name extends string = string, Arity extends number = numb
 
 const ABI_ARITY = Object.freeze({ pointwise: 4, broadcast: 5, ternaryPointwise: 5, ternaryBroadcast: 6, inputLength: 3, outputLength: 3,
   coefficient: 5, matrix: 7, receiving: 4, axisReduction: 5, indexSelection: 8, indexSelectionGradient: 8,
-  typedComparison: 6, scalarComparison: 6, gradientCast: 4, typedSelection: 7, packedIndexGradient: 9 } as const);
+  typedComparison: 6, scalarComparison: 6, gradientCast: 4, typedSelection: 7, packedIndexGradient: 9,
+  coordinateCount: 3, coordinateScatter: 6 } as const);
 type PointwiseLayout = "pointwise" | "ternaryPointwise";
 type SingleLayout = Exclude<keyof typeof ABI_ARITY, PointwiseLayout | "broadcast" | "ternaryBroadcast">;
 
@@ -56,6 +62,9 @@ const TYPED_COMPARISON = capability("typed-comparison", 524288);
 const TYPED_GRADIENT = capability("typed-gradient", 1048576);
 const TYPED_SELECTION = capability("typed-selection", 2097152);
 const PACKED_INDEX_SELECTION = capability("packed-index-selection", 4194304);
+const WHERE_COORDINATES = capability("where-coordinates", 8388608);
+const coordinateCount = kernel("coordinateCount", "tabgrad_coordinate_count", WHERE_COORDINATES);
+const coordinateScatter = kernel("coordinateScatter", "tabgrad_coordinate_scatter", WHERE_COORDINATES);
 const typedSelectionKernel = kernel("typedSelection", "tabgrad_where_typed", TYPED_SELECTION);
 const gradientCastKernel = kernel("gradientCast", "tabgrad_gradient_cast", TYPED_GRADIENT);
 const typedComparisonKernel = kernel("typedComparison", "tabgrad_gt_typed", TYPED_COMPARISON);
@@ -149,7 +158,8 @@ export function cpuKernel(kind: ComputationKind): RegisteredKernel | undefined {
 }
 
 const kernelSymbols = new Set<KernelSymbol>();
-for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel, gradientCastKernel, typedSelectionKernel]) {
+for (const declaration of [...Object.values(declarations), typedComparisonKernel, scalarComparisonKernel, gradientCastKernel,
+  typedSelectionKernel, coordinateCount, coordinateScatter]) {
   if ("dense" in declaration) {
     kernelSymbols.add(declaration.dense);
     kernelSymbols.add(declaration.broadcast);
@@ -165,7 +175,8 @@ const bootstrapExports = [
 ] as const;
 type Symbols<Declaration> = Declaration extends { symbol: infer Symbol } ? Symbol
   : Declaration extends { dense: infer Dense; broadcast: infer Broadcast } ? Dense | Broadcast : never;
-type RequiredSymbol = Symbols<RegisteredKernel> | { name: (typeof bootstrapExports)[number][0]; arity: 0 };
+type RequiredSymbol = Symbols<RegisteredKernel | typeof coordinateCount | typeof coordinateScatter>
+  | { name: (typeof bootstrapExports)[number][0]; arity: 0 };
 type WasmArguments<Arity extends number, Parameters extends number[] = []> = Parameters["length"] extends Arity
   ? Parameters : WasmArguments<Arity, [...Parameters, number]>;
 export type KernelExports = WebAssembly.Exports & {

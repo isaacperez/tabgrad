@@ -57,7 +57,7 @@ export class LinearMemoryAllocator {
     this.#memory = memory;
     this.#maximumPages = maximumPages;
     this.#alignment = alignment;
-    this.#cursor = this.#align(arenaBase);
+    this.#cursor = this.reservationBytes(arenaBase);
     this.#generation = generation;
   }
 
@@ -77,8 +77,12 @@ export class LinearMemoryAllocator {
     return this.#highWaterReservedBytes;
   }
 
+  reservationBytes(byteLength: number): number {
+    return Math.ceil(byteLength / this.#alignment) * this.#alignment;
+  }
+
   allocate(byteLength: number, format?: TensorDTypeDescriptor): CpuAllocation {
-    const reservedByteLength = this.#align(byteLength);
+    const reservedByteLength = this.reservationBytes(byteLength);
     let offset: number | undefined;
     if (reservedByteLength <= this.#freeSegmentByteBound) {
       let largest = 0;
@@ -149,10 +153,6 @@ export class LinearMemoryAllocator {
     if (allocation.reservedByteLength > 0) {
       this.#insertFreeSegment(allocation.offset, allocation.reservedByteLength);
     }
-  }
-
-  #align(value: number): number {
-    return Math.ceil(value / this.#alignment) * this.#alignment;
   }
 
   #ensureMemory(requiredBytes: number): void {

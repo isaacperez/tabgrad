@@ -12,6 +12,7 @@ import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONSUMED, GPU_CONTR
   isWebGpuCapabilities, readGpuMetrics, retireGpuConnection, snapshotWebGpuCapabilities, type WebGpuConnection, type WebGpuConnectionData } from "./webgpu-connection.js";
 import { PendingGpuCompletions } from "./webgpu-pending-completions.js";
 import { SharedGpuCompletion } from "./webgpu-shared-completion.js";
+import { coordinateGeometry, coordinatePayloadBytes, type WhereCoordinates } from "../../execution/where-coordinates.js";
 
 class ConnectedAllocation {
   constructor(readonly id: number) {}
@@ -102,7 +103,31 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
       return { slot, hostData };
     });
     return this.#request({ kind: "execute", program, bindings: entries, retainedSlots }, program.values.length * 16,
-      (payload) => this.#decodeAllocations(payload), transferables).ticket;
+      (payload) => this.#decodeAllocations(payload), { transferables }).ticket;
+  }
+
+  whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): ExecutionTicket<WhereCoordinates> {
+    this.assertAvailable();
+    const resident = this.#requireAllocation(input);
+    const { dimensions, elements } = coordinateGeometry(shape);
+    const bytes = (dimensions.length + 1) * Float64Array.BYTES_PER_ELEMENT;
+    return this.#request({ kind: "where-coordinates", allocation: resident.id, dtype, shape }, bytes, (payload) => {
+      if (payload.byteLength !== bytes) throw new TabgradError("BACKEND_STATUS_ERROR", "Invalid GPU coordinate result extent.");
+      const words = new Float64Array(payload.buffer, payload.byteOffset, dimensions.length + 1);
+      const count = words[0]!;
+      coordinatePayloadBytes(count, elements, dimensions.length, this.capabilities.maximumTensorBytes);
+      const seen = new Set<number>();
+      const axes: ConnectedAllocation[] = [];
+      for (const id of words.subarray(1)) {
+        if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id) || this.#allocations.has(id)) {
+          throw new TabgradError("BACKEND_STATUS_ERROR", "Invalid connected GPU coordinate identity.");
+        }
+        seen.add(id);
+        axes.push(new ConnectedAllocation(id));
+      }
+      for (const axis of axes) this.#allocations.set(axis.id, axis);
+      return { count, axes };
+    }, { retireOnInvalidResult: true }).ticket;
   }
 
   read(allocation: ResidentAllocation, length: number, dtype: TensorDType): ExecutionTicket<HostTensorPayload> {
@@ -147,13 +172,22 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
     this.#pending.advance();
   };
 
-  #request<T>(message: Record<string, unknown>, bytes: number, decode: (payload: Uint8Array) => T, transferables: Transferable[] = []): SharedGpuCompletion<T> {
+  #request<T>(message: Record<string, unknown>, bytes: number, decode: (payload: Uint8Array) => T,
+    options: { transferables?: Transferable[]; retireOnInvalidResult?: boolean } = {}): SharedGpuCompletion<T> {
     this.#onProgress();
     assertGpuConnectionActive(this.#control);
     const completion: SharedGpuCompletion<T> = new SharedGpuCompletion(this.#control, bytes, decode, () => this.#pending.delete(completion),
-      () => this.#pending.failed(completion));
+      (invalidResult) => {
+        this.#pending.failed(completion);
+        if (invalidResult && options.retireOnInvalidResult) {
+          // A malformed result may contain unknown allocation IDs. Retire the
+          // whole connection so the worker accounts for these allocations.
+          retireGpuConnection(this.#control);
+          this.#connection.port.postMessage({ kind: "close" });
+        }
+      });
     const requestId = this.#pending.add(completion);
-    try { this.#connection.port.postMessage({ ...message, requestId, completion: completion.buffer }, transferables); }
+    try { this.#connection.port.postMessage({ ...message, requestId, completion: completion.buffer }, options.transferables ?? []); }
     catch (error) {
       this.#pending.delete(completion);
       retireGpuConnection(this.#control);
