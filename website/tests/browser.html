@@ -1025,6 +1025,11 @@ async function checkInteractive() {
         assert(/forward-only/i.test(description('Index selection')), '0.7.0 states the gradient limit for index selection');
         assert(doc.querySelector('main a[href="/docs/0.7.0/compatibility/"]'), '0.7.0 links its own operation compatibility page');
       }
+      if (expectedSupport.version === '0.9.0') {
+        assert(/int64.*per axis/i.test(description('Coordinates')), '0.9.0 states the result type and layout of coordinates');
+        assert(/float32, float16 and bfloat16/i.test(description('Index selection')), '0.9.0 describes the compact index gradient boundary');
+        assert(doc.querySelector('main a[href="/docs/0.9.0/compatibility/"]'), '0.9.0 links its own operation compatibility page');
+      }
       if (expectedSupport.version === '0.8.0') {
         assert(/gradient.*float32/i.test(description('Index selection')), '0.8.0 states float32 gradient support for index selection');
         assert(doc.querySelector('main a[href="/docs/0.8.0/compatibility/"]'), '0.8.0 links its own operation compatibility page');

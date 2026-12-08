@@ -7,6 +7,8 @@ established by the corresponding verified release record.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-08
+
 ### Added
 
 - Select boolean, float16 and bfloat16 slices with `index_select`. Compact
@@ -21,6 +23,32 @@ established by the corresponding verified release record.
   same-dtype addition on CPU and WebGPU when tracked operands match the
   output shape. Functional gradients and `.grad` keep the input dtype
   ([#643](https://github.com/isaacperez/tabgrad/issues/643)).
+
+- Find the coordinates of nonzero entries with `torch.where(condition)` or
+  `await session.where(condition)` on CPU or WebGPU. The result contains one
+  `int64` vector per axis in row-major order. Pass any vector to index
+  selection on the same device ([#648](https://github.com/isaacperez/tabgrad/issues/648)).
+
+### Changed
+
+- The compatibility table records both `where` call forms and distinguishes
+  forward-only index selection from first-order float32, float16 and
+  bfloat16 index selection. Invalid index values are reported when the
+  result is needed ([#570](https://github.com/isaacperez/tabgrad/issues/570)).
+
+### Fixed
+
+- The package qualifier resolves browser fixtures and uses standard npm on
+  Windows. Browser diagnostics distinguish failure phases and report stderr
+  closure separately from process exit
+  ([#602](https://github.com/isaacperez/tabgrad/pull/602),
+  [#603](https://github.com/isaacperez/tabgrad/pull/603),
+  [#629](https://github.com/isaacperez/tabgrad/pull/629),
+  [#641](https://github.com/isaacperez/tabgrad/pull/641)).
+
+See the [0.9.0 source and support record](docs/reference/release-0.9.0.md) for
+call forms and device limits. Replace the JavaScript, worker, WebAssembly and
+Python assets together when upgrading.
 
 ## 0.8.0 - 2026-12-01
 
