@@ -46,19 +46,22 @@ work already running.
 
 ## Prepare, sign, verify
 
-1. **`prepare-and-qualify`**, without signing permissions, invokes the existing
-   package producer once from clean identified source. It preserves the current
+1. **`prepare-and-qualify`**, without signing permissions, captures and checks the
+   independently admitted root before invoking the package producer once from
+   clean identified source. It preserves the current
    package version and private status. It qualifies the supplied archive in
    Chrome and Firefox: direct JavaScript, Python CPU and prerequisite rejection,
    including installed/relocated contents and cleanup. It retains the archive,
    complete static/package tree, original `candidate.json`, qualification report
-   and `producer.json` binding those hashes to this source/run/attempt. Failed
+   and `producer.json` binding those hashes to this source/run/attempt. It
+   retains the original admitted root alongside them. Failed
    qualification can retain observed partial data but cannot enable signing.
    The final summary identifies the frozen artifact and hashes for review.
 2. **`sign-qualified-candidate`** depends on successful preparation and awaits
    the separately admitted `tabgrad-producer-signing` protected environment.
    The maintainer reviews the source, artifact identity/hashes and preparation
-   results before approving. This is the only job with `id-token: write` and
+   results before approving. The job rechecks the retained root against the
+   admitted digest before exposing subjects to the signing steps. This is the only job with `id-token: write` and
    `attestations: write`; all jobs have only Contents/Actions read otherwise.
    After receiving and rechecking the exact data, `actions/attest` produces
    separate proofs for the npm PURL/SHA-512 archive subject and the
@@ -73,8 +76,8 @@ work already running.
    repository, source, event, run, attempt and completed producer/signer jobs
    through authenticated GitHub API reads. It retains each original JSON
    observation before validating it or making the next query, checks both raw
-   proof hashes, obtains the independently admitted root bytes and composes the
-   existing offline verifier. Its original
+   proof hashes, rechecks the same retained root against the independent pin and
+   composes the existing offline verifier. Its original
    inputs, plan and verification/failure report form a separate diagnostic
    artifact, not a third candidate handoff or a release record.
 
@@ -116,8 +119,10 @@ default CI, library use or ordinary development installation.
 The identified client executes the documented
 [`gh attestation trusted-root --hostname github.com`](https://cli.github.com/manual/gh_attestation_trusted-root)
 in fresh isolated client state, with no inherited credentials/proxies. This
-one root acquisition is online; exact output must match the input hash. Proof
-verification then uses the original local root and bundles offline. API reads
+one root acquisition is online and occurs in preparation, before signing.
+Exact output must match the input hash. A mismatch stops the trial before any
+attestation; update the trust enrollment only through the approved procedure.
+Verification uses the originally retained root and bundles offline. API reads
 use an explicit read token at fixed `api.github.com` routes, reject redirects,
 and bound each body. After a successful upload, `announce` can make up to four
 reads of the same artifact ID on HTTP 404, 500, 502, 503 or 504 without a

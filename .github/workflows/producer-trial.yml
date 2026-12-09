@@ -67,6 +67,15 @@ jobs:
         with:
           node-version-file: .node-version
           check-latest: false
+      - name: Select Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.11.9'
+      - name: Prepare the locked tooling environment
+        run: >-
+          python -m venv .venv && .venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.lock
+      - name: Prepare the fixed optional verification client
+        run: .venv/bin/python scripts/prepare_provenance_client.py "$RUNNER_TEMP/tabgrad-producer-client"
       - name: Select npm
         run: npm install --global npm@11.1.0 --ignore-scripts --no-audit --no-fund
       - name: Install locked development dependencies
@@ -75,7 +84,9 @@ jobs:
         run: rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-unknown
       - name: Prepare and qualify one retained candidate
         id: prepare
-        run: node scripts/producer-trial.mjs prepare "$RUNNER_TEMP/tabgrad-producer-data"
+        run: >-
+          node scripts/producer-trial.mjs prepare "$RUNNER_TEMP/tabgrad-producer-data"
+          "$RUNNER_TEMP/tabgrad-producer-client"
       - name: Retain preparation data or observed partial data
         id: data
         if: ${{ always() && steps.prepare.outputs.data_exists == 'true' }}
