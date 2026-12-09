@@ -1,9 +1,10 @@
 const comparisonsPerBatch = 128;
 const comparisonsPerRow = { pairs: 1, scalars: 2, integer_rounding: 2 };
 
-export function planPythonComparisonBatches(reference) {
+export function planComparisonBatches(reference, language) {
   const batches = [];
   for (const [family, comparisons] of Object.entries(comparisonsPerRow)) {
+    if (family === "scalars" && language === "javascript") continue;
     const rows = reference?.[family];
     if (!Array.isArray(rows) || rows.length === 0) throw new Error(`Missing comparison rows for ${family}.`);
     const batchSize = comparisonsPerBatch / comparisons;
@@ -15,9 +16,9 @@ export function planPythonComparisonBatches(reference) {
   return batches;
 }
 
-export function selectPythonComparisonBatch(reference, id) {
-  const batch = planPythonComparisonBatches(reference).find(candidate => candidate.id === id);
-  if (!batch) throw new Error(`Unknown Python comparison batch: ${id}.`);
+export function selectComparisonBatch(reference, language, id) {
+  const batch = planComparisonBatches(reference, language).find(candidate => candidate.id === id);
+  if (!batch) throw new Error(`Unknown ${language} comparison batch: ${id}.`);
   const rows = { pairs: [], scalars: [], integer_rounding: [] };
   rows[batch.family] = reference[batch.family].slice(batch.start, batch.end);
   return { rows, checks: batch.checks };

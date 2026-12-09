@@ -2,7 +2,8 @@ import { createRuntimeSession, createWebGpuRuntimeSession } from '/index.js';
 import { compactJavaScriptCases } from '/helpers/compact-float-cases.mjs';
 import { checkJavaScriptBooleanMask, checkJavaScriptCompactMaskGradient, checkJavaScriptLongMaskGradient,
   compactMaskGradientDTypes, longMaskGradient } from '/helpers/boolean-mask-cases.mjs';
-import { checkJavaScriptComparison } from '/helpers/comparison-cases.mjs';
+import { checkJavaScriptComparison, checkJavaScriptComparisonTail } from '/helpers/comparison-cases.mjs';
+import { selectComparisonBatch } from '/helpers/comparison-batches.mjs';
 import { checkJavaScriptArgmax } from '/helpers/integer-argmax-cases.mjs';
 import { checkJavaScriptIndexSelection } from "/helpers/index-selection-cases.mjs";
 import { checkJavaScriptCoordinates } from "/helpers/where-coordinate-cases.mjs";
@@ -17,6 +18,7 @@ const integerArgmax = parameters.get('integerArgmax') === 'true';
 const indexSelection = parameters.get('indexSelection') === 'true';
 const comparison = parameters.get('comparison');
 const maskGradient = parameters.get('maskGradient');
+const maskOnly = parameters.get('maskOnly') === 'true';
 const variant = parameters.get('variant');
 async function send(endpoint, result) {
   const response = await fetch(`${endpoint}?token=${encodeURIComponent(token)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) });
@@ -26,8 +28,9 @@ let session, worker, controller;
 try {
   await send('/__phase', { phase: 'application-started' });
   const comparisonBatch = comparison !== null && comparison !== 'fixed';
-  const reference = comparisonBatch || maskGradient !== null ? null : await (await fetch('/helpers/compact-float-oracle.json')).json();
-  const comparisonReference = booleanMask || comparisonBatch
+  const reference = comparisonBatch || maskGradient !== null || maskOnly ? null
+    : await (await fetch('/helpers/compact-float-oracle.json')).json();
+  const comparisonReference = (booleanMask && !maskOnly) || comparisonBatch
     ? await (await fetch('/helpers/promotion-gt-oracle.json')).json() : null;
   const coordinateReference = indexSelection
     ? await (await fetch('/helpers/where-coordinates-oracle.json')).json() : null;
@@ -42,7 +45,7 @@ try {
     result = await new Promise((resolve, reject) => {
       worker.addEventListener('error', event => reject(Error(event.message)), { once: true });
       worker.addEventListener('message', ({ data }) => data.ok ? resolve(data) : reject(Error(data.error)), { once: true });
-      worker.postMessage({ reference, comparisonReference, comparison, maskGradient, dtype, fractionBits, device, variant, arithmetic, grid,
+      worker.postMessage({ reference, comparisonReference, comparison, maskGradient, maskOnly, dtype, fractionBits, device, variant, arithmetic, grid,
         booleanMask, integerArgmax, indexSelection, coordinateReference, ...(controller ? { webgpu: controller.connection } : {}) },
       controller?.transferables ?? []);
     });
@@ -57,7 +60,13 @@ try {
     }
     session = device === 'webgpu' ? await createWebGpuRuntimeSession() : createRuntimeSession();
     let cases = null;
-    if (maskGradient === longMaskGradient) {
+    let comparisonResult;
+    if (comparisonBatch) {
+      const { rows } = selectComparisonBatch(comparisonReference, language, comparison);
+      comparisonResult = { id: comparison, checks: await checkJavaScriptComparison(session, device, rows) };
+    } else if (maskOnly) {
+      await checkJavaScriptBooleanMask(session, device, grid);
+    } else if (maskGradient === longMaskGradient) {
       await checkJavaScriptLongMaskGradient(session, device);
     } else if (maskGradient !== null) {
       await checkJavaScriptCompactMaskGradient(session, device, grid, maskGradient);
@@ -71,8 +80,10 @@ try {
           }
           if (!grid) await checkJavaScriptLongMaskGradient(session, device);
         }
-        await checkJavaScriptComparison(session, device, comparisonReference, grid);
+        await checkJavaScriptComparison(session, device, comparisonReference);
       }
+      if (booleanMask || comparison === 'fixed') await checkJavaScriptComparisonTail(session, device, grid);
+      if (comparison === 'fixed') comparisonResult = { id: 'fixed', checks: 0 };
       if (integerArgmax) await checkJavaScriptArgmax(session, device);
       if (indexSelection) {
         await checkJavaScriptIndexSelection(session, device);
@@ -82,7 +93,8 @@ try {
     const beforeClose = session.diagnostics();
     await session.close();
     result = { ok: true, cases, beforeClose, final: session.diagnostics(), booleanMask,
-      ...(maskGradient === null ? {} : { maskGradient }) };
+      ...(maskGradient === null ? {} : { maskGradient }),
+      ...(comparisonResult === undefined ? {} : { comparison: comparisonResult }) };
   }
   if (controller) { await controller.close(); result.controller = controller.diagnostics(); }
   worker?.terminate(); worker = undefined;
