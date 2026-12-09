@@ -414,7 +414,7 @@ PUBLICATION_ROLE_COMMANDS = {
 }
 # Canonical parsed JSON, not YAML layout. Updating this requires complete review.
 EXPECTED_PRODUCER_TRIAL_SHA256 = (
-    "8dfd9c921ab8ee54e17421212140cb7ed601eab64c2de96b73a13e48d807850c"
+    "bfa4188d9d5c73bdf9a2d6e2c35761e778931439f30d3d04efa0014b770bf507"
 )
 TAG_REQUEST_PATH = Path(".github/workflows/tag-request.yml")
 TAG_DELIVERY_PATH = Path(".github/workflows/tag-delivery.yml")
@@ -562,7 +562,8 @@ PRODUCER_TRIAL_COMMANDS = {
     '= producer-trial && test "$GITHUB_EVENT_NAME" = workflow_dispatch && '
     'test "$GITHUB_REF" = refs/heads/main && test "$GITHUB_RUN_ATTEMPT" = 1 && '
     'test "$TABGRAD_TRIAL_SOURCE" = "$GITHUB_SHA"',
-    'node scripts/producer-trial.mjs prepare "$RUNNER_TEMP/tabgrad-producer-data"',
+    'node scripts/producer-trial.mjs prepare "$RUNNER_TEMP/tabgrad-producer-data" '
+    '"$RUNNER_TEMP/tabgrad-producer-client"',
     'node scripts/producer-trial.mjs announce "$RUNNER_TEMP/tabgrad-producer-data"',
     'node scripts/producer-trial.mjs subjects "$RUNNER_TEMP/tabgrad-producer-data"',
     "node scripts/producer-trial.mjs admit",

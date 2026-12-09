@@ -20,6 +20,8 @@ const idPattern = /^[1-9][0-9]{0,19}$/;
 const recordTimeoutMs = 30_000;
 const maxRecordBytes = 2 * 1024 * 1024;
 const maxPacketBytes = 128 * 1024 * 1024;
+const trustRootFile = "trusted-root.jsonl";
+const clientLimits = { timeoutMs: 30000, maxOutputBytes: maxRecordBytes };
 const clientArchiveSha256 = "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386";
 
 export class ProducerTrialError extends Error {
@@ -128,7 +130,7 @@ async function inspectCandidate(directory, context) {
   return { candidate, inventory, subjects: producerSubjects(candidate, inventory) };
 }
 
-export async function inspectTrialPacket(directory, context) {
+export async function inspectTrialPacket(directory, context, { requireTrustRoot = false } = {}) {
   const selected = await inspectCandidate(directory, context);
   const qualification = await original(join(directory, "qualification.json"));
   const qualificationReport = json(qualification);
@@ -139,17 +141,50 @@ export async function inspectTrialPacket(directory, context) {
     qualificationSha256: hash(qualification) };
   check(raw.equals(Buffer.from(`${JSON.stringify(expected, null, 2)}\n`)), "TRIAL_PACKET");
   const names = (await readdir(directory)).sort();
+  const hasTrustRoot = names.includes(trustRootFile);
   check(JSON.stringify(names) === JSON.stringify([selected.candidate.tarball.path, "candidate.json", "package",
-    "producer.json", "qualification.json"].sort()), "TRIAL_PACKET_FILES");
-  return { ...selected, producer: expected, qualification: qualificationReport };
+    "producer.json", "qualification.json", ...(hasTrustRoot ? [trustRootFile] : [])].sort()), "TRIAL_PACKET_FILES");
+  // Historical producer packets have no inline root; their verifier uses the separate retained evidence.
+  check(!requireTrustRoot || hasTrustRoot, "TRIAL_TRUST_ROOT");
+  const trustRoot = hasTrustRoot ? await original(join(directory, trustRootFile)) : undefined;
+  if (trustRoot && (requireTrustRoot || context.trustRootSha256 !== undefined)) {
+    checkTrustRoot(trustRoot, context);
+  }
+  return { ...selected, producer: expected, qualification: qualificationReport, trustRoot };
 }
 
-async function prepare(directory, context) {
+function checkTrustRoot(bytes, context) {
+  check(bytes.length > 0 && hash(bytes) === context.trustRootSha256, "TRIAL_TRUST_ROOT");
+}
+
+async function trialClient(clientDirectory) {
+  const prepared = json(await original(join(clientDirectory, "client.json")));
+  check(prepared.sourceArchiveSha256 === clientArchiveSha256
+    && prepared.path === join(clientDirectory, "gh") && prepared.version === "2.102.0", "TRIAL_CLIENT");
+  return { path: prepared.path, version: prepared.version, sha256: prepared.sha256 };
+}
+
+export async function captureTrialTrustRoot(clientDirectory, context) {
+  const client = await trialClient(clientDirectory);
+  const temporary = await mkdtemp(join(tmpdir(), "tabgrad-trial-client-"));
+  try {
+    await writeFile(join(temporary, "empty-gitconfig"), "");
+    await identifyProvenanceClient(client, clientLimits, temporary);
+    const root = Buffer.from(await runProvenanceClient(client.path,
+      ["attestation", "trusted-root", "--hostname", "github.com"], { directory: temporary, ...clientLimits }));
+    checkTrustRoot(root, context);
+    return root;
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+}
+
+async function prepare(directory, clientDirectory, context) {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
   check(head === context.identity.sourceRevision, "TRIAL_SOURCE");
   const metadata = json(await original(join(repository, "package.json")));
   check(!process.env.TABGRAD_TRIAL_VERSION || process.env.TABGRAD_TRIAL_VERSION === metadata.version, "TRIAL_VERSION");
+  const trustRoot = await captureTrialTrustRoot(clientDirectory, context);
   execFileSync("npm", ["run", "package", "--", directory], { cwd: repository, stdio: "inherit" });
+  await writeFile(join(directory, trustRootFile), trustRoot, { flag: "wx", mode: 0o600 });
   await outputs({ data_exists: "true" });
   const selected = await inspectCandidate(directory, context);
   const report = await qualifyPackage({ tarball: join(directory, selected.candidate.tarball.path),
@@ -160,7 +195,7 @@ async function prepare(directory, context) {
   await save(join(directory, "producer.json"), { schemaVersion: 1, identity: context.identity,
     expiresAt: context.expiresAt, inventorySha256: hash(selected.inventory),
     archiveSha512: selected.subjects.archive.digest.slice(7), qualificationSha256: hash(qualification) });
-  await inspectTrialPacket(directory, context);
+  await inspectTrialPacket(directory, context, { requireTrustRoot: true });
   await outputs({ qualified: "true" });
 }
 
@@ -240,7 +275,7 @@ async function observeNewUpload(context, environment, fetcher) {
 }
 
 export async function announce(directory, context, environment, fetcher = fetch) {
-  const packet = await inspectTrialPacket(directory, context);
+  const packet = await inspectTrialPacket(directory, context, { requireTrustRoot: true });
   const artifact = await observeNewUpload(context, environment, fetcher);
   if (environment.GITHUB_STEP_SUMMARY) await appendFile(environment.GITHUB_STEP_SUMMARY,
     `Candidate ready for separately authorized signing:\n\n\`\`\`json\n${JSON.stringify({ producer: packet.producer,
@@ -249,7 +284,7 @@ export async function announce(directory, context, environment, fetcher = fetch)
 
 export async function subjects(directory, context, environment, fetcher = fetch) {
   await observeArtifact(context, "data", environment, environment.GH_TOKEN, { fetcher });
-  const packet = await inspectTrialPacket(directory, context);
+  const packet = await inspectTrialPacket(directory, context, { requireTrustRoot: true });
   check(Date.parse(context.expiresAt) > Date.now(), "TRIAL_DEADLINE_OR_ROOT");
   await outputs({ archive_subject: packet.subjects.archive.name, archive_digest: packet.subjects.archive.digest,
     inventory_subject: packet.subjects.inventory.name, inventory_digest: packet.subjects.inventory.digest });
@@ -294,7 +329,7 @@ export function checkTrialJobs(run, jobs, context) {
 export async function verifyTrial(directory, proofs, clientDirectory, destination, context, environment, fetcher = fetch) {
   await mkdir(destination, { mode: 0o700 }); let failure;
   try {
-    const packet = await inspectTrialPacket(directory, context);
+    const packet = await inspectTrialPacket(directory, context, { requireTrustRoot: true });
     await observeArtifact(context, "data", environment, environment.GH_TOKEN, { fetcher, destination });
     await observeArtifact(context, "proofs", environment, environment.GH_TOKEN, { fetcher, destination });
     const run = await githubRecord(context, `/actions/runs/${context.identity.runId}`, environment.GH_TOKEN, fetcher);
@@ -310,33 +345,20 @@ export async function verifyTrial(directory, proofs, clientDirectory, destinatio
       check(proofReport.files[kind]?.present === true && proofReport.files[kind].sha256 === hash(raw)
         && proofReport.files[kind].bytes === raw.length, "TRIAL_PROOFS");
     }
-    const preparedClient = json(await original(join(clientDirectory, "client.json")));
-    check(preparedClient.sourceArchiveSha256 === clientArchiveSha256
-      && preparedClient.path === join(clientDirectory, "gh") && preparedClient.version === "2.102.0", "TRIAL_CLIENT");
-    const client = { path: preparedClient.path, version: preparedClient.version, sha256: preparedClient.sha256 };
-    const limits = { timeoutMs: 30000, maxOutputBytes: maxRecordBytes };
-    const temporary = await mkdtemp(join(tmpdir(), "tabgrad-trial-client-"));
-    let root;
-    try {
-      await writeFile(join(temporary, "empty-gitconfig"), "");
-      await identifyProvenanceClient(client, limits, temporary);
-      root = Buffer.from(await runProvenanceClient(client.path,
-        ["attestation", "trusted-root", "--hostname", "github.com"], { directory: temporary, ...limits }));
-    } finally { await rm(temporary, { recursive: true, force: true }); }
-    check(hash(root) === context.trustRootSha256, "TRIAL_TRUST_ROOT");
-    await writeFile(join(destination, "trusted-root.jsonl"), root, { flag: "wx", mode: 0o600 });
+    const client = await trialClient(clientDirectory);
+    await writeFile(join(destination, trustRootFile), packet.trustRoot, { flag: "wx", mode: 0o600 });
     const candidate = { inventorySha256: packet.producer.inventorySha256, archiveSha512: packet.producer.archiveSha512 };
     const ci = { schemaVersion: 1, identity: context.identity, candidate, tools: packet.candidate.tools,
       qualification: { status: "passed", evidenceSha256: packet.producer.qualificationSha256 } };
     await save(join(destination, "ci-evidence.json"), ci);
     const plan = { schemaVersion: 1, expiresAt: context.expiresAt, trustRootSha256: context.trustRootSha256,
-      client, limits, identity: context.identity, candidate,
+      client, limits: clientLimits, identity: context.identity, candidate,
       ciEvidenceSha256: hash(await original(join(destination, "ci-evidence.json"))), inventorySubject: "candidate.json" };
     await save(join(destination, "plan.json"), plan);
     const report = await verifyPackageProvenance({ plan, archive: join(directory, packet.candidate.tarball.path),
       inventory: join(directory, "candidate.json"), staticDirectory: join(directory, "package/dist"),
       archiveBundle: join(proofs, "archive-proof.json"), inventoryBundle: join(proofs, "inventory-proof.json"),
-      trustRoot: join(destination, "trusted-root.jsonl"), ciEvidence: join(destination, "ci-evidence.json") });
+      trustRoot: join(destination, trustRootFile), ciEvidence: join(destination, "ci-evidence.json") });
     await save(join(destination, "verification.json"), report);
   } catch (error) { failure = error; }
   if (failure) {
@@ -350,7 +372,7 @@ async function main(arguments_) {
   const [command, ...args] = arguments_;
   const context = trialContext(process.env, Date.now(), command === "retain");
   if (command === "admit" && args.length === 0) return;
-  if (command === "prepare" && args.length === 1) return prepare(resolve(args[0]), context);
+  if (command === "prepare" && args.length === 2) return prepare(...args.map(x => resolve(x)), context);
   if (command === "announce" && args.length === 1) return announce(resolve(args[0]), context, process.env);
   if (command === "subjects" && args.length === 1) return subjects(resolve(args[0]), context, process.env);
   if (command === "retain" && args.length === 3) {

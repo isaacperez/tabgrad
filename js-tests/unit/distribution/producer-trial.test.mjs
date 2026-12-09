@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { controlledConsumerReport as qualification, controlledVerifiedResult, provenanceFixture } from "../../fixtures/package-provenance.mjs";
 import { hash } from "../../fixtures/package-candidate.mjs";
 import { trialContext, producerSubjects, validateTrialQualification, inspectTrialPacket,
-  githubRecord, checkTrialArtifact, checkTrialJobs, retainTrialProofs, verifyTrial, subjects, announce } from "../../../scripts/producer-trial.mjs";
+  githubRecord, checkTrialArtifact, checkTrialJobs, retainTrialProofs, captureTrialTrustRoot, verifyTrial, subjects, announce } from "../../../scripts/producer-trial.mjs";
 
 function environment(source = "a".repeat(40)) {
   return { TABGRAD_TRIAL_ENABLED: "true", TABGRAD_TRIAL_CONFIRMATION: "producer-trial",
@@ -21,7 +21,9 @@ async function packetFixture(t) {
   await cp(f.source, join(directory, "package"), { recursive: true });
   await writeFile(join(directory, "candidate.json"), f.bytes);
   await cp(f.tarball, join(directory, f.candidate.tarball.path));
-  const context = trialContext(environment(f.candidate.sourceRevision));
+  const root = await readFile(f.paths.trustRoot);
+  await writeFile(join(directory, "trusted-root.jsonl"), root);
+  const context = trialContext({ ...environment(f.candidate.sourceRevision), TABGRAD_TRIAL_TRUST_ROOT: hash(root) });
   const report = qualification(f.candidate, f.bytes);
   const reportBytes = Buffer.from(`${JSON.stringify(report, null, 2)}\n`);
   await writeFile(join(directory, "qualification.json"), reportBytes);
@@ -82,6 +84,15 @@ test("packet inspection checks original bytes and complete static/package file s
   await assert.rejects(inspectTrialPacket(f.directory, trialContext(environment("f".repeat(40)))), { code: "TRIAL_SOURCE" });
   await writeFile(join(f.directory, "extra"), "unexpected");
   await assert.rejects(inspectTrialPacket(f.directory, f.context), { code: "TRIAL_PACKET_FILES" });
+});
+
+test("historical packet inspection accepts data without a root and current producer inspection refuses it", async t => {
+  const f = await packetFixture(t);
+  await rm(join(f.directory, "trusted-root.jsonl"));
+  const packet = await inspectTrialPacket(f.directory, f.context);
+  assert.equal(packet.trustRoot, undefined);
+  await assert.rejects(inspectTrialPacket(f.directory, f.context, { requireTrustRoot: true }),
+    { code: "TRIAL_TRUST_ROOT" });
 });
 
 test("packet rejects archive substitution and a canonical record from another run", async t => {
@@ -200,6 +211,20 @@ test("a deadline expiring during first-signature prechecks prevents subject deli
   assert.equal(requests, 1);
 });
 
+test("pre-signing subjects refuse missing or substituted retained roots", async t => {
+  const f = await packetFixture(t);
+  const root = await readFile(f.paths.trustRoot);
+  const rootPath = join(f.directory, "trusted-root.jsonl");
+  const env = announcedArtifact(f);
+  const fetcher = async () => new Response(JSON.stringify(artifact(f.context)));
+  await rm(rootPath);
+  await assert.rejects(subjects(f.directory, f.context, env, fetcher), { code: "TRIAL_TRUST_ROOT" });
+  await writeFile(rootPath, "substitute");
+  await assert.rejects(subjects(f.directory, f.context, env, fetcher), { code: "TRIAL_TRUST_ROOT" });
+  await writeFile(rootPath, root);
+  await subjects(f.directory, f.context, env, fetcher);
+});
+
 test("CI corroboration requires actual completed prepare and signer jobs for the selected source", () => {
   const c = trialContext(environment()); const run = { id: 131, head_sha: c.identity.sourceRevision,
     head_branch: "main", event: "workflow_dispatch", run_attempt: 1,
@@ -252,7 +277,6 @@ test("proof conservation retains partial binary bytes without inventing the seco
 async function verificationFixture(t) {
   const f = await packetFixture(t);
   const root = await readFile(f.paths.trustRoot);
-  f.context.trustRootSha256 = hash(root);
   const subjects = producerSubjects(f.candidate, f.bytes);
   f.model.archive = controlledVerifiedResult(f.context.identity,
     { name: subjects.archive.name, digest: { sha512: subjects.archive.digest.slice(7) } });
@@ -293,8 +317,20 @@ async function verificationFixture(t) {
     run: (selectedFetch = fetcher) => verifyTrial(f.directory, proofs, client, destination, f.context, environment, selectedFetch) };
 }
 
+test("the prepare client captures only the independently pinned root", async t => {
+  const f = await verificationFixture(t);
+  const root = await readFile(f.paths.trustRoot);
+  assert.deepEqual(await captureTrialTrustRoot(f.client, f.context), root);
+  await assert.rejects(captureTrialTrustRoot(f.client, { ...f.context, trustRootSha256: "f".repeat(64) }),
+    { code: "TRIAL_TRUST_ROOT" });
+});
+
 test("hosted composition uses original handoffs and service observations with the existing offline policy", async t => {
-  const f = await verificationFixture(t); await f.run();
+  const f = await verificationFixture(t);
+  const path = join(f.client, "client-model.json");
+  const model = JSON.parse(await readFile(path));
+  await writeFile(path, JSON.stringify({ ...model, root: "root rotated after preparation" }));
+  await f.run();
   const report = JSON.parse(await readFile(join(f.destination, "verification.json")));
   assert.equal(report.status, "passed");
   assert.equal(report.releaseAdmission, "unqualified");
