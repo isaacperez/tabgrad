@@ -79,7 +79,7 @@ export function validatePublicationPhysicalReport(report, candidate, plan, input
 export async function admitPublicationInputs(options) {
   const { plan, dataDirectory, proofsDirectory, verificationClient, trustRoot, ciEvidence } = options;
   const packet = await inspectTrialPacket(dataDirectory, { identity: plan.producer.verification.identity,
-    expiresAt: plan.producer.signingDeadline });
+    expiresAt: plan.producer.signingDeadline, trustRootSha256: plan.producer.verification.trustRootSha256 });
   const material = await publicationMaterials(options, packet);
   const report = await verifyPackageProvenance({ plan: { ...plan.producer.verification,
     client: { ...plan.producer.verification.client, path: verificationClient } },
