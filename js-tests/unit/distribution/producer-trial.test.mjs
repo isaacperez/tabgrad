@@ -138,7 +138,10 @@ test("announcement recovers the same finalized artifact after temporary read fai
 
 test("announcement does not retry permission, throttling or invalid successful responses", async t => {
   const f = await packetFixture(t); const env = announcedArtifact(f);
+  const brokenBody = new ReadableStream({ start(controller) { controller.error(new Error("private response")); } });
   const cases = [
+    [new Response(brokenBody, { status: 503 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 503,
+      message: "TRIAL_CI_RESPONSE" }],
     [new Response("private response", { status: 401 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 401 }],
     [new Response("private response", { status: 403 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 403 }],
     [new Response("private response", { status: 429 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 429 }],

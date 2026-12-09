@@ -171,9 +171,10 @@ export async function githubRecord(context, route, token, fetcher = fetch, signa
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
     redirect: "error", signal });
   if (response.status !== 200 || !response.body) {
-    await response.body?.cancel();
     const error = new ProducerTrialError("TRIAL_CI_RESPONSE");
     error.httpStatus = response.status;
+    try { await response.body?.cancel(); }
+    catch { throw error; }
     error.retryable = [404, 500, 502, 503, 504].includes(response.status) && !response.headers.has("Retry-After");
     throw error;
   }
