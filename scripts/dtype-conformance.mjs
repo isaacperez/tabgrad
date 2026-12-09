@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
+import { compactMaskGradientDTypes } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
@@ -81,6 +82,7 @@ function validateConformanceResult(result, parameters, expected) {
     { language, device, grid, dtype, booleanMask, integerArgmax, indexSelection },
   );
   assert.deepEqual(result.comparison, expected.comparison);
+  assert.equal(result.maskGradient, expected.maskGradient);
   assert.deepEqual(result.cases, expected.cases);
   for (const name of ["liveTensorHandles", "liveTensorValues", "liveAllocationBytes", "liveRequestLeases"]) {
     assert.equal(result.final[name], 0, name);
@@ -108,7 +110,7 @@ function validateConformanceResult(result, parameters, expected) {
 
 async function runConformanceProfile(browserOptions, parameters, expected) {
   const { language, device, dtype, grid, booleanMask, integerArgmax, indexSelection, fractionBits, arithmetic, variant } = parameters;
-  const { comparison } = expected;
+  const { comparison, maskGradient } = expected;
   if (comparison !== undefined) {
     const report = browserOptions.reportNote ?? (message => process.stdout.write(message));
     const mode = grid ? "grid 17" : "unrestricted";
@@ -120,12 +122,14 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
     parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
       booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
       ...(variant === undefined ? {} : { variant }),
-      ...(comparison === undefined ? {} : { comparison: comparison.id }) },
+      ...(comparison === undefined ? {} : { comparison: comparison.id }),
+      ...(maskGradient === undefined ? {} : { maskGradient }) },
     validateResult(result) { validateConformanceResult(result, parameters, expected); },
   });
   return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
     variant: result.beforeClose.selectedVariant, cases: result.cases, beforeClose: result.beforeClose, final: result.final,
-    ...(result.comparison === undefined ? {} : { comparison: result.comparison }) };
+    ...(result.comparison === undefined ? {} : { comparison: result.comparison }),
+    ...(result.maskGradient === undefined ? {} : { maskGradient: result.maskGradient }) };
 }
 
 /** Source and installed consumers share full-output and resource assertions. */
@@ -157,6 +161,11 @@ export async function runDTypeConformance({ browser, executable, version, langua
       observations.push(await runConformanceProfile(browserOptions, parameters, { cases, comparison }));
       if (splitComparisons) {
         const batchParameters = { ...parameters, booleanMask: false, integerArgmax: false, indexSelection: false };
+        // A fresh device can compile the two compact gradient pipelines at
+        // different rates. Each independent dtype must fit the normal deadline.
+        for (const maskGradient of compactMaskGradientDTypes) {
+          observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, maskGradient }));
+        }
         for (const { id, checks } of batches) {
           observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, comparison: { id, checks } }));
         }
@@ -165,8 +174,11 @@ export async function runDTypeConformance({ browser, executable, version, langua
     if (splitComparisons) {
       const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
       for (const grid of [false, true]) {
-        assert.deepEqual(observations.filter(result => result.grid === grid).map(result => result.comparison), expected,
+        const gridObservations = observations.filter(result => result.grid === grid);
+        assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
           `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+        assert.deepEqual(gridObservations.flatMap(result => result.maskGradient ?? []), compactMaskGradientDTypes,
+          `Managed Python WebGPU compact mask gradient coverage is incomplete for grid=${grid}.`);
       }
     }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")

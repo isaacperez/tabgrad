@@ -1,6 +1,6 @@
 import { attachPython } from '/python.js';
 import { checkResidentMatrixTransfers, compactPythonSource } from '/helpers/compact-float-cases.mjs';
-import { pythonBooleanMaskSource } from '/helpers/boolean-mask-cases.mjs';
+import { compactMaskGradientDTypes, pythonBooleanMaskSource, pythonCompactMaskGradientSource } from '/helpers/boolean-mask-cases.mjs';
 import { pythonComparisonSource, wrappedComparison } from '/helpers/comparison-cases.mjs';
 import { selectPythonComparisonBatch } from '/helpers/comparison-batches.mjs';
 import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
@@ -41,12 +41,22 @@ addEventListener('message', async ({ data }) => {
     }
     binding = await attachPython(interpreter, data.webgpu ? { webgpu: data.webgpu } : {});
     const comparisonBatch = data.comparison !== null && data.comparison !== "fixed";
-    const cases = comparisonBatch ? null : await checkCompactCases(binding, data);
+    const cases = comparisonBatch || data.maskGradient !== null ? null : await checkCompactCases(binding, data);
     let comparison;
+    let maskGradient;
+    if (data.maskGradient !== null) {
+      await binding.runPythonAsync(pythonCompactMaskGradientSource(data.device, data.maskGradient));
+      maskGradient = data.maskGradient;
+    }
     if (comparisonBatch) comparison = await checkComparisonBatch(binding, data);
     if (data.booleanMask) {
       await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
       const fixedOnly = data.comparison === "fixed";
+      if (!fixedOnly) {
+        for (const dtype of compactMaskGradientDTypes) {
+          await binding.runPythonAsync(pythonCompactMaskGradientSource(data.device, dtype));
+        }
+      }
       const rows = fixedOnly ? { pairs: [], scalars: [], integer_rounding: [] } : data.comparisonReference;
       await binding.runPythonAsync(pythonComparisonSource(data.device, rows));
       if (fixedOnly) comparison = { id: "fixed", checks: 0 };
@@ -84,7 +94,7 @@ addEventListener('message', async ({ data }) => {
     const beforeClose = binding.diagnostics();
     await binding.close();
     postMessage({ ok: true, pyodide: interpreter.version, worker: true, jspiAvailable: false,
-      cases, comparison, beforeClose, final: binding.diagnostics(), booleanMask: data.booleanMask });
+      cases, comparison, maskGradient, beforeClose, final: binding.diagnostics(), booleanMask: data.booleanMask });
   } catch (error) { postMessage({ ok: false, error: String(error) }); }
   finally { await binding?.close(); }
 }, { once: true });

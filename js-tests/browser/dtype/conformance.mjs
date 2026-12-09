@@ -15,6 +15,7 @@ const booleanMask = parameters.get('booleanMask') === 'true';
 const integerArgmax = parameters.get('integerArgmax') === 'true';
 const indexSelection = parameters.get('indexSelection') === 'true';
 const comparison = parameters.get('comparison');
+const maskGradient = parameters.get('maskGradient');
 const variant = parameters.get('variant');
 async function send(endpoint, result) {
   const response = await fetch(`${endpoint}?token=${encodeURIComponent(token)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) });
@@ -24,7 +25,7 @@ let session, worker, controller;
 try {
   await send('/__phase', { phase: 'application-started' });
   const comparisonBatch = comparison !== null && comparison !== 'fixed';
-  const reference = comparisonBatch ? null : await (await fetch('/helpers/compact-float-oracle.json')).json();
+  const reference = comparisonBatch || maskGradient !== null ? null : await (await fetch('/helpers/compact-float-oracle.json')).json();
   const comparisonReference = booleanMask || comparisonBatch
     ? await (await fetch('/helpers/promotion-gt-oracle.json')).json() : null;
   const coordinateReference = indexSelection
@@ -40,7 +41,7 @@ try {
     result = await new Promise((resolve, reject) => {
       worker.addEventListener('error', event => reject(Error(event.message)), { once: true });
       worker.addEventListener('message', ({ data }) => data.ok ? resolve(data) : reject(Error(data.error)), { once: true });
-      worker.postMessage({ reference, comparisonReference, comparison, dtype, fractionBits, device, variant, arithmetic, grid,
+      worker.postMessage({ reference, comparisonReference, comparison, maskGradient, dtype, fractionBits, device, variant, arithmetic, grid,
         booleanMask, integerArgmax, indexSelection, coordinateReference, ...(controller ? { webgpu: controller.connection } : {}) },
       controller?.transferables ?? []);
     });

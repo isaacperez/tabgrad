@@ -46,7 +46,10 @@ That route selects Chrome by default and requires a real nonfallback adapter,
 effective secure isolation and the prepared browser. Its profiles check the
 managed Python/physical-worker result, gradients, shared identity and joined
 normal drain, plus rejection of a worker from another origin. It does not
-establish timing, memory growth or broader hardware support.
+establish timing, memory growth or broader hardware support. Managed Python
+checks compact mask gradients in a separate session for each dtype and
+dispatch mode. Each session proves the same gradient values, physical GPU
+execution and cleanup within the standard application deadline.
 
 Omit both input options to retain source-candidate qualification. That route
 requires clean, identified source and the full prepared build environment;

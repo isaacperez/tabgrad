@@ -29,13 +29,15 @@ function comparisonBrowser({ cases, omitResultFor }) {
     argumentsFor(_profile, address) {
       const parameters = new URL(address).searchParams;
       const id = parameters.get("comparison");
+      const maskGradient = parameters.get("maskGradient");
       const grid = parameters.get("grid") === "true";
       const result = {
         ok: true, language: "python", device: "webgpu", dtype: "float16", grid,
         booleanMask: id === "fixed", integerArgmax: id === "fixed", indexSelection: id === "fixed",
         pyodide: "314.0.6", worker: true, jspiAvailable: false,
         cases: id === "fixed" ? cases : null,
-        comparison: id === omitResultFor ? undefined : { id, checks: expectedComparisonChecks.get(id) },
+        maskGradient: maskGradient === omitResultFor ? undefined : maskGradient ?? undefined,
+        comparison: id === null || id === omitResultFor ? undefined : { id, checks: expectedComparisonChecks.get(id) },
         beforeClose: { kernelCalls: 0, webgpu: { adapter: { isFallbackAdapter: false }, kernelCalls: 1,
           limits: { maxComputeWorkgroupsPerDimension: grid ? 17 : 65535 }, peakOwnedBufferBytes: 128 } },
         final: { ...resources, webgpu: { ownedBufferBytes: 0, pendingSubmissions: 0, unknownCompletionBytes: 0 } },
@@ -85,17 +87,25 @@ test("managed WebGPU comparison batches preserve every reference row in order", 
   assert.throws(() => planPythonComparisonBatches({ ...oracle, scalars: [] }), /Missing comparison rows for scalars/);
 });
 
-test("the WebGPU driver requires every successful comparison session in both dispatch modes", async () => {
+test("the WebGPU driver requires compact gradients and all comparisons in both dispatch modes", async () => {
   const { sums, matrices } = compactArithmeticCases("float16");
   const cases = { construction: 992, pointwise: 8976, broadcasts: 10, oddDense: 2, channelCompositions: 1,
     totalSums: sums.length, matrixProducts: matrices.length };
   const options = { executable: process.execPath, language: "python", device: "webgpu",
     booleanMask: true, integerArgmax: true, indexSelection: true, reportNote() {} };
   const results = await runDTypeConformance({ ...options, browser: comparisonBrowser({ cases }) });
-  assert.deepEqual(results.map(({ grid, comparison }) => [grid, comparison]),
-    [false, true].flatMap(grid => [...expectedComparisonChecks].map(([id, checks]) => [grid, { id, checks }])));
-  await assert.rejects(runDTypeConformance({ ...options, browser: comparisonBrowser({ cases, omitResultFor: "pairs:0" }) }),
-    /failed during application-result/);
+  const [{ id: fixed, checks: fixedChecks }, ...comparisons] = [...expectedComparisonChecks].map(([id, checks]) => ({ id, checks }));
+  assert.deepEqual(results.map(({ grid, comparison, maskGradient }) => [grid, comparison, maskGradient]),
+    [false, true].flatMap(grid => [
+      [grid, { id: fixed, checks: fixedChecks }, undefined],
+      [grid, undefined, "float16"],
+      [grid, undefined, "bfloat16"],
+      ...comparisons.map(comparison => [grid, comparison, undefined]),
+    ]));
+  for (const omitted of ["float16", "pairs:0"]) {
+    await assert.rejects(runDTypeConformance({ ...options, browser: comparisonBrowser({ cases, omitResultFor: omitted }) }),
+      /failed during application-result/);
+  }
 });
 
 test("the conformance server substitutes only the registered oracle fixture paths", async t => {

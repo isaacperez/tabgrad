@@ -304,30 +304,45 @@ def check_boolean_mask():
     mask = torch.tensor([True] * 4, dtype=torch.bool, **options)
     seed = torch.tensor([2.0**30, 1.0, -(2.0**30), 1.0], dtype=torch.float32, **options)
     assert torch.autograd.grad(torch.where(mask, tracked, 0.0), (tracked,), seed)[0].tolist() == 1.0
-    for dtype, high in [(torch.float16, 65504.0), (torch.bfloat16, 512.0)]:
-        alternating = torch.tensor([True, False, False, True, True], dtype=torch.bool, **options)
-        x = torch.tensor([1.0] * 5, dtype=dtype, requires_grad=True, **options)
-        y = torch.tensor([2.0] * 5, dtype=dtype, requires_grad=True, **options)
-        selected = torch.where(alternating, x, y)
-        shared = torch.where(alternating, x, x)
-        del alternating
-        seed = torch.tensor([-0.0, nan, -inf, inf, 4.0], dtype=dtype, **options)
-        dx, dy = torch.autograd.grad(selected, (x, y), seed)
-        assert dx.tolist() == [0.0, 0.0, 0.0, inf, 4.0] and copysign(1.0, dx.tolist()[0]) < 0
-        assert isnan(dy.tolist()[1]) and dy.tolist()[2:] == [-inf, 0.0, 0.0]
-        finite = torch.tensor([1.0, 2.0, 3.0, 4.0, 5.0], dtype=dtype, **options)
-        assert torch.autograd.grad(shared, (x,), finite)[0].tolist() == finite.tolist()
-        branch = torch.tensor([[[0.0] * 16], [[0.0] * 16]], dtype=dtype,
-                              requires_grad=True, **options).view(1, 2, 1, 16)
-        mask = torch.tensor([[[[True]]]] * 4, dtype=torch.bool, **options)
-        row = [[value] * 16 for value in [high, 2.0**-24, 0.0, 0.0, -high, 0.0]]
-        seed = torch.tensor([[row, row]] * 4, dtype=dtype, **options)
-        # A second branch fixes the full output geometry before seed admission.
-        fallback = torch.tensor([[row, row]], dtype=dtype, **options)
-        selected = torch.where(mask, branch, fallback)
-        gradient = torch.autograd.grad(selected, (branch,), seed)[0]
-        assert gradient.dtype is dtype and gradient.tolist() == [[[[4 * 2.0**-24] * 16]] * 2]
 check_boolean_mask()
 del check_boolean_mask
+`;
+}
+
+export const compactMaskGradientDTypes = Object.freeze(["float16", "bfloat16"]);
+
+export function pythonCompactMaskGradientSource(device, dtype) {
+  if (!compactMaskGradientDTypes.includes(dtype)) throw Error(`Invalid compact mask gradient dtype: ${dtype}`);
+  const high = dtype === "float16" ? 65504 : 512;
+  return `
+import torch
+from math import copysign, inf, isnan, nan
+def check_compact_mask_gradient():
+    options = dict(device=${JSON.stringify(device)})
+    dtype, high = torch.${dtype}, ${high}.0
+    alternating = torch.tensor([True, False, False, True, True], dtype=torch.bool, **options)
+    x = torch.tensor([1.0] * 5, dtype=dtype, requires_grad=True, **options)
+    y = torch.tensor([2.0] * 5, dtype=dtype, requires_grad=True, **options)
+    selected = torch.where(alternating, x, y)
+    shared = torch.where(alternating, x, x)
+    del alternating
+    seed = torch.tensor([-0.0, nan, -inf, inf, 4.0], dtype=dtype, **options)
+    dx, dy = torch.autograd.grad(selected, (x, y), seed)
+    assert dx.tolist() == [0.0, 0.0, 0.0, inf, 4.0] and copysign(1.0, dx.tolist()[0]) < 0
+    assert isnan(dy.tolist()[1]) and dy.tolist()[2:] == [-inf, 0.0, 0.0]
+    finite = torch.tensor([1.0, 2.0, 3.0, 4.0, 5.0], dtype=dtype, **options)
+    assert torch.autograd.grad(shared, (x,), finite)[0].tolist() == finite.tolist()
+    branch = torch.tensor([[[0.0] * 16], [[0.0] * 16]], dtype=dtype,
+                          requires_grad=True, **options).view(1, 2, 1, 16)
+    mask = torch.tensor([[[[True]]]] * 4, dtype=torch.bool, **options)
+    row = [[value] * 16 for value in [high, 2.0**-24, 0.0, 0.0, -high, 0.0]]
+    seed = torch.tensor([[row, row]] * 4, dtype=dtype, **options)
+    # A second branch fixes the full output geometry before seed admission.
+    fallback = torch.tensor([[row, row]], dtype=dtype, **options)
+    selected = torch.where(mask, branch, fallback)
+    gradient = torch.autograd.grad(selected, (branch,), seed)[0]
+    assert gradient.dtype is dtype and gradient.tolist() == [[[[4 * 2.0**-24] * 16]] * 2]
+check_compact_mask_gradient()
+del check_compact_mask_gradient
 `;
 }
