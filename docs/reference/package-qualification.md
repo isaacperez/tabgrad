@@ -46,7 +46,11 @@ That route selects Chrome by default and requires a real nonfallback adapter,
 effective secure isolation and the prepared browser. Its profiles check the
 managed Python/physical-worker result, gradients, shared identity and joined
 normal drain, plus rejection of a worker from another origin. It does not
-establish timing, memory growth or broader hardware support.
+establish timing, memory growth or broader hardware support. The installed
+WebGPU checks run compact mask gradients in separate sessions by language,
+dtype and dispatch mode. The unrestricted JavaScript check also gives long
+float16 reductions their own session. Each session checks gradient values,
+physical GPU execution and cleanup within the standard application deadline.
 
 Omit both input options to retain source-candidate qualification. That route
 requires clean, identified source and the full prepared build environment;

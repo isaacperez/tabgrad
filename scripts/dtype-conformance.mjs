@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
+import { compactMaskGradientDTypes, longMaskGradient } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
@@ -81,6 +82,7 @@ function validateConformanceResult(result, parameters, expected) {
     { language, device, grid, dtype, booleanMask, integerArgmax, indexSelection },
   );
   assert.deepEqual(result.comparison, expected.comparison);
+  assert.equal(result.maskGradient, expected.maskGradient);
   assert.deepEqual(result.cases, expected.cases);
   for (const name of ["liveTensorHandles", "liveTensorValues", "liveAllocationBytes", "liveRequestLeases"]) {
     assert.equal(result.final[name], 0, name);
@@ -108,7 +110,7 @@ function validateConformanceResult(result, parameters, expected) {
 
 async function runConformanceProfile(browserOptions, parameters, expected) {
   const { language, device, dtype, grid, booleanMask, integerArgmax, indexSelection, fractionBits, arithmetic, variant } = parameters;
-  const { comparison } = expected;
+  const { comparison, maskGradient } = expected;
   if (comparison !== undefined) {
     const report = browserOptions.reportNote ?? (message => process.stdout.write(message));
     const mode = grid ? "grid 17" : "unrestricted";
@@ -120,12 +122,19 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
     parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
       booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
       ...(variant === undefined ? {} : { variant }),
-      ...(comparison === undefined ? {} : { comparison: comparison.id }) },
+      ...(comparison === undefined ? {} : { comparison: comparison.id }),
+      ...(maskGradient === undefined ? {} : { maskGradient }) },
     validateResult(result) { validateConformanceResult(result, parameters, expected); },
   });
   return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
     variant: result.beforeClose.selectedVariant, cases: result.cases, beforeClose: result.beforeClose, final: result.final,
-    ...(result.comparison === undefined ? {} : { comparison: result.comparison }) };
+    ...(result.comparison === undefined ? {} : { comparison: result.comparison }),
+    ...(result.maskGradient === undefined ? {} : { maskGradient: result.maskGradient }) };
+}
+
+function maskGradientCases(language, grid) {
+  return language === "javascript" && !grid
+    ? [...compactMaskGradientDTypes, longMaskGradient] : compactMaskGradientDTypes;
 }
 
 /** Source and installed consumers share full-output and resource assertions. */
@@ -142,7 +151,8 @@ export async function runDTypeConformance({ browser, executable, version, langua
   const { sums, matrices } = compactArithmeticCases(arithmetic);
   const cases = { construction: oracle.construction.words.length, pointwise: oracle.pointwise.left.length,
     broadcasts: 10, oddDense: 2, channelCompositions: 1, totalSums: sums.length, matrixProducts: matrices.length };
-  const splitComparisons = language === "python" && device === "webgpu" && booleanMask;
+  const separateMaskGradients = device === "webgpu" && booleanMask;
+  const splitComparisons = language === "python" && separateMaskGradients;
   const batches = splitComparisons
     ? planPythonComparisonBatches(JSON.parse(await readFile(promotionOracleSource, "utf8"))) : [];
   const reads = [];
@@ -155,18 +165,28 @@ export async function runDTypeConformance({ browser, executable, version, langua
       const parameters = { language, device, dtype, fractionBits, grid, arithmetic, booleanMask, integerArgmax, indexSelection, variant };
       const comparison = splitComparisons ? { id: "fixed", checks: 0 } : undefined;
       observations.push(await runConformanceProfile(browserOptions, parameters, { cases, comparison }));
-      if (splitComparisons) {
+      if (separateMaskGradients) {
         const batchParameters = { ...parameters, booleanMask: false, integerArgmax: false, indexSelection: false };
+        // A fresh device can compile the two compact gradient pipelines at
+        // different rates. Each independent dtype must fit the normal deadline.
+        for (const maskGradient of maskGradientCases(language, grid)) {
+          observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, maskGradient }));
+        }
         for (const { id, checks } of batches) {
           observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, comparison: { id, checks } }));
         }
       }
     }
-    if (splitComparisons) {
-      const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+    if (separateMaskGradients) {
       for (const grid of [false, true]) {
-        assert.deepEqual(observations.filter(result => result.grid === grid).map(result => result.comparison), expected,
-          `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+        const gridObservations = observations.filter(result => result.grid === grid);
+        assert.deepEqual(gridObservations.flatMap(result => result.maskGradient ?? []), maskGradientCases(language, grid),
+          `${language} WebGPU mask gradient coverage is incomplete for grid=${grid}.`);
+        if (splitComparisons) {
+          const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+          assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
+            `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+        }
       }
     }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")

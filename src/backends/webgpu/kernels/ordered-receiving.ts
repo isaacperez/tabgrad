@@ -17,11 +17,16 @@ export function orderedReceivingSource(dtype: GradientDType, layout: LinearDispa
   const compact = dtype !== "float32";
   const codec = dtype === "float16" ? BINARY16_NARROW_SOURCE : dtype === "bfloat16" ? BFLOAT16_NARROW_SOURCE : "";
   const encode = dtype === "float16" ? "narrow_binary16" : "narrow_bfloat";
+  // One call site keeps shader compilers from inlining the full reduction
+  // twice when packing two results into one storage word.
   const store = compact ? `
   let first = 2u * word;
   if first >= geometry[0] { return; }
-  var packed = ${encode}(receive(first));
-  if first + 1u < geometry[0] { packed |= ${encode}(receive(first + 1u)) << 16u; }
+  var packed = 0u;
+  let lanes = min(2u, geometry[0] - first);
+  for (var lane = 0u; lane < lanes; lane++) {
+    packed |= ${encode}(receive(first + lane)) << (lane * 16u);
+  }
   output[word] = packed;` : `
   if word >= geometry[0] { return; }
   output[word] = receive(word);`;
