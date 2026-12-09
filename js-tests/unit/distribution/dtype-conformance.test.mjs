@@ -22,7 +22,7 @@ if (!response.ok) throw Error("Fixture could not report its result");
 setInterval(() => {}, 1000);
 `;
 
-function comparisonBrowser({ cases, omitResultFor }) {
+function conformanceBrowser({ cases, omitResultFor, language = "python" }) {
   const resources = { liveTensorHandles: 0, liveTensorValues: 0, liveAllocationBytes: 0, liveRequestLeases: 0 };
   return {
     name: "fixture",
@@ -31,11 +31,12 @@ function comparisonBrowser({ cases, omitResultFor }) {
       const id = parameters.get("comparison");
       const maskGradient = parameters.get("maskGradient");
       const grid = parameters.get("grid") === "true";
+      const fixed = id === "fixed" || (language === "javascript" && maskGradient === null);
       const result = {
-        ok: true, language: "python", device: "webgpu", dtype: "float16", grid,
-        booleanMask: id === "fixed", integerArgmax: id === "fixed", indexSelection: id === "fixed",
+        ok: true, language, device: "webgpu", dtype: "float16", grid,
+        booleanMask: fixed, integerArgmax: fixed, indexSelection: fixed,
         pyodide: "314.0.6", worker: true, jspiAvailable: false,
-        cases: id === "fixed" ? cases : null,
+        cases: fixed ? cases : null,
         maskGradient: maskGradient === omitResultFor ? undefined : maskGradient ?? undefined,
         comparison: id === null || id === omitResultFor ? undefined : { id, checks: expectedComparisonChecks.get(id) },
         beforeClose: { kernelCalls: 0, webgpu: { adapter: { isFallbackAdapter: false }, kernelCalls: 1,
@@ -93,7 +94,7 @@ test("the WebGPU driver requires compact gradients and all comparisons in both d
     totalSums: sums.length, matrixProducts: matrices.length };
   const options = { executable: process.execPath, language: "python", device: "webgpu",
     booleanMask: true, integerArgmax: true, indexSelection: true, reportNote() {} };
-  const results = await runDTypeConformance({ ...options, browser: comparisonBrowser({ cases }) });
+  const results = await runDTypeConformance({ ...options, browser: conformanceBrowser({ cases }) });
   const [{ id: fixed, checks: fixedChecks }, ...comparisons] = [...expectedComparisonChecks].map(([id, checks]) => ({ id, checks }));
   assert.deepEqual(results.map(({ grid, comparison, maskGradient }) => [grid, comparison, maskGradient]),
     [false, true].flatMap(grid => [
@@ -103,9 +104,22 @@ test("the WebGPU driver requires compact gradients and all comparisons in both d
       ...comparisons.map(comparison => [grid, comparison, undefined]),
     ]));
   for (const omitted of ["float16", "pairs:0"]) {
-    await assert.rejects(runDTypeConformance({ ...options, browser: comparisonBrowser({ cases, omitResultFor: omitted }) }),
+    await assert.rejects(runDTypeConformance({ ...options, browser: conformanceBrowser({ cases, omitResultFor: omitted }) }),
       /failed during application-result/);
   }
+});
+
+test("direct WebGPU requires both compact mask gradients and the unrestricted long case", async () => {
+  const { sums, matrices } = compactArithmeticCases("float16");
+  const cases = { construction: 992, pointwise: 8976, broadcasts: 10, oddDense: 2, channelCompositions: 1,
+    totalSums: sums.length, matrixProducts: matrices.length };
+  const options = { executable: process.execPath, language: "javascript", device: "webgpu",
+    booleanMask: true, integerArgmax: true, indexSelection: true, reportNote() {} };
+  const results = await runDTypeConformance({ ...options, browser: conformanceBrowser({ cases, language: "javascript" }) });
+  assert.deepEqual(results.map(({ grid, maskGradient }) => [grid, maskGradient]), [
+    [false, undefined], [false, "float16"], [false, "bfloat16"], [false, "float16-long"],
+    [true, undefined], [true, "float16"], [true, "bfloat16"],
+  ]);
 });
 
 test("the conformance server substitutes only the registered oracle fixture paths", async t => {

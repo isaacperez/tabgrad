@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
-import { compactMaskGradientDTypes } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
+import { compactMaskGradientDTypes, longMaskGradient } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
@@ -132,6 +132,11 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
     ...(result.maskGradient === undefined ? {} : { maskGradient: result.maskGradient }) };
 }
 
+function maskGradientCases(language, grid) {
+  return language === "javascript" && !grid
+    ? [...compactMaskGradientDTypes, longMaskGradient] : compactMaskGradientDTypes;
+}
+
 /** Source and installed consumers share full-output and resource assertions. */
 export async function runDTypeConformance({ browser, executable, version, language, device,
   distributionDirectory, reportNote, profile = binary16, variant, booleanMask = false, integerArgmax = false, indexSelection = false }) {
@@ -146,7 +151,8 @@ export async function runDTypeConformance({ browser, executable, version, langua
   const { sums, matrices } = compactArithmeticCases(arithmetic);
   const cases = { construction: oracle.construction.words.length, pointwise: oracle.pointwise.left.length,
     broadcasts: 10, oddDense: 2, channelCompositions: 1, totalSums: sums.length, matrixProducts: matrices.length };
-  const splitComparisons = language === "python" && device === "webgpu" && booleanMask;
+  const separateMaskGradients = device === "webgpu" && booleanMask;
+  const splitComparisons = language === "python" && separateMaskGradients;
   const batches = splitComparisons
     ? planPythonComparisonBatches(JSON.parse(await readFile(promotionOracleSource, "utf8"))) : [];
   const reads = [];
@@ -159,11 +165,11 @@ export async function runDTypeConformance({ browser, executable, version, langua
       const parameters = { language, device, dtype, fractionBits, grid, arithmetic, booleanMask, integerArgmax, indexSelection, variant };
       const comparison = splitComparisons ? { id: "fixed", checks: 0 } : undefined;
       observations.push(await runConformanceProfile(browserOptions, parameters, { cases, comparison }));
-      if (splitComparisons) {
+      if (separateMaskGradients) {
         const batchParameters = { ...parameters, booleanMask: false, integerArgmax: false, indexSelection: false };
         // A fresh device can compile the two compact gradient pipelines at
         // different rates. Each independent dtype must fit the normal deadline.
-        for (const maskGradient of compactMaskGradientDTypes) {
+        for (const maskGradient of maskGradientCases(language, grid)) {
           observations.push(await runConformanceProfile(browserOptions, batchParameters, { cases: null, maskGradient }));
         }
         for (const { id, checks } of batches) {
@@ -171,14 +177,16 @@ export async function runDTypeConformance({ browser, executable, version, langua
         }
       }
     }
-    if (splitComparisons) {
-      const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+    if (separateMaskGradients) {
       for (const grid of [false, true]) {
         const gridObservations = observations.filter(result => result.grid === grid);
-        assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
-          `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
-        assert.deepEqual(gridObservations.flatMap(result => result.maskGradient ?? []), compactMaskGradientDTypes,
-          `Managed Python WebGPU compact mask gradient coverage is incomplete for grid=${grid}.`);
+        assert.deepEqual(gridObservations.flatMap(result => result.maskGradient ?? []), maskGradientCases(language, grid),
+          `${language} WebGPU mask gradient coverage is incomplete for grid=${grid}.`);
+        if (splitComparisons) {
+          const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+          assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
+            `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
+        }
       }
     }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")

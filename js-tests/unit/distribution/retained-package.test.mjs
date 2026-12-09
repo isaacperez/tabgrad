@@ -305,6 +305,7 @@ test("retained qualification needs no verifier dist, build or matching checkout 
       .map(name => `js-tests/fixtures/${name}.mjs`),
     "js-tests/browser/distribution/candidate.html", "js-tests/browser/distribution/candidate.mjs",
     "js-tests/browser/distribution/python-worker.mjs", "js-tests/browser/helpers/float16-sum-cases.mjs",
+    "js-tests/browser/helpers/boolean-mask-cases.mjs",
     "js-tests/browser/helpers/comparison-batches.mjs", "js-tests/browser/helpers/compact-float-cases.mjs",
     "js-tests/browser/helpers/bfloat16-cases.mjs",
     "js-tests/browser/helpers/float16-values.mjs", "js-tests/browser/helpers/float16-matrix-oracle.mjs",

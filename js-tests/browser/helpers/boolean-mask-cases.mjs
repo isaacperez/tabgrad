@@ -38,10 +38,9 @@ export async function checkJavaScriptBooleanMask(session, device, grid) {
     for (const tensor of [emptyMask, rankZero, empty, zero, scalar]) tensor.close();
   }
   await checkJavaScriptSelection(session, device, grid);
-  if (!grid) await checkLongReceiving(session, device);
 }
 
-async function checkLongReceiving(session, device) {
+export async function checkJavaScriptLongMaskGradient(session, device) {
   // Pinned PyTorch CPU outputs. Sparse values straddle complete cascade
   // blocks, block carries and the scalar tail at 65,539 terms.
   const terms = 65539, tiny = 2 ** -24, dtype = "float16", high = 65504;
@@ -164,43 +163,45 @@ async function checkJavaScriptSelection(session, device, grid) {
   } finally {
     for (const tensor of [exact, mask3, int, small]) tensor.close();
   }
-  // Pinned single-thread PyTorch CPU on Apple Silicon. Both packed formats
-  // give d in the residual column and zero in each complete 16-column group.
-  for (const [dtype, high] of [["float16", 65504], ["bfloat16", 512]]) {
-    const tiny = 2 ** -24, columns = grid ? 1101 : 17;
-    const mask = session.tensor(Uint8Array.from({ length: 5 }, () => 1), { dtype: "bool", shape: [5, 1], device });
-    const input = session.tensor(new Float32Array(columns), { dtype, shape: [1, columns], device, requiresGrad: true });
-    const fallback = session.tensor([1], { dtype: "int32", shape: [], device });
-    const output = session.where(mask, input, fallback);
-    const seed = session.tensor(Float32Array.from({ length: 5 * columns },
-      (_, index) => [high, tiny, 0, 0, -high][Math.floor(index / columns)]), { dtype, shape: [5, columns], device });
-    const [grad] = session.grad(output, [input], seed);
-    try {
-      if (output.dtype !== dtype || grad.dtype !== dtype) throw Error("Selection lost its compact dtype");
-      const actual = await grad.toArray();
-      if (actual.length !== columns || !actual.every((value, i) => Object.is(value, i >= columns - columns % 16 ? tiny : 0))) {
-        throw Error(`Invalid PyTorch gradient order for ${dtype}`);
-      }
-    } finally { for (const tensor of [grad, seed, output, fallback, input, mask]) tensor.close(); }
+}
 
-    const condition = session.tensor([true, false, false, true, true], { dtype: "bool", device });
-    const x = session.tensor([1, 1, 1, 1, 1], { dtype, device, requiresGrad: true });
-    const y = session.tensor([2, 2, 2, 2, 2], { dtype, device, requiresGrad: true });
-    const selected = session.where(condition, x, y);
-    const shared = session.where(condition, x, x);
-    condition.close();
-    const selectedSeed = session.tensor([-0, NaN, -Infinity, Infinity, 4], { dtype, device });
-    const finite = session.tensor([1, 2, 3, 4, 5], { dtype, device });
-    const [dx, dy] = session.grad(selected, [x, y], selectedSeed);
-    const [combined] = session.grad(shared, [x], finite);
-    try {
-      const actual = await Promise.all([dx.toArray(), dy.toArray(), combined.toArray()]);
-      const native = [[-0, 0, 0, Infinity, 4], [0, NaN, -Infinity, 0, 0], [1, 2, 3, 4, 5]];
-      if (!native.every((gradient, i) => gradient.every((value, j) => Object.is(value, actual[i][j])))) {
-        throw Error(`Invalid selected bits or shared branch gradient for ${dtype}`);
-      }
-    } finally { for (const tensor of [dx, dy, combined, selectedSeed, finite, shared, selected, x, y]) tensor.close(); }
-  }
+// Pinned single-thread PyTorch CPU on Apple Silicon. Both packed formats
+// give d in the residual column and zero in each complete 16-column group.
+export async function checkJavaScriptCompactMaskGradient(session, device, grid, dtype) {
+  const high = compactMaskGradientHigh(dtype);
+  const tiny = 2 ** -24, columns = grid ? 1101 : 17;
+  const mask = session.tensor(Uint8Array.from({ length: 5 }, () => 1), { dtype: "bool", shape: [5, 1], device });
+  const input = session.tensor(new Float32Array(columns), { dtype, shape: [1, columns], device, requiresGrad: true });
+  const fallback = session.tensor([1], { dtype: "int32", shape: [], device });
+  const output = session.where(mask, input, fallback);
+  const seed = session.tensor(Float32Array.from({ length: 5 * columns },
+    (_, index) => [high, tiny, 0, 0, -high][Math.floor(index / columns)]), { dtype, shape: [5, columns], device });
+  const [grad] = session.grad(output, [input], seed);
+  try {
+    if (output.dtype !== dtype || grad.dtype !== dtype) throw Error("Selection lost its compact dtype");
+    const actual = await grad.toArray();
+    if (actual.length !== columns || !actual.every((value, i) => Object.is(value, i >= columns - columns % 16 ? tiny : 0))) {
+      throw Error(`Invalid PyTorch gradient order for ${dtype}`);
+    }
+  } finally { for (const tensor of [grad, seed, output, fallback, input, mask]) tensor.close(); }
+
+  const condition = session.tensor([true, false, false, true, true], { dtype: "bool", device });
+  const x = session.tensor([1, 1, 1, 1, 1], { dtype, device, requiresGrad: true });
+  const y = session.tensor([2, 2, 2, 2, 2], { dtype, device, requiresGrad: true });
+  const selected = session.where(condition, x, y);
+  const shared = session.where(condition, x, x);
+  condition.close();
+  const selectedSeed = session.tensor([-0, NaN, -Infinity, Infinity, 4], { dtype, device });
+  const finite = session.tensor([1, 2, 3, 4, 5], { dtype, device });
+  const [dx, dy] = session.grad(selected, [x, y], selectedSeed);
+  const [combined] = session.grad(shared, [x], finite);
+  try {
+    const actual = await Promise.all([dx.toArray(), dy.toArray(), combined.toArray()]);
+    const native = [[-0, 0, 0, Infinity, 4], [0, NaN, -Infinity, 0, 0], [1, 2, 3, 4, 5]];
+    if (!native.every((gradient, i) => gradient.every((value, j) => Object.is(value, actual[i][j])))) {
+      throw Error(`Invalid selected bits or shared branch gradient for ${dtype}`);
+    }
+  } finally { for (const tensor of [dx, dy, combined, selectedSeed, finite, shared, selected, x, y]) tensor.close(); }
 }
 
 export function pythonBooleanMaskSource(device, grid) {
@@ -309,11 +310,17 @@ del check_boolean_mask
 `;
 }
 
-export const compactMaskGradientDTypes = Object.freeze(["float16", "bfloat16"]);
+const compactMaskGradientHighValues = Object.freeze({ float16: 65504, bfloat16: 512 });
+export const compactMaskGradientDTypes = Object.freeze(Object.keys(compactMaskGradientHighValues));
+export const longMaskGradient = "float16-long";
+
+function compactMaskGradientHigh(dtype) {
+  if (!Object.hasOwn(compactMaskGradientHighValues, dtype)) throw Error(`Invalid compact mask gradient dtype: ${dtype}`);
+  return compactMaskGradientHighValues[dtype];
+}
 
 export function pythonCompactMaskGradientSource(device, dtype) {
-  if (!compactMaskGradientDTypes.includes(dtype)) throw Error(`Invalid compact mask gradient dtype: ${dtype}`);
-  const high = dtype === "float16" ? 65504 : 512;
+  const high = compactMaskGradientHigh(dtype);
   return `
 import torch
 from math import copysign, inf, isnan, nan

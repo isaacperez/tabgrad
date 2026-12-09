@@ -1,6 +1,7 @@
 import { createRuntimeSession, createWebGpuRuntimeSession } from '/index.js';
 import { compactJavaScriptCases } from '/helpers/compact-float-cases.mjs';
-import { checkJavaScriptBooleanMask } from '/helpers/boolean-mask-cases.mjs';
+import { checkJavaScriptBooleanMask, checkJavaScriptCompactMaskGradient, checkJavaScriptLongMaskGradient,
+  compactMaskGradientDTypes, longMaskGradient } from '/helpers/boolean-mask-cases.mjs';
 import { checkJavaScriptComparison } from '/helpers/comparison-cases.mjs';
 import { checkJavaScriptArgmax } from '/helpers/integer-argmax-cases.mjs';
 import { checkJavaScriptIndexSelection } from "/helpers/index-selection-cases.mjs";
@@ -55,19 +56,33 @@ try {
       selectCpuProfile(variant);
     }
     session = device === 'webgpu' ? await createWebGpuRuntimeSession() : createRuntimeSession();
-    const cases = await compactJavaScriptCases(session, reference, device, dtype, fractionBits, arithmetic);
-    if (booleanMask) {
-      await checkJavaScriptBooleanMask(session, device, grid);
-      await checkJavaScriptComparison(session, device, comparisonReference, grid);
-    }
-    if (integerArgmax) await checkJavaScriptArgmax(session, device);
-    if (indexSelection) {
-      await checkJavaScriptIndexSelection(session, device);
-      await checkJavaScriptCoordinates(session, device, coordinateReference, grid);
+    let cases = null;
+    if (maskGradient === longMaskGradient) {
+      await checkJavaScriptLongMaskGradient(session, device);
+    } else if (maskGradient !== null) {
+      await checkJavaScriptCompactMaskGradient(session, device, grid, maskGradient);
+    } else {
+      cases = await compactJavaScriptCases(session, reference, device, dtype, fractionBits, arithmetic);
+      if (booleanMask) {
+        await checkJavaScriptBooleanMask(session, device, grid);
+        if (device === 'cpu') {
+          for (const compact of compactMaskGradientDTypes) {
+            await checkJavaScriptCompactMaskGradient(session, device, grid, compact);
+          }
+          if (!grid) await checkJavaScriptLongMaskGradient(session, device);
+        }
+        await checkJavaScriptComparison(session, device, comparisonReference, grid);
+      }
+      if (integerArgmax) await checkJavaScriptArgmax(session, device);
+      if (indexSelection) {
+        await checkJavaScriptIndexSelection(session, device);
+        await checkJavaScriptCoordinates(session, device, coordinateReference, grid);
+      }
     }
     const beforeClose = session.diagnostics();
     await session.close();
-    result = { ok: true, cases, beforeClose, final: session.diagnostics(), booleanMask };
+    result = { ok: true, cases, beforeClose, final: session.diagnostics(), booleanMask,
+      ...(maskGradient === null ? {} : { maskGradient }) };
   }
   if (controller) { await controller.close(); result.controller = controller.diagnostics(); }
   worker?.terminate(); worker = undefined;
