@@ -5,6 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile, appendFile } f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
 import { producerProofSubjects, readProducerInventory, verifyPackageProvenance } from "./package-provenance.mjs";
 import { stagePackageArchive, verifyPackageDirectory } from "./package-artifact.mjs";
 import { identifyProvenanceClient, runProvenanceClient } from "./provenance-client.mjs";
@@ -16,6 +17,7 @@ const hash = (bytes, algorithm = "sha256") => createHash(algorithm).update(bytes
 const digestPattern = /^[0-9a-f]{64}$/;
 const commitPattern = /^[0-9a-f]{40}$/;
 const idPattern = /^[1-9][0-9]{0,19}$/;
+const recordTimeoutMs = 30_000;
 const maxRecordBytes = 2 * 1024 * 1024;
 const maxPacketBytes = 128 * 1024 * 1024;
 const clientArchiveSha256 = "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386";
@@ -162,13 +164,19 @@ async function prepare(directory, context) {
   await outputs({ qualified: "true" });
 }
 
-/** Authenticated, fixed-endpoint service observations; no retry, wire parser or sandbox. */
-export async function githubRecord(context, route, token, fetcher = fetch) {
+/** One authenticated, fixed-endpoint observation. */
+export async function githubRecord(context, route, token, fetcher = fetch, signal = AbortSignal.timeout(recordTimeoutMs)) {
   check(typeof token === "string" && token.length > 0 && route.startsWith("/") && !route.includes(".."), "TRIAL_CI_ACCESS");
   const response = await fetcher(`https://api.github.com/repos/${context.identity.repository}${route}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-    redirect: "error", signal: AbortSignal.timeout(30000) });
-  check(response.status === 200 && response.body, "TRIAL_CI_RESPONSE");
+    redirect: "error", signal });
+  if (response.status !== 200 || !response.body) {
+    await response.body?.cancel();
+    const error = new ProducerTrialError("TRIAL_CI_RESPONSE");
+    error.httpStatus = response.status;
+    error.retryable = [404, 500, 502, 503, 504].includes(response.status) && !response.headers.has("Retry-After");
+    throw error;
+  }
   const reader = response.body.getReader(); const chunks = []; let bytes = 0; let failure;
   try {
     while (true) {
@@ -196,25 +204,50 @@ export function checkTrialArtifact(artifact, context, kind, expectedId, expected
     && artifact.workflow_run.head_branch === "main", "TRIAL_ARTIFACT");
 }
 
-async function observeArtifact(context, kind, environment, token, fetcher = fetch, destination) {
+async function observeArtifact(context, kind, environment, token, { fetcher = fetch, destination, signal } = {}) {
   const id = environment[`TABGRAD_TRIAL_${kind.toUpperCase()}_ID`];
   check(idPattern.test(id ?? ""), "TRIAL_ARTIFACT");
-  const observed = await githubRecord(context, `/actions/artifacts/${id}`, token, fetcher);
+  const observed = await githubRecord(context, `/actions/artifacts/${id}`, token, fetcher, signal);
   if (destination) await writeFile(join(destination, `api-${kind}.json`), observed.raw, { flag: "wx", mode: 0o600 });
   checkTrialArtifact(observed.value, context, kind, id, environment[`TABGRAD_TRIAL_${kind.toUpperCase()}_DIGEST`]);
   return observed;
 }
 
-async function announce(directory, context, environment) {
+async function observeNewUpload(context, environment, fetcher) {
+  const now = Date.now();
+  const deadline = Math.min(now + recordTimeoutMs, Date.parse(context.expiresAt));
+  check(deadline > now, "TRIAL_CI_DEADLINE");
+  const signal = AbortSignal.timeout(deadline - now);
+  let failure;
+  // Only the prepare job reads a record immediately after a finalized upload.
+  // One signal covers backoff, requests and response bodies.
+  for (const delay of [0, 500, 1000, 2000]) {
+    if (delay && Date.now() + delay >= deadline) break;
+    try {
+      if (delay) await sleep(delay, undefined, { signal });
+      check(!signal.aborted && Date.now() < deadline, "TRIAL_CI_DEADLINE");
+      const artifact = await observeArtifact(context, "data", environment, environment.GH_TOKEN, { fetcher, signal });
+      check(!signal.aborted && Date.now() < deadline, "TRIAL_CI_DEADLINE");
+      return artifact;
+    } catch (error) {
+      check(!signal.aborted && Date.now() < deadline, "TRIAL_CI_DEADLINE");
+      if (!(error instanceof ProducerTrialError && error.retryable)) throw error;
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+export async function announce(directory, context, environment, fetcher = fetch) {
   const packet = await inspectTrialPacket(directory, context);
-  const artifact = await observeArtifact(context, "data", environment, environment.GH_TOKEN);
+  const artifact = await observeNewUpload(context, environment, fetcher);
   if (environment.GITHUB_STEP_SUMMARY) await appendFile(environment.GITHUB_STEP_SUMMARY,
     `Candidate ready for separately authorized signing:\n\n\`\`\`json\n${JSON.stringify({ producer: packet.producer,
       data: { id: artifact.value.id, digest: artifact.value.digest, expiresAt: artifact.value.expires_at } }, null, 2)}\n\`\`\`\n`);
 }
 
 export async function subjects(directory, context, environment, fetcher = fetch) {
-  await observeArtifact(context, "data", environment, environment.GH_TOKEN, fetcher);
+  await observeArtifact(context, "data", environment, environment.GH_TOKEN, { fetcher });
   const packet = await inspectTrialPacket(directory, context);
   check(Date.parse(context.expiresAt) > Date.now(), "TRIAL_DEADLINE_OR_ROOT");
   await outputs({ archive_subject: packet.subjects.archive.name, archive_digest: packet.subjects.archive.digest,
@@ -261,8 +294,8 @@ export async function verifyTrial(directory, proofs, clientDirectory, destinatio
   await mkdir(destination, { mode: 0o700 }); let failure;
   try {
     const packet = await inspectTrialPacket(directory, context);
-    await observeArtifact(context, "data", environment, environment.GH_TOKEN, fetcher, destination);
-    await observeArtifact(context, "proofs", environment, environment.GH_TOKEN, fetcher, destination);
+    await observeArtifact(context, "data", environment, environment.GH_TOKEN, { fetcher, destination });
+    await observeArtifact(context, "proofs", environment, environment.GH_TOKEN, { fetcher, destination });
     const run = await githubRecord(context, `/actions/runs/${context.identity.runId}`, environment.GH_TOKEN, fetcher);
     await writeFile(join(destination, "api-run.json"), run.raw, { flag: "wx", mode: 0o600 });
     const jobs = await githubRecord(context, `/actions/runs/${context.identity.runId}/attempts/1/jobs?per_page=100`, environment.GH_TOKEN, fetcher);
@@ -329,5 +362,11 @@ async function main(arguments_) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { await main(process.argv.slice(2)); }
-  catch (error) { process.stderr.write(`${error instanceof ProducerTrialError ? error.code : "TRIAL_FAILED"}\n`); process.exitCode = 1; }
+  catch (error) {
+    const code = error instanceof ProducerTrialError ? error.code : "TRIAL_FAILED";
+    const status = error instanceof ProducerTrialError && Number.isInteger(error.httpStatus) ? `, HTTP ${error.httpStatus}` : "";
+    const phase = process.argv[2] === "announce" ? ` (announce${status})` : "";
+    process.stderr.write(`${code}${phase}\n`);
+    process.exitCode = 1;
+  }
 }

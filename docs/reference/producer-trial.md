@@ -119,8 +119,14 @@ in fresh isolated client state, with no inherited credentials/proxies. This
 one root acquisition is online; exact output must match the input hash. Proof
 verification then uses the original local root and bundles offline. API reads
 use an explicit read token at fixed `api.github.com` routes, reject redirects,
-bound each body and make no application retry. The HTTP library/service owns
-transport behavior; this recipe does not recreate a bounded wire laboratory.
+and bound each body. After a successful upload, `announce` can make up to four
+reads of the same artifact ID on HTTP 404, 500, 502, 503 or 504 without a
+`Retry-After` header. The requests, response reads and delays share the shorter
+of 30 seconds or the remaining trial time. Missing or invalid successful
+responses, permission or rate-limit errors, and identity mismatches still block
+the summary. The diagnostic records the announcement phase and HTTP status
+when available. Signing and verification each keep single reads. The HTTP
+library/service owns transport behavior.
 
 If one signature fails, preserve any first bundle and mark missing/failed
 results; never synthesize a second proof or declare completion. Qualification,
