@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { controlledConsumerReport as qualification, controlledVerifiedResult, provenanceFixture } from "../../fixtures/package-provenance.mjs";
 import { hash } from "../../fixtures/package-candidate.mjs";
 import { trialContext, producerSubjects, validateTrialQualification, inspectTrialPacket,
-  githubRecord, checkTrialArtifact, checkTrialJobs, retainTrialProofs, verifyTrial, subjects } from "../../../scripts/producer-trial.mjs";
+  githubRecord, checkTrialArtifact, checkTrialJobs, retainTrialProofs, verifyTrial, subjects, announce } from "../../../scripts/producer-trial.mjs";
 
 function environment(source = "a".repeat(40)) {
   return { TABGRAD_TRIAL_ENABLED: "true", TABGRAD_TRIAL_CONFIRMATION: "producer-trial",
@@ -107,6 +107,86 @@ test("artifact identity, content, source, run, repository and expiry vary indepe
     const copy = structuredClone(a); change(copy);
     assert.throws(() => checkTrialArtifact(copy, c, "data", "71", "d".repeat(64)), { code: "TRIAL_ARTIFACT" });
   }
+});
+
+function announcedArtifact(f) {
+  return { GH_TOKEN: "synthetic-read-token", TABGRAD_TRIAL_DATA_ID: "71",
+    TABGRAD_TRIAL_DATA_DIGEST: "d".repeat(64), GITHUB_STEP_SUMMARY: join(f.directory, "summary.md") };
+}
+
+test("announcement recovers the same finalized artifact after temporary read failures", async t => {
+  const f = await packetFixture(t); const env = announcedArtifact(f);
+  const responses = [new Response("unavailable", { status: 404 }), new Response("unavailable", { status: 503 })];
+  const calls = [];
+  await announce(f.directory, f.context, env, async (url, options) => {
+    calls.push({ url, options });
+    return responses.shift() ?? new Response(JSON.stringify(artifact(f.context)));
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].url, "https://api.github.com/repos/example/project/actions/artifacts/71");
+  for (const { url, options } of calls) {
+    assert.equal(url, calls[0].url);
+    assert.equal(options.headers.Authorization, "Bearer synthetic-read-token");
+    assert.equal(options.method, undefined);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.signal, calls[0].options.signal);
+  }
+  const summary = await readFile(env.GITHUB_STEP_SUMMARY, "utf8");
+  assert.equal(summary.match(/Candidate ready/g)?.length, 1);
+  assert.match(summary, /"id": 71/);
+});
+
+test("announcement does not retry permission, throttling or invalid successful responses", async t => {
+  const f = await packetFixture(t); const env = announcedArtifact(f);
+  const brokenBody = new ReadableStream({ start(controller) { controller.error(new Error("private response")); } });
+  const cases = [
+    [new Response(brokenBody, { status: 503 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 503,
+      message: "TRIAL_CI_RESPONSE" }],
+    [new Response("private response", { status: 401 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 401 }],
+    [new Response("private response", { status: 403 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 403 }],
+    [new Response("private response", { status: 429 }), { code: "TRIAL_CI_RESPONSE", httpStatus: 429 }],
+    [new Response("private response", { status: 503, headers: { "Retry-After": "30" } }),
+      { code: "TRIAL_CI_RESPONSE", httpStatus: 503 }],
+    [new Response(), { code: "TRIAL_CI_RESPONSE" }],
+    [new Response("invalid"), { code: "TRIAL_JSON" }],
+    [new Response(JSON.stringify({ ...artifact(f.context), digest: "wrong" })), { code: "TRIAL_ARTIFACT" }],
+  ];
+  for (const [response, error] of cases) {
+    let calls = 0;
+    await assert.rejects(announce(f.directory, f.context, env, async () => { calls++; return response; }), error);
+    assert.equal(calls, 1);
+  }
+  await assert.rejects(readFile(env.GITHUB_STEP_SUMMARY), { code: "ENOENT" });
+});
+
+test("persistent metadata failure exhausts a finite number of announcement reads", async t => {
+  const f = await packetFixture(t); const env = announcedArtifact(f);
+  let calls = 0;
+  await assert.rejects(announce(f.directory, f.context, env, async () => {
+    calls++;
+    return new Response("private response", { status: 502 });
+  }), { code: "TRIAL_CI_RESPONSE", httpStatus: 502, message: "TRIAL_CI_RESPONSE" });
+  assert.equal(calls, 4);
+  await assert.rejects(readFile(env.GITHUB_STEP_SUMMARY), { code: "ENOENT" });
+});
+
+test("announcement stops admitting metadata once the producer deadline expires", async t => {
+  const f = await packetFixture(t); const env = announcedArtifact(f);
+  const expiry = Date.parse(f.context.expiresAt);
+  let now = expiry - 1000;
+  t.mock.method(Date, "now", () => now);
+  for (const response of [new Response("unavailable", { status: 404 }),
+    new Response(JSON.stringify(artifact(f.context)))]) {
+    let calls = 0;
+    await assert.rejects(announce(f.directory, f.context, env, async () => {
+      calls++;
+      now = expiry;
+      return response;
+    }), { code: "TRIAL_CI_DEADLINE" });
+    assert.equal(calls, 1);
+    now = expiry - 1000;
+  }
+  await assert.rejects(readFile(env.GITHUB_STEP_SUMMARY), { code: "ENOENT" });
 });
 
 test("a deadline expiring during first-signature prechecks prevents subject delivery", async t => {
