@@ -2,13 +2,13 @@ import { attachPython } from '/python.js';
 import { checkResidentMatrixTransfers, compactPythonSource } from '/helpers/compact-float-cases.mjs';
 import { compactMaskGradientDTypes, pythonBooleanMaskSource, pythonCompactMaskGradientSource } from '/helpers/boolean-mask-cases.mjs';
 import { pythonComparisonSource, wrappedComparison } from '/helpers/comparison-cases.mjs';
-import { selectPythonComparisonBatch } from '/helpers/comparison-batches.mjs';
+import { selectComparisonBatch } from '/helpers/comparison-batches.mjs';
 import { checkResidentArgmaxDimension, pythonArgmaxSource, residentArgmaxDimension } from '/helpers/integer-argmax-cases.mjs';
 import { pythonBadSelectionCopySource, pythonIndexSelectionSource } from "/helpers/index-selection-cases.mjs";
 import { pythonCoordinateSource } from "/helpers/where-coordinate-cases.mjs";
 
 async function checkComparisonBatch(binding, data) {
-  const { rows, checks } = selectPythonComparisonBatch(data.comparisonReference, data.comparison);
+  const { rows, checks } = selectComparisonBatch(data.comparisonReference, "python", data.comparison);
   await binding.runPythonAsync(pythonComparisonSource(data.device, rows, {
     includeFixedTail: false, expectedChecks: checks,
   }));
@@ -41,7 +41,7 @@ addEventListener('message', async ({ data }) => {
     }
     binding = await attachPython(interpreter, data.webgpu ? { webgpu: data.webgpu } : {});
     const comparisonBatch = data.comparison !== null && data.comparison !== "fixed";
-    const cases = comparisonBatch || data.maskGradient !== null ? null : await checkCompactCases(binding, data);
+    const cases = comparisonBatch || data.maskGradient !== null || data.maskOnly ? null : await checkCompactCases(binding, data);
     let comparison;
     let maskGradient;
     if (data.maskGradient !== null) {
@@ -49,9 +49,9 @@ addEventListener('message', async ({ data }) => {
       maskGradient = data.maskGradient;
     }
     if (comparisonBatch) comparison = await checkComparisonBatch(binding, data);
-    if (data.booleanMask) {
-      await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
-      const fixedOnly = data.comparison === "fixed";
+    if (data.booleanMask) await binding.runPythonAsync(pythonBooleanMaskSource(data.device, data.grid));
+    const fixedOnly = data.comparison === "fixed";
+    if (fixedOnly || (data.booleanMask && !data.maskOnly)) {
       if (!fixedOnly) {
         for (const dtype of compactMaskGradientDTypes) {
           await binding.runPythonAsync(pythonCompactMaskGradientSource(data.device, dtype));

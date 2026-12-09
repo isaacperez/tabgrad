@@ -27,10 +27,14 @@ async function assertComparison(mask, expected, label) {
   } finally { mask.close(); }
 }
 
-export async function checkJavaScriptComparison(session, device, reference, grid) {
+export async function checkJavaScriptComparison(session, device, reference) {
+  let checked = 0;
   for (const { left, right, gt } of reference.pairs) {
     const a = operand(session, device, left, true), b = operand(session, device, right, false);
-    try { await assertComparison(a.gt(b), gt, `${left} > ${right}`); }
+    try {
+      await assertComparison(a.gt(b), gt, `${left} > ${right}`);
+      checked++;
+    }
     finally { a.close(); b.close(); }
   }
   for (const { target, first, words, gt, lt } of reference.integer_rounding) {
@@ -39,9 +43,14 @@ export async function checkJavaScriptComparison(session, device, reference, grid
     try {
       await assertComparison(a.gt(b), gt, `int64 to ${target}`);
       await assertComparison(b.gt(a), lt, `${target} to int64`);
+      checked += 2;
     } finally { a.close(); b.close(); }
   }
 
+  return checked;
+}
+
+export async function checkJavaScriptComparisonTail(session, device, grid) {
   const width = grid ? 4361 : 7;
   const midpoint = 2n ** 62n + 2n ** 38n;
   const source = Array.from({ length: width }, (_, index) => midpoint + BigInt(index % 3 - 1));

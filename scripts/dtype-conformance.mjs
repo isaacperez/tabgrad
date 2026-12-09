@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
 import { compactMaskGradientDTypes, longMaskGradient } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
-import { planPythonComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
+import { planComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
 
 export const dtypeConformancePage = "dtype/conformance.html";
 const compactOracleAsset = "helpers/compact-float-oracle.json";
@@ -110,11 +110,11 @@ function validateConformanceResult(result, parameters, expected) {
 
 async function runConformanceProfile(browserOptions, parameters, expected) {
   const { language, device, dtype, grid, booleanMask, integerArgmax, indexSelection, fractionBits, arithmetic, variant } = parameters;
-  const { comparison, maskGradient } = expected;
+  const { comparison, maskGradient, maskOnly } = expected;
   if (comparison !== undefined) {
     const report = browserOptions.reportNote ?? (message => process.stdout.write(message));
     const mode = grid ? "grid 17" : "unrestricted";
-    report(`${browserOptions.browser.name} Python WebGPU ${comparison.id} (${mode})\n`);
+    report(`${browserOptions.browser.name} ${language} WebGPU ${comparison.id} (${mode})\n`);
   }
   const result = await runBrowserPage({
     ...browserOptions,
@@ -123,7 +123,8 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
       booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
       ...(variant === undefined ? {} : { variant }),
       ...(comparison === undefined ? {} : { comparison: comparison.id }),
-      ...(maskGradient === undefined ? {} : { maskGradient }) },
+      ...(maskGradient === undefined ? {} : { maskGradient }),
+      ...(maskOnly ? { maskOnly: "true" } : {}) },
     validateResult(result) { validateConformanceResult(result, parameters, expected); },
   });
   return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
@@ -151,10 +152,9 @@ export async function runDTypeConformance({ browser, executable, version, langua
   const { sums, matrices } = compactArithmeticCases(arithmetic);
   const cases = { construction: oracle.construction.words.length, pointwise: oracle.pointwise.left.length,
     broadcasts: 10, oddDense: 2, channelCompositions: 1, totalSums: sums.length, matrixProducts: matrices.length };
-  const separateMaskGradients = device === "webgpu" && booleanMask;
-  const splitComparisons = language === "python" && separateMaskGradients;
-  const batches = splitComparisons
-    ? planPythonComparisonBatches(JSON.parse(await readFile(promotionOracleSource, "utf8"))) : [];
+  const separateMaskCases = device === "webgpu" && booleanMask;
+  const batches = separateMaskCases
+    ? planComparisonBatches(JSON.parse(await readFile(promotionOracleSource, "utf8")), language) : [];
   const reads = [];
   const server = await startDTypeConformanceServer(bytes, { distributionDirectory,
     crossOriginIsolation: device === "webgpu", reads });
@@ -162,11 +162,14 @@ export async function runDTypeConformance({ browser, executable, version, langua
   try {
     const browserOptions = { server, browser, executable, version, reportNote };
     for (const grid of device === "webgpu" ? [false, true] : [false]) {
-      const parameters = { language, device, dtype, fractionBits, grid, arithmetic, booleanMask, integerArgmax, indexSelection, variant };
-      const comparison = splitComparisons ? { id: "fixed", checks: 0 } : undefined;
+      const parameters = { language, device, dtype, fractionBits, grid, arithmetic,
+        booleanMask: booleanMask && !separateMaskCases, integerArgmax, indexSelection, variant };
+      const comparison = separateMaskCases ? { id: "fixed", checks: 0 } : undefined;
       observations.push(await runConformanceProfile(browserOptions, parameters, { cases, comparison }));
-      if (separateMaskGradients) {
+      if (separateMaskCases) {
         const batchParameters = { ...parameters, booleanMask: false, integerArgmax: false, indexSelection: false };
+        observations.push(await runConformanceProfile(browserOptions, { ...batchParameters, booleanMask: true },
+          { cases: null, maskOnly: true }));
         // A fresh device can compile the two compact gradient pipelines at
         // different rates. Each independent dtype must fit the normal deadline.
         for (const maskGradient of maskGradientCases(language, grid)) {
@@ -177,16 +180,14 @@ export async function runDTypeConformance({ browser, executable, version, langua
         }
       }
     }
-    if (separateMaskGradients) {
+    if (separateMaskCases) {
       for (const grid of [false, true]) {
         const gridObservations = observations.filter(result => result.grid === grid);
         assert.deepEqual(gridObservations.flatMap(result => result.maskGradient ?? []), maskGradientCases(language, grid),
           `${language} WebGPU mask gradient coverage is incomplete for grid=${grid}.`);
-        if (splitComparisons) {
-          const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
-          assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
-            `Managed Python WebGPU comparison coverage is incomplete for grid=${grid}.`);
-        }
+        const expected = [{ id: "fixed", checks: 0 }, ...batches.map(({ id, checks }) => ({ id, checks }))];
+        assert.deepEqual(gridObservations.flatMap(result => result.comparison ?? []), expected,
+          `${language} WebGPU comparison coverage is incomplete for grid=${grid}.`);
       }
     }
     if (language === "javascript") assert(!reads.some(path => path.includes("/pyodide/")
