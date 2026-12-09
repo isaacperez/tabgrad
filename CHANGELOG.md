@@ -45,6 +45,9 @@ established by the corresponding verified release record.
   [#603](https://github.com/isaacperez/tabgrad/pull/603),
   [#629](https://github.com/isaacperez/tabgrad/pull/629),
   [#641](https://github.com/isaacperez/tabgrad/pull/641)).
+- Preparing the WebGPU reduction for broadcast `where` gradients avoids
+  duplicating shader instructions when packing float16 and bfloat16 results
+  ([#653](https://github.com/isaacperez/tabgrad/issues/653)).
 
 See the [0.9.0 source and support record](docs/reference/release-0.9.0.md) for
 call forms and device limits. Replace the JavaScript, worker, WebAssembly and

@@ -9,6 +9,7 @@ import { hostTensorPayload, decodeTensorPayload } from "../../../dist/execution/
 import { createConnectedRuntimeSession } from "../../../dist/runtime/runtime.js";
 import { WebGpuBackend } from "../../../dist/backends/webgpu/webgpu-backend.js";
 import { planKernelDispatch, pipelineSource } from "../../../dist/backends/webgpu/kernel-dispatch.js";
+import { orderedReceivingSource } from "../../../dist/backends/webgpu/kernels/ordered-receiving.js";
 import { executionDevice } from "./helpers/webgpu-device.mjs";
 
 async function completed(value) {
@@ -118,6 +119,18 @@ test("half GPU dispatch owns complete output words and projects both broadcast l
     assert.equal(plan.pipeline.layout, "grid");
     assert.equal(plan.dispatch.workgroups, Math.ceil(2181 / 128));
     assert.equal(plan.words[1], 2181);
+  }
+});
+
+test("packed ordered receiving keeps one shader call site for the reducer", () => {
+  for (const dtype of ["float16", "bfloat16"]) {
+    for (const layout of ["linear", "grid"]) {
+      for (const stage of [undefined, "finish"]) {
+        const shader = orderedReceivingSource(dtype, layout, stage);
+        const entry = shader.slice(shader.lastIndexOf("@compute"));
+        assert.equal([...entry.matchAll(/\breceive\(/g)].length, 1, `${dtype} ${layout} ${stage ?? "direct"}`);
+      }
+    }
   }
 });
 
