@@ -171,10 +171,9 @@ apply. Reports use `test-results/webgpu-sum-{pilot,measure}-*.json`.
 
 Inspect timer resolution and batch spread before interpreting coarse costs;
 short individual scalar readbacks may remain unresolved. All three sizes use
-three stages, so this range does not measure a stage-count transition. There
-is no earlier production GPU sum to serve as a before/after timing baseline.
-Descriptive cost, accuracy and resource evidence must not be relabeled as a
-speedup, CPU/GPU numerical equivalence or general scaling guarantee.
+three stages, so this range does not measure a stage-count transition. The tool
+characterizes the selected distribution. A speedup claim requires a separate
+paired timing comparison that passes the measurement-adequacy gate.
 
 ## Multiplication and bounded binary comparison
 
