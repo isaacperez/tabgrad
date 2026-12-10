@@ -21,7 +21,7 @@ import { corroboratePublicationJob, corroboratePublicationOutput, pendingPublica
   publicationRecordConfig, publicationRecordHead, readPublicationJson, recordNpmPublication, savePublicationJson } from "./publication-controller.mjs";
 import { publicationHistoryInput, transferPublicationHistory } from "./publication-controller.mjs";
 import { publicationAuthorityBytes, publicationChecksums } from "./prepare-publication-plan.mjs";
-import { PublicationError, publicationEffects, publicationRequiresGpu, requirePublication, validatePublicationPlan } from "./publication-plan.mjs";
+import { isStableRecovery, PublicationError, publicationEffects, publicationRequiresGpu, requirePublication, validatePublicationPlan } from "./publication-plan.mjs";
 import { readProducerInventory } from "./package-provenance.mjs";
 import { registryEnvironment } from "./package-registry.mjs";
 import { runHumanPublisher } from "./publication-human.mjs";
@@ -85,7 +85,7 @@ async function request(root, environment, human = false, conservation = false, c
   requirePublication(plan.schemaVersion !== 3 || enrolled.schemaVersion === 3, "PUBLICATION_TAG_POLICY_REQUIRED");
   requirePublication([undefined, "", "false", "true"].includes(environment.TABGRAD_RELEASE_PREPARE_ONLY), "PUBLICATION_PREPARATION_INTENT");
   const prepareOnly = environment.TABGRAD_RELEASE_PREPARE_ONLY === "true";
-  requirePublication(!prepareOnly || (plan.schemaVersion === 3 && plan.npm.mode !== "observe"
+  requirePublication(!prepareOnly || (plan.schemaVersion === 3 && !isStableRecovery(plan) && plan.npm.mode !== "observe"
     && ["precheck", "admit"].includes(command)), "PUBLICATION_PREPARATION_INTENT");
   const planSha256 = environment.TABGRAD_PUBLICATION_PLAN_SHA256;
   requirePublication(canonicalBytes(plan).equals(raw) && sha256(raw) === planSha256, "PUBLICATION_PLAN_IDENTITY");
@@ -129,7 +129,8 @@ async function request(root, environment, human = false, conservation = false, c
   const activeJobName = publicationRoleJob(command);
   const writes = writer && !prepareOnly;
   const api = publicationGithub({ repository: plan.publisher.repository, token: environment.GH_TOKEN,
-    readOnly: !writes, draftVisibility: writes ? "qualified-workflow-writer" : null, signal: observationController.signal });
+    readOnly: !writes, draftVisibility: writes ? "qualified-workflow-writer" : null, signal: observationController.signal,
+    readRetryDeadline: command === "permit" ? Date.parse(plan.window.deadline) : undefined });
   if (execution) await corroboratePublicationExecution({ api, policy, execution, plan, context,
     initial: command === "precheck" || command === "admit", conservation });
   if (policy.tagAdmission && !conservation) await observeTagAuthority({ api, policy, plan, planSha256, context,
@@ -151,7 +152,7 @@ async function request(root, environment, human = false, conservation = false, c
 /** Read-only history and proof admission precede the protected candidate freeze; no operation is opened. */
 export async function prepareReleaseCandidate(root, state, material, environment, { readRecord = releaseRecord } = {}) {
   requirePublication(state.prepareOnly && state.plan.schemaVersion === 3 && state.policy.schemaVersion === 3
-    && !state.policy.tagAdmission && material.admission?.status === "passed"
+    && !state.policy.tagAdmission && !isStableRecovery(state.plan) && material.admission?.status === "passed"
     && material.admission.planSha256 === state.planSha256, "PUBLICATION_CANDIDATE_APPROVAL_INVALID");
   const base = await configAndHead(root, state, environment);
   const journal = await readRecord({ command: "read", ...base });
@@ -593,7 +594,7 @@ export async function publicationRole(command, root, environment = process.env) 
     if (state.policy.recovery) requirePublication(base.expectedHead === state.execution.recordHead, "PUBLICATION_HISTORY_HEAD_CHANGED");
     const record = await publicationRecord({ ...base, policy: state.policy, plan, authorityObservation,
       directory: join(root, "evidence"), authorizeRecovery: async () => {
-        await registry.inspect(plan, "after");
+        await registry.inspect(plan, plan.npm.mode === "observe" ? "after" : "before");
         const current = await state.api.state(plan);
         requirePublication(current.tagRevision === plan.candidate.sourceRevision
           && current.release === null && current.assets.length === 0, "PUBLICATION_RECOVERY_RELEASE_PRESENT");
@@ -680,6 +681,9 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     result = await publicationRole(process.argv[2], resolve(process.argv[3]));
   } catch (error) {
     result = { schemaVersion: 1, status: "failed", code: error.code ?? "PUBLICATION_ROLE_FAILED" };
+    const http = error.privateHttpEvidence;
+    if (process.argv[2] === "permit" && http?.method === "GET" && Number.isInteger(http.status)
+      && http.status >= 100 && http.status <= 599) result.githubReadStatus = http.status;
     if (error.receipt) result.recordReceipt = Object.fromEntries(["status", "attemptedCommit", "priorHead", "pushExit", "pushSignal"]
       .filter(key => Object.hasOwn(error.receipt, key)).map(key => [key, error.receipt[key]]));
     process.exitCode = 1;

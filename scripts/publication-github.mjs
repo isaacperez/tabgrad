@@ -1,9 +1,10 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { sha256 } from "./release-record-data.mjs";
 import { PublicationError, requirePublication } from "./publication-plan.mjs";
 
-/** Fixed-origin, no-retry GitHub transport. Injectable origin is only a fixture seam. */
+/** Fixed-origin transport. The permission gate may retry transient GitHub reads within its plan window. */
 export function publicationGithub({ repository, token, origin = "https://api.github.com", fetcher = fetch,
-  timeoutMs = 30000, maxResponseBytes = 4 * 1024 * 1024, readOnly = false, draftVisibility = null, signal }) {
+  timeoutMs = 30000, maxResponseBytes = 4 * 1024 * 1024, readOnly = false, draftVisibility = null, signal, readRetryDeadline, clock = Date.now }) {
   requirePublication(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)
     && repository.split("/").every(part => part !== "." && part !== "..")
     && typeof token === "string" && token.length > 0, "PUBLICATION_GITHUB_ACCESS");
@@ -16,7 +17,7 @@ export function publicationGithub({ repository, token, origin = "https://api.git
   const assetCache = new Map();
   let checkedWorkflowPair;
 
-  async function request(route, { method = "GET", body, binary = false, absent = false,
+  async function requestOnce(route, { method = "GET", body, binary = false, absent = false,
     upload = false, maxBytes = maxResponseBytes, signal: requestSignal, workflowDispatch = false } = {}) {
     requirePublication(typeof route === "string" && (route === "" || route.startsWith("/"))
       && !route.includes("..") && !route.includes("#") && !route.includes("\\"), "PUBLICATION_GITHUB_ROUTE");
@@ -28,7 +29,11 @@ export function publicationGithub({ repository, token, origin = "https://api.git
     const headers = { Authorization: `Bearer ${token}`, Accept: binary ? "application/octet-stream" : "application/vnd.github+json",
       "X-GitHub-Api-Version": workflowDispatch ? "2026-03-10" : "2022-11-28" };
     if (body !== undefined) headers["Content-Type"] = upload ? "application/octet-stream" : "application/json";
-    const signals = [AbortSignal.timeout(timeoutMs), signal, requestSignal].filter(value => value !== undefined);
+    const remaining = method === "GET" && readRetryDeadline !== undefined
+      ? readRetryDeadline - clock() : timeoutMs;
+    requirePublication(remaining > 0, "PUBLICATION_WINDOW_EXPIRED");
+    const signals = [AbortSignal.timeout(Math.min(timeoutMs, remaining)), signal, requestSignal]
+      .filter(value => value !== undefined);
     const options = { method, headers, redirect: "manual", signal: AbortSignal.any(signals),
       ...(body === undefined ? {} : { body: upload ? body : JSON.stringify(body) }) };
     let response, dispatched = false;
@@ -70,6 +75,22 @@ export function publicationGithub({ repository, token, origin = "https://api.git
       error.dispatched = dispatched;
       error.privateHttpEvidence = { route, method, status: response?.status, responseDigest: observations.at(-1) };
       throw error;
+    }
+  }
+
+  async function request(route, options) {
+    const canRetry = readRetryDeadline !== undefined && (options?.method ?? "GET") === "GET";
+    for (let attempt = 0; ; attempt++) {
+      try { return await requestOnce(route, options); }
+      catch (error) {
+        const status = error.privateHttpEvidence?.status;
+        const wait = 200 * (attempt + 1);
+        if (!canRetry || error.code !== "PUBLICATION_GITHUB_RESPONSE" || ![408, 500, 502, 503, 504].includes(status)
+          || attempt >= 2 || clock() + wait >= readRetryDeadline || signal?.aborted || options?.signal?.aborted) throw error;
+        const signals = [signal, options?.signal].filter(value => value !== undefined);
+        if (signals.length) await delay(wait, undefined, { signal: AbortSignal.any(signals) });
+        else await delay(wait);
+      }
     }
   }
 

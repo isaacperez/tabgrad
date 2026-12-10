@@ -1,4 +1,4 @@
-/** Evidence for a tagged publication whose only recorded effect is npm. */
+/** Evidence from the original tagged publisher and its single npm intent. */
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { blockingRecordCalls, canonicalBytes, sha256 } from "./release-record-data.mjs";
@@ -8,8 +8,10 @@ import { observeCandidateTag } from "./release-readiness.mjs";
 import { requireNpmCallReceipt } from "./publication-effects.mjs";
 
 export function recoveryClosure(recovery, history) {
-  return { schemaVersion: 1, kind: "stable-tag-continuation", originalHead: recovery.originalHead,
-    tagObjectSha: recovery.tagObjectSha, runId: history.runId, historySha256: history.sha256 };
+  const beforeNpm = recovery.outcome === "verified-no-effect";
+  return { schemaVersion: beforeNpm ? 2 : 1, kind: "stable-tag-continuation", originalHead: recovery.originalHead,
+    tagObjectSha: recovery.tagObjectSha, runId: history.runId, historySha256: history.sha256,
+    ...(beforeNpm ? { outcome: recovery.outcome } : {}) };
 }
 
 export async function observeRecoveryTag(api, tag, source, tagObjectSha) {
@@ -27,10 +29,60 @@ export async function corroborateRecoveryRun(api, history, policy) {
     && String(run.repository?.id) === policy.repositoryId && String(run.head_repository?.id) === policy.repositoryId
     && run.status === "completed" && run.conclusion !== "success", "PUBLICATION_RECOVERY_RUN");
   const jobs = await api.request(`/actions/runs/${history.runId}/attempts/1/jobs?per_page=100`);
-  requirePublication(Array.isArray(jobs.jobs) && jobs.total_count === jobs.jobs.length && jobs.total_count <= 100
-    && jobs.jobs.filter(job => job.name === "record-npm-outcome" && job.status === "completed"
-      && job.conclusion === "success" && String(job.run_id) === history.runId && job.head_sha === history.revision).length === 1,
-  "PUBLICATION_RECOVERY_RUN");
+  requirePublication(Array.isArray(jobs.jobs) && jobs.total_count === jobs.jobs.length && jobs.total_count <= 100,
+    "PUBLICATION_RECOVERY_RUN");
+  const completed = name => jobs.jobs.filter(job => job.name === name && job.status === "completed"
+    && String(job.run_id) === history.runId && job.head_sha === history.revision);
+  const recorder = completed("record-npm-outcome");
+  requirePublication(recorder.length === 1, "PUBLICATION_RECOVERY_RUN");
+  if (recorder[0].conclusion === "success") return "verified-effect";
+
+  const npm = completed("publish-approved-npm");
+  const hasStep = (job, name, conclusion) => Array.isArray(job.steps)
+    && job.steps.filter(step => step.name === name && step.status === "completed" && step.conclusion === conclusion).length === 1;
+  requirePublication(recorder[0].conclusion === "failure" && String(recorder[0].run_attempt) === "1"
+    && hasStep(recorder[0], "Run the maintained publication role", "failure")
+    && hasStep(recorder[0], "Preserve the recorded outcome and original history", "success")
+    && npm.length === 1 && npm[0].conclusion === "failure" && String(npm[0].run_attempt) === "1"
+    && hasStep(npm[0], "Await observed permission", "failure")
+    && hasStep(npm[0], "Run the maintained publication role", "skipped")
+    && hasStep(npm[0], "Preserve the sanitized npm call outcome", "success"), "PUBLICATION_RECOVERY_RUN");
+  return "verified-no-effect";
+}
+
+export async function recoveryFromObservation(api, tagObjectSha, recordHead, result) {
+  if (result?.status === "verified-effect") {
+    requirePublication(/^[a-f0-9]{40}$/.test(result.head), "PUBLICATION_RECOVERY_EVIDENCE");
+    return { tagObjectSha, originalHead: result.head };
+  }
+
+  requirePublication(exactPublicationKeys(result, ["schemaVersion", "status", "code"]) && result.schemaVersion === 1
+    && result.status === "failed" && result.code === "PUBLICATION_NPM_NOT_CONFIRMED", "PUBLICATION_RECOVERY_EVIDENCE");
+  const checkpointAt = async head => {
+    requirePublication(/^[a-f0-9]{40}$/.test(head), "PUBLICATION_RECOVERY_RECORD");
+    const file = await api.request(`/contents/checkpoint.json?ref=${head}`);
+    requirePublication(file.type === "file" && file.encoding === "base64" && typeof file.content === "string"
+      && Number.isSafeInteger(file.size) && file.size > 0 && file.size <= 65536, "PUBLICATION_RECOVERY_RECORD");
+    const bytes = Buffer.from(file.content, "base64");
+    const frame = JSON.parse(bytes);
+    requirePublication(bytes.length === file.size && canonicalBytes(frame).equals(bytes), "PUBLICATION_RECOVERY_RECORD");
+    return frame;
+  };
+  let originalHead = recordHead, frame = await checkpointAt(recordHead);
+  if (frame.event?.type === "close" && frame.event.result === "abandoned") {
+    // When closure reached Git but a continuation did not open, recover its
+    // predecessor with the same identity. Replay still checks the exact closure.
+    const tip = await api.request(`/git/commits/${recordHead}`);
+    requirePublication(tip.sha === recordHead && Array.isArray(tip.parents) && tip.parents.length === 1,
+      "PUBLICATION_RECOVERY_RECORD");
+    originalHead = tip.parents[0].sha;
+    frame = await checkpointAt(originalHead);
+  }
+  requirePublication(frame.event?.type === "observe" && frame.event.basis === "call"
+    && frame.event.outcome === "verified-no-effect" && frame.checkpoint?.activeOperation === frame.event.operation
+    && frame.checkpoint.blockingUnresolvedCalls === 0 && frame.checkpoint.conflictingCalls === 0,
+  "PUBLICATION_RECOVERY_RECORD");
+  return { tagObjectSha, originalHead, outcome: "verified-no-effect" };
 }
 
 /** Derive the predecessor from replay, never from a matching registry read alone. */
@@ -77,20 +129,27 @@ export async function recoveryPredecessor(journal, config, recovery, history, re
     && before.calls.length === 1, "PUBLICATION_RECOVERY_EFFECTS");
   const [call] = before.calls;
   const observed = call.lastObservation;
-  requirePublication(call.intent.effect === effect.identity && call.outcome === "verified-effect"
-    && observed?.basis === "call" && observed.outcome === "verified-effect", "PUBLICATION_RECOVERY_NPM");
+  const outcome = recovery.outcome ?? "verified-effect";
+  requirePublication(["verified-no-effect", "verified-effect"].includes(outcome)
+    && call.intent.effect === effect.identity && call.outcome === outcome
+    && observed?.basis === "call" && observed.outcome === outcome, "PUBLICATION_RECOVERY_NPM");
   const receipt = await original(observed.evidence);
   requireNpmCallReceipt(old, { call: call.call, effect: effect.identity }, receipt);
-  requirePublication(receipt.status === "passed" && receipt.code === "PUBLICATION_NPM_CLIENT_SUCCESS",
-    "PUBLICATION_RECOVERY_NPM");
-  return { old, before, closure, closureSha256, proofAsOf };
+  requirePublication(receipt.outcome === outcome && (outcome === "verified-no-effect"
+    ? receipt.status === "failed" && receipt.dispatched === false
+    : receipt.status === "passed" && receipt.dispatched === true && receipt.code === "PUBLICATION_NPM_CLIENT_SUCCESS"),
+  "PUBLICATION_RECOVERY_NPM");
+  return { old, before, closure, closureSha256, proofAsOf, outcome };
 }
 
-export function requireRecoveryPreservation(plan, { old, before, closureSha256, proofAsOf }) {
+export function requireRecoveryPreservation(plan, { old, before, closureSha256, proofAsOf, outcome }) {
+  const expectedNpm = outcome === "verified-no-effect" ? old.npm : { ...old.npm, mode: "observe",
+    before: { package: "existing", version: "matching", channel: old.candidate.version } };
   requirePublication(exactPublicationKeys(plan.continuation, ["operation", "evidenceSha256", "proofAsOf"])
     && plan.continuation.operation === before.operation && plan.continuation.evidenceSha256 === closureSha256
     && plan.continuation.proofAsOf === proofAsOf && plan.owner === old.owner
     && isDeepStrictEqual(plan.candidate, old.candidate) && isDeepStrictEqual(plan.producer, old.producer)
+    && isDeepStrictEqual(plan.npm, expectedNpm)
     && isDeepStrictEqual(plan.github, old.github) && isDeepStrictEqual(plan.qualification, old.qualification)
     && isDeepStrictEqual(plan.website, old.website)
     && isDeepStrictEqual(publicationEffects(plan), publicationEffects(old)), "PUBLICATION_RECOVERY_PLAN_CHANGED");
