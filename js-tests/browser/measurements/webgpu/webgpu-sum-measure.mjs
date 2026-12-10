@@ -48,13 +48,17 @@ async function completed(work) {
 }
 
 function plannedStorage(length) {
-  let count = length, partials = 0, stages = 0;
+  const partials = [0, 0];
+  let count = length, stages = 0;
   do {
     count = Math.max(1, Math.ceil(count / 128));
+    if (count > 1) {
+      const role = stages % 2;
+      partials[role] = Math.max(partials[role], count);
+    }
     stages++;
-    if (count > 1) partials += count;
   } while (count > 1);
-  return { stages, privateBytes: 44 * partials + 16 * stages, inputBytes: length * 4, outputBytes: 4 };
+  return { stages, privateBytes: 44 * (partials[0] + partials[1]) + 16 * stages, inputBytes: length * 4, outputBytes: 4 };
 }
 
 async function batch(backend, selected, bindings, expected) {

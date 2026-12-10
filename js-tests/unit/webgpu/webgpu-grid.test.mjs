@@ -156,3 +156,93 @@ test("failed grid preparation retains the current requester without poisoning th
     assert.equal(device.buffers.length, 0);
   } finally { await backend.close(); }
 });
+
+test("staged WebGPU sums share two checked partial ranges within one invocation", async () => {
+  const { ExecutableProgram } = await import("../../../dist/execution/executable-program.js");
+  const { hostTensorPayload } = await import("../../../dist/execution/tensor-payload.js");
+  const f32 = { dtype: "float32", kind: "sum-f32", count: 1048576, width: 4, partials: [8192, 64], stride: 44 };
+  const f16 = { dtype: "float16", kind: "sum-f16", count: 2097153, width: 2, partials: [16385, 129, 2], stride: 16 };
+  const bf16 = { dtype: "bfloat16", kind: "sum-bf16", count: 16385, width: 2, partials: [129, 2], stride: 44 };
+  const argmax = { dtype: "float32", kind: "argmax-f32", count: 257, width: 4, partials: [2], stride: 12 };
+  const inverse = [f32, f16, bf16].flatMap(format => [0, 128].map(count => ({ ...format, count, partials: [] })));
+  for (const fixtures of [[f32, f32], [f16, argmax, f32, bf16], [bf16, f32, argmax, f16], inverse]) {
+    const device = executionDevice();
+    const backend = new WebGpuBackend(device);
+    const count = fixtures.length;
+    const values = [], computations = [];
+    const bindings = new Map();
+    for (const [slot, fixture] of fixtures.entries()) {
+      const index = fixture.kind === "argmax-f32";
+      const provenance = { operation: index ? "argmax" : "sum", source: "test" };
+      const input = { slot, storageSlot: slot, dtype: fixture.dtype, shape: [fixture.count],
+        device: "webgpu", layout: "contiguous", source: "binding", provenance };
+      const output = count + slot;
+      values[slot] = input;
+      values[output] = { ...input, slot: output, storageSlot: output, dtype: index ? "int64" : fixture.dtype,
+        shape: [], source: "computed" };
+      computations.push({ kind: fixture.kind, inputs: [slot], output, provenance,
+        ...(index ? { reduction: { axis: null, keepDim: false } } : {}) });
+      bindings.set(slot, { hostData: hostTensorPayload(fixture.dtype, fixture.count, new Uint8Array(fixture.count * fixture.width)) });
+    }
+    const program = new ExecutableProgram(values, computations, values.length - 1);
+    try {
+      await backend.prepare(program);
+      assert.equal(device.buffers.length, 0, "preparation does not allocate invocation scratch");
+      const ticket = backend.execute(program, bindings, values.map(value => value.source === "computed"));
+      const outputs = await ticket.result;
+      await ticket.drained;
+      assert.equal(outputs.size, count);
+      assert.equal(new Set(outputs.values()).size, count);
+      const roles = [[], []];
+      const indexPartials = [];
+      const results = [];
+      let groupIndex = 0;
+      for (const fixture of fixtures) {
+        const index = fixture.kind === "argmax-f32";
+        let previous;
+        for (const [stage, groups] of [...fixture.partials, 1].entries()) {
+          const [read, write] = device.bindingGroups[groupIndex].map(entry => entry.resource);
+          assert.deepEqual(device.dispatchGrids[groupIndex++], [groups, 1, 1]);
+          assert.notEqual(read.buffer, write.buffer);
+          if (previous !== undefined) {
+            assert.equal(read.buffer, previous.buffer, "read the previous stage's buffer");
+            assert.equal(read.size, previous.size, "read only the range written by the previous stage");
+          }
+          if (stage === fixture.partials.length) {
+            results.push(write.buffer);
+          } else if (index) {
+            assert.equal(write.buffer.data.byteLength, groups * fixture.stride);
+            assert.equal(write.size, undefined, "argmax keeps its own allocation");
+            indexPartials.push(write.buffer);
+          } else {
+            assert.equal(write.size, groups * fixture.stride, "bind the active bytes, including compact extents");
+            roles[stage % 2].push(write);
+          }
+          previous = write;
+        }
+      }
+      assert.equal(device.bindingGroups.length, groupIndex);
+      assert.equal(new Set(results).size, count, "retained scalars have distinct buffers");
+      const partialBuffers = [];
+      for (const writes of roles) {
+        if (writes.length === 0) continue;
+        const buffer = writes[0].buffer;
+        assert.ok(writes.every(write => write.buffer === buffer), "reuse the role across sizes and dtypes");
+        assert.equal(buffer.data.byteLength, Math.max(...writes.map(write => write.size)));
+        partialBuffers.push(buffer);
+      }
+      const temporaries = [...partialBuffers, ...indexPartials];
+      assert.equal(new Set([...temporaries, ...results]).size, temporaries.length + count);
+      assert.ok(temporaries.every(buffer => buffer.destroyed));
+      const inputBytes = fixtures.reduce((total, fixture) => total + Math.max(4, Math.ceil(fixture.count * fixture.width / 4) * 4), 0);
+      const outputBytes = results.reduce((total, buffer) => total + buffer.data.byteLength, 0);
+      const uniformBytes = fixtures.reduce((total, fixture) => total
+        + (fixture.partials.length + 1) * (fixture.kind === "argmax-f32" ? 32 : 16), 0);
+      const scratchBytes = temporaries.reduce((total, buffer) => total + buffer.data.byteLength, 0);
+      assert.equal(backend.diagnostics().peakOwnedBufferBytes, inputBytes + outputBytes + uniformBytes + scratchBytes);
+      assert.equal(backend.diagnostics().ownedBufferBytes, outputBytes);
+      for (const output of outputs.values()) backend.release(output);
+      assert.equal(backend.diagnostics().ownedBufferBytes, 0);
+    } finally { await backend.close(); }
+  }
+});
