@@ -348,8 +348,12 @@ The report has `schemaVersion: 1`:
 - `failure` records the failed phase, a bounded diagnostic code/message and an
   available child exit code. Raw process errors, stacks and input paths are
   excluded. Browser failures retain the harness failure kind, exit/signal,
-  stderr-cutoff and cleanup/termination flags. Separately reported cleanup
-  failures prevent a passed result.
+  stderr-cutoff and cleanup/termination flags. Dtype-conformance failures also
+  identify the language, device, dtype, restricted-grid state and any comparison,
+  mask or gradient selector in `failure.browser.conformance`. Its `lastPhase`
+  is the last phase accepted by the harness. For a timeout it comes from the
+  snapshot taken at the deadline. Separately reported cleanup failures prevent
+  a passed result.
 
 For registry input, `registryPlanInputSha256` identifies the exact private input
 bytes. The nested `registry` observation separately identifies the normalized
