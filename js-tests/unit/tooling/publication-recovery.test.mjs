@@ -13,7 +13,7 @@ import { releaseRecord } from "../../../scripts/release-record.mjs";
 import { canonicalBytes, sha256 } from "../../../scripts/release-record-data.mjs";
 import { npmCallReceipt } from "../../../scripts/publication-effects.mjs";
 import { publicationAuthorityDocument, publicationCandidateIdentity, publicationEffects, validatePublicationPlan } from "../../../scripts/publication-plan.mjs";
-import { observeRecoveryTag, recoveryClosure, recoveryFromObservation, recoveryPredecessor } from "../../../scripts/publication-recovery.mjs";
+import { corroborateRecoveryRun, observeRecoveryTag, recoveryClosure, recoveryFromObservation, recoveryPredecessor } from "../../../scripts/publication-recovery.mjs";
 import { candidateTagMessage } from "../../../scripts/release-readiness.mjs";
 
 const tagObjectSha = "4".repeat(40);
@@ -155,6 +155,10 @@ test("stable recovery rejects an unknown npm effect and accepts no substituted a
   await assert.rejects(publicationRecord({ ...options, authorizeRecovery: async () => { throw Error("draft visible"); } }), /draft visible/);
   const unchanged = await releaseRecord({ command: "read", config: options.config, expectedHead: options.expectedHead, clock: options.clock });
   assert.equal(unchanged.operations[0].closure, null);
+  const receipt = unchanged.operations[0].calls[0].lastObservation.evidence;
+  const evidence = { ...options.config.evidence, [receipt]: options.config.evidence[unchanged.operations[0].admission.authority] };
+  await assert.rejects(recoveryPredecessor(unchanged, { ...options.config, evidence }, recovery, history),
+    { code: "PUBLICATION_RECOVERY_EVIDENCE" });
 });
 
 test("a replacement annotated tag on the same commit is rejected", async () => {
@@ -268,7 +272,12 @@ for (const outcome of ["verified-effect", "verified-no-effect"]) test("the uncha
   assert.equal(policy.tagAdmission, undefined);
   assert.equal(policy.recovery.tagObjectSha, tagObjectSha);
   assert.equal(policy.recovery.outcome, beforeNpm ? outcome : undefined);
-  if (beforeNpm) assert.deepEqual(plan.npm, old.npm);
+  if (beforeNpm) {
+    assert.deepEqual(plan.npm, old.npm);
+    const executed = jobs[1].steps.find(value => value.name === "Run the maintained publication role");
+    executed.conclusion = "failure";
+    await assert.rejects(corroborateRecoveryRun(f.api, execution.history, policy), { code: "PUBLICATION_RECOVERY_RUN" });
+  }
   assert.equal(plan.continuation.proofAsOf, old.window.start);
   assert.deepEqual(publicationEffects(plan), publicationEffects(old));
   assert.deepEqual(await readFile(join(root, "input/notes.md")), await readFile(join(f.root, "input/notes.md")));

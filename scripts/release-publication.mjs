@@ -345,21 +345,31 @@ export async function selectPublicationGate(root, state, admission, environment,
 
 /** Trusted GitHub role. Client preparation precedes all destination checks here. */
 export async function permitPreparedPublication(root, state, material, admission, environment) {
-  const { scope } = await currentPublicationIntent(root, state, admission, environment);
-  const selection = await readPublicationJson(join(root, "gate/ready-selection.json"));
-  const received = await receiveGatePacket(join(root, "received-ready"), state.api, scope, "ready", selection);
-  const { replay } = await currentPublicationIntent(root, state, admission, environment);
-  const current = await state.api.state(state.plan, new Map(state.plan.github.assets.map(asset => [asset.name, asset])),
-    { forceAssetReads: true });
-  const { checkPublicationGithubState } = await import("./publication-effects.mjs");
-  checkPublicationGithubState(state.plan, current, knownEffects(replay), material.notes);
-  await recheckGateSelection(state.api, scope, "ready", selection);
-  await currentPublicationIntent(root, state, admission, environment);
-  requireGateWindow(scope, Date.now());
-  const raw = gatePermission(scope, received.raw);
-  await writeFile(join(root, "public-output/permission.json"), raw, { flag: "wx", mode: 0o600 });
-  await output({ permission_sha: sha256(raw) }, environment);
-  return { status: "permission-issued", permissionSha256: sha256(raw) };
+  let phase = "authority";
+  try {
+    const { scope } = await currentPublicationIntent(root, state, admission, environment);
+    phase = "readiness";
+    const selection = await readPublicationJson(join(root, "gate/ready-selection.json"));
+    const received = await receiveGatePacket(join(root, "received-ready"), state.api, scope, "ready", selection);
+    phase = "authority";
+    const { replay } = await currentPublicationIntent(root, state, admission, environment);
+    phase = "destinations";
+    const current = await state.api.state(state.plan, new Map(state.plan.github.assets.map(asset => [asset.name, asset])),
+      { forceAssetReads: true });
+    const { checkPublicationGithubState } = await import("./publication-effects.mjs");
+    checkPublicationGithubState(state.plan, current, knownEffects(replay), material.notes);
+    phase = "final-recheck";
+    await recheckGateSelection(state.api, scope, "ready", selection);
+    await currentPublicationIntent(root, state, admission, environment);
+    requireGateWindow(scope, Date.now());
+    const raw = gatePermission(scope, received.raw);
+    await writeFile(join(root, "public-output/permission.json"), raw, { flag: "wx", mode: 0o600 });
+    await output({ permission_sha: sha256(raw) }, environment);
+    return { status: "permission-issued", permissionSha256: sha256(raw) };
+  } catch (error) {
+    if (error.privateHttpEvidence) error.permissionReadPhase = phase;
+    throw error;
+  }
 }
 
 export async function relayBootstrapReadiness(root, state, admission, environment) {
@@ -405,7 +415,7 @@ export async function authorizeHumanPublication(root, state, admission, environm
 }
 
 export async function executeNpm(root, state, material, admission, environment,
-  { identifyClient = identifyPublicationClient, publish = publishNpmArchive } = {}) {
+  { identifyClient = identifyPublicationClient, publish = publishNpmArchive, registry = publicationRegistry() } = {}) {
   const { plan } = state;
   let client = { manifestSha256: plan.publisher.clientSha256 }, privateDirectory;
   let result, failure, gateEvidence, called = false, admitted = false;
@@ -424,6 +434,8 @@ export async function executeNpm(root, state, material, admission, environment,
       gateEvidence = { ready: JSON.parse(prepared.raw), permission: JSON.parse(received.raw),
         selection, consumption };
       await savePublicationJson(join(root, "public-output/gate-evidence.json"), gateEvidence);
+      requireGateWindow(prepared.scope, Date.now());
+      await registry.inspect(plan, "before", AbortSignal.timeout(Math.max(1, Date.parse(plan.window.deadline) - Date.now())));
       requireGateWindow(prepared.scope, Date.now());
       called = true;
       result = await publish({ client, archive: material.archive, proof: material.proof,
@@ -674,18 +686,27 @@ export async function publicationRole(command, root, environment = process.env) 
   return result;
 }
 
+export function publicationRoleFailure(command, error) {
+  const result = { schemaVersion: 1, status: "failed", code: error.code ?? "PUBLICATION_ROLE_FAILED" };
+  const http = error.privateHttpEvidence;
+  if (command === "permit" && http?.method === "GET" && Number.isInteger(http.status)
+    && http.status >= 100 && http.status <= 599) {
+    const phases = ["authority", "readiness", "destinations", "final-recheck"];
+    result.githubRead = { phase: phases.includes(error.permissionReadPhase) ? error.permissionReadPhase : "admission",
+      status: http.status };
+  }
+  if (error.receipt) result.recordReceipt = Object.fromEntries(["status", "attemptedCommit", "priorHead", "pushExit", "pushSignal"]
+    .filter(key => Object.hasOwn(error.receipt, key)).map(key => [key, error.receipt[key]]));
+  return result;
+}
+
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let result;
   try {
     requirePublication(process.argv.length === 4, "PUBLICATION_USAGE");
     result = await publicationRole(process.argv[2], resolve(process.argv[3]));
   } catch (error) {
-    result = { schemaVersion: 1, status: "failed", code: error.code ?? "PUBLICATION_ROLE_FAILED" };
-    const http = error.privateHttpEvidence;
-    if (process.argv[2] === "permit" && http?.method === "GET" && Number.isInteger(http.status)
-      && http.status >= 100 && http.status <= 599) result.githubReadStatus = http.status;
-    if (error.receipt) result.recordReceipt = Object.fromEntries(["status", "attemptedCommit", "priorHead", "pushExit", "pushSignal"]
-      .filter(key => Object.hasOwn(error.receipt, key)).map(key => [key, error.receipt[key]]));
+    result = publicationRoleFailure(process.argv[2], error);
     process.exitCode = 1;
   }
   // A failed append may already have reached Git. Preserve available originals

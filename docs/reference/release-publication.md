@@ -938,7 +938,9 @@ The new plan requires a fresh native approval on
 operational qualification, original artifact retention and one hour from
 selection. The historical evaluation time only verifies the original proofs.
 The writer rechecks the original tag, the registry and the absence of a
-GitHub release before appending the continuation. Only the new operation
+GitHub release before appending the continuation. After permission, the npm
+role checks the registry again immediately before dispatch. npm provides no
+atomic condition on the previous channel. Only the new operation
 can authorize one npm call. The original operation is closed with its
 receipt retained. If the continuation has already opened, inspect its
 record before taking further action. This path accepts the original tagged
@@ -947,8 +949,8 @@ changed destinations and subsequent failed continuations require separate
 reconciliation.
 
 The permission gate retries bounded reads on transient GitHub HTTP
-responses within the approved window. A failed gate can report the HTTP
-status without logging the original response or route. GitHub and website
+responses within the approved window. A failed gate can report the check
+and HTTP status without logging the original response or route. GitHub and website
 delivery then follow the existing completion and site-only procedures below.
 
 #### Continue after npm and before GitHub release writes
