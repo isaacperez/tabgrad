@@ -127,7 +127,9 @@ export function resolvePublicationExecution(profile, execution, plan, context, n
   }
   if (recovery) {
     const data = execution.recovery;
-    requirePublication(exactPublicationKeys(data, ["tagObjectSha", "originalHead"])
+    const beforeNpm = plan.npm.mode === "oidc";
+    requirePublication(exactPublicationKeys(data, ["tagObjectSha", "originalHead", ...(beforeNpm ? ["outcome"] : [])])
+      && (!beforeNpm || data.outcome === "verified-no-effect")
       && /^[a-f0-9]{40}$/.test(data.tagObjectSha) && /^[a-f0-9]{40}$/.test(data.originalHead)
       && execution.history.name === `tabgrad-publication-observation-${execution.history.runId}-1`
       && sha256(canonicalBytes(recoveryClosure(data, execution.history))) === plan.continuation.evidenceSha256,
@@ -145,7 +147,8 @@ export async function corroboratePublicationExecution({ api, policy, execution, 
   fresh();
   if (conservation) return { status: "conservation-only", epoch: policy.schemaVersion };
   if (execution.recovery) {
-    if (initial) await corroborateRecoveryRun(api, execution.history, policy);
+    if (initial) requirePublication(await corroborateRecoveryRun(api, execution.history, policy)
+      === (execution.recovery.outcome ?? "verified-effect"), "PUBLICATION_RECOVERY_RUN");
     await observeRecoveryTag(api, plan.github.tag, plan.candidate.sourceRevision, execution.recovery.tagObjectSha);
     fresh();
   }

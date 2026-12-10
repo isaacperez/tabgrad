@@ -16,7 +16,7 @@ import { releaseRecord } from "../../../scripts/release-record.mjs";
 import { publicationRecord } from "../../../scripts/publication-record.mjs";
 import { publicationRecordConfig, publicationRecordHead, recordNpmPublication,
   corroboratePublicationJob, corroboratePublicationOutput } from "../../../scripts/publication-controller.mjs";
-import { admitPublishedConsumers } from "../../../scripts/publication-registry.mjs";
+import { admitPublishedConsumers, publicationRegistry } from "../../../scripts/publication-registry.mjs";
 import { completeGithubPublication, npmCallReceipt } from "../../../scripts/publication-effects.mjs";
 
 async function prepare(f) {
@@ -172,6 +172,20 @@ test("changed destination after client preparation prevents a permission", async
   await assert.rejects(permitPreparedPublication(f.observerRoot, f.observerState, f.material, f.admission, f.environment),
     { code: "PUBLICATION_TAG_CONFLICT" });
   await assert.rejects(lstat(join(f.observerRoot, "public-output/permission.json")), { code: "ENOENT" }); assert.equal(f.calls, 0);
+});
+
+test("an npm channel change after permission stops the single call", async t => {
+  const f = await publicationServiceFixture(t);
+  await prepare(f);
+  assert.notEqual(f.plan.npm.before.channel, "99.0.0");
+  const registry = publicationRegistry({ fetcher: async () => Response.json({
+    name: f.plan.candidate.name, versions: {}, time: {}, "dist-tags": { [f.plan.npm.channel]: "99.0.0" },
+  }) });
+  const { receipt } = await call(f, { ...f.ports, registry });
+  assert.equal(f.calls, 0);
+  assert.equal(receipt.dispatched, false);
+  assert.equal(receipt.outcome, "verified-no-effect");
+  assert.equal(receipt.code, "PUBLICATION_REGISTRY_CONFLICT");
 });
 
 for (const failure of ["scope", "head", "client", "packet"]) test(`production execution rejects changed ${failure} before dispatch`, async t => {

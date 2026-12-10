@@ -35,7 +35,7 @@ function output(value, deadline) {
 }
 
 export function isStableRecovery(plan) {
-  return plan?.schemaVersion === 3 && plan.npm?.mode === "observe";
+  return plan?.schemaVersion === 3 && plan.continuation != null;
 }
 
 /** The caller admits the original plan digest separately; this parser supplies no authority. */
@@ -121,7 +121,9 @@ export function validatePublicationPlan(input, now = Date.now()) {
   requirePublication(p.continuation === null || (exactPublicationKeys(p.continuation, ["operation", "evidenceSha256", ...(recovery ? ["proofAsOf"] : [])])
     && matches(digest, p.continuation.operation) && matches(digest, p.continuation.evidenceSha256)
     && p.continuation.operation !== p.operation), "PUBLICATION_CONTINUATION_INVALID");
-  requirePublication(!recovery || (p.github.before.releaseId === null && p.npm.before.channel === p.candidate.version),
+  if (p.schemaVersion === 3) requirePublication((p.npm.mode !== "observe" || recovery)
+    && (!recovery || (p.github.before.releaseId === null && p.npm.before.package === "existing"
+      && (p.npm.mode === "observe" ? p.npm.before.channel === p.candidate.version : p.npm.mode === "oidc"))),
     "PUBLICATION_CONTINUATION_INVALID");
   return p;
 }

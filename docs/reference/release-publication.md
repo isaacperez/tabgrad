@@ -920,6 +920,39 @@ matching destination does not settle the earlier call. Reuse the maintained
 forward-recovery procedure when needed. Never restart the entire pipeline because
 the website failed after npm/GitHub succeeded.
 
+#### Continue a tag delivery before the npm call
+
+The same stable continuation can recover a failed original tag delivery
+when the permission gate stopped the client before dispatch. Use the same
+inputs listed below, including the original recorder's retained npm
+observation artifact. Inspect both the client and recorder jobs and replay
+the current control record. The original, hash-bound receipt must show
+a call observation with outcome \`verified-no-effect\` and
+\`dispatched: false\`. An absent version in npm alone is insufficient.
+Confirm that the package exists, the version is unused, and the original
+channel still points to the same previous version. The tag object, archive,
+signatures, physical qualification, notes and assets remain fixed.
+
+The new plan requires a fresh native approval on
+\`tabgrad-npm-publication\`. Its deadline is bounded by the current
+operational qualification, original artifact retention and one hour from
+selection. The historical evaluation time only verifies the original proofs.
+The writer rechecks the original tag, the registry and the absence of a
+GitHub release before appending the continuation. After permission, the npm
+role checks the registry again immediately before dispatch. npm provides no
+atomic condition on the previous channel. Only the new operation
+can authorize one npm call. The original operation is closed with its
+receipt retained. If the continuation has already opened, inspect its
+record before taking further action. This path accepts the original tagged
+publisher only. Unknown outcomes, dispatches with unconfirmed effects,
+changed destinations and subsequent failed continuations require separate
+reconciliation.
+
+The permission gate retries bounded reads on transient GitHub HTTP
+responses within the approved window. A failed gate can report the check
+and HTTP status without logging the original response or route. GitHub and website
+delivery then follow the existing completion and site-only procedures below.
+
 #### Continue after npm and before GitHub release writes
 
 For a failed tag delivery with a verified npm effect and no GitHub release

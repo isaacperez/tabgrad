@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { publicationEnvironment } from "../../../scripts/publication-client.mjs";
-import { publicationContext, publicationRoleJob } from "../../../scripts/release-publication.mjs";
+import { publicationContext, publicationRoleFailure, publicationRoleJob } from "../../../scripts/release-publication.mjs";
 const entry = fileURLToPath(new URL("../../../scripts/release-publication.mjs", import.meta.url));
 
 test("each maintained command selects its actual recipe job without changing the shared gate context", async () => {
@@ -40,7 +40,7 @@ test("each maintained command selects its actual recipe job without changing the
 test("actual CLI is inert by default for every CI role, creates no files and exposes only a bounded code", async t => {
   const root = await mkdtemp(join(tmpdir(), "tabgrad-publication-entry-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const role of ["precheck", "admit", "npm", "bootstrap", "observe", "consume", "complete"]) {
+  for (const role of ["precheck", "admit", "npm", "bootstrap", "observe", "consume", "complete", "permit"]) {
     const result = spawnSync(process.execPath, [entry, role, root], { env: publicationEnvironment(root), encoding: "utf8", timeout: 10000 });
     assert.equal(result.status, 1, result.stderr);
     const body = JSON.parse(result.stdout);
@@ -48,6 +48,18 @@ test("actual CLI is inert by default for every CI role, creates no files and exp
     assert.equal(result.stderr, ""); assert.equal(result.stdout.includes(root), false);
     assert.deepEqual(await readdir(root), []);
   }
+});
+
+test("the permission CLI reports the check and HTTP status without private observations", () => {
+  const failure = Object.assign(new Error("private provider response"), { code: "PUBLICATION_GITHUB_RESPONSE",
+    permissionReadPhase: "destinations", privateHttpEvidence: { method: "GET", status: 503,
+      route: "/private-route", responseDigest: { headers: "private token", sha256: "private digest" } } });
+  const base = { schemaVersion: 1, status: "failed", code: "PUBLICATION_GITHUB_RESPONSE" };
+  assert.deepEqual(publicationRoleFailure("permit", failure), { ...base, githubRead: { phase: "destinations", status: 503 } });
+  assert.deepEqual(publicationRoleFailure("permit", { ...failure, permissionReadPhase: "private detail" }),
+    { ...base, githubRead: { phase: "admission", status: 503 } });
+  assert.deepEqual(publicationRoleFailure("observe", failure), base);
+  assert.deepEqual(publicationRoleFailure("permit", { ...failure, privateHttpEvidence: { method: "POST", status: 503 } }), base);
 });
 
 test("consumer CLI retains only a safe failure result in its existing enabled output", async t => {

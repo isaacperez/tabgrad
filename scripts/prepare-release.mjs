@@ -4,7 +4,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalBytes, sha256 } from "./release-record-data.mjs";
 import { requirePublication } from "./publication-plan.mjs";
-import { corroborateRecoveryRun, observeRecoveryTag, recoveryClosure, recoveryPredecessor,
+import { corroborateRecoveryRun, observeRecoveryTag, recoveryClosure, recoveryFromObservation, recoveryPredecessor,
   requireRecoveryPreservation } from "./publication-recovery.mjs";
 import { admitPublicationPolicy, observePublicationPreparation, observePublicationPrecheck, observePublicationProducer,
   resolvePublicationExecution, corroboratePublicationExecution } from "./publication-authority.mjs";
@@ -313,24 +313,25 @@ export async function composeReleaseInputs(root, environment, { clock = Date.now
   let predecessor, recovery;
   if (state.recovery) {
     const observation = JSON.parse(await publicationFile(join(root, "initial-history/role-result.json"), 65536));
-    requirePublication(observation.status === "verified-effect" && commit(observation.head), "PUBLICATION_RECOVERY_EVIDENCE");
-    recovery = { tagObjectSha: state.recovery, originalHead: observation.head };
+    recovery = await recoveryFromObservation(api, state.recovery, s.recordHead, observation);
     const { journal, config } = await readPreparationRecord(root, s.history, profile, s.recordHead, replay, recovery);
     requirePublication(journal.checkpoint.activeOperation === null
       || journal.head === recovery.originalHead, "PUBLICATION_RECOVERY_RECORD");
     predecessor = await recoveryPredecessor(journal, config, recovery, s.history);
-    await registry.inspect(predecessor.old, "after");
+    await registry.inspect(predecessor.old, predecessor.outcome === "verified-no-effect" ? "before" : "after");
   }
 
-  const before = recovery ? { package: "existing", version: "matching", channel: s.version }
-    : await registry.startingState(candidate.name, candidate.version, "latest");
+  const beforeNpm = predecessor?.outcome === "verified-no-effect";
+  const before = beforeNpm ? predecessor.old.npm.before
+    : recovery ? { package: "existing", version: "matching", channel: s.version }
+      : await registry.startingState(candidate.name, candidate.version, "latest");
   const tagged = state.prepareOnly || Boolean(recovery);
   const draft = { schemaVersion: tagged ? 3 : 1, owner: s.owner, window: { start: s.start, deadline },
     candidate: { name: s.name, version: s.version, sourceRevision: s.source },
     producer: { verification: proofPlan, ...s.outputs },
     publisher: { repository, workflow: profile.workflow, revision: context.revision,
       clientSha256: profile.clients.npm, githubClientSha256: profile.clients.controller },
-    npm: { registry: "https://registry.npmjs.org/", channel: "latest", access: "public", mode: recovery ? "observe" : "oidc", before },
+    npm: { registry: "https://registry.npmjs.org/", channel: "latest", access: "public", mode: recovery && !beforeNpm ? "observe" : "oidc", before },
     github: { repository, tag: `v${s.version}`, latest: true, prerelease: false, before: { tagRevision: tagged ? s.source : null, releaseId: null },
       assets: [["archive", candidate.tarball.path], ["inventory", "candidate.json"], ["archive-proof", "archive-proof.json"],
         ["inventory-proof", "inventory-proof.json"], ["evidence", "producer-evidence.json"], ["checksums", "release-checksums.txt"]]
