@@ -232,7 +232,11 @@ function failureObservation(error, phase) {
       exitCode: diagnostics.process.exitCode,
       signal: diagnostics.process.signal, standardErrorClosedEarly: diagnostics.standardErrorClosedEarly,
       profileCleanupFailed: diagnostics.cleanupFailure !== null, terminationFailed: diagnostics.terminationFailure !== null,
-      processExitFailed: diagnostics.processExitFailure !== null, diagnosticClosureFailed: diagnostics.diagnosticClosureFailure !== null };
+      processExitFailed: diagnostics.processExitFailure !== null, diagnosticClosureFailed: diagnostics.diagnosticClosureFailure !== null,
+      ...(diagnostics.conformance === undefined ? {} : { conformance: {
+        ...diagnostics.conformance,
+        lastPhase: diagnostics.timeoutSnapshot?.lastPhase ?? diagnostics.lastPhase,
+      } }) };
   }
   return failure;
 }

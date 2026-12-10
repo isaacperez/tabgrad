@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
+import { BrowserRunError, runBrowserPage, startBrowserServer } from "./browser-harness.mjs";
 import { compactMaskGradientDTypes, longMaskGradient } from "../js-tests/browser/helpers/boolean-mask-cases.mjs";
 import { compactArithmeticCases } from "../js-tests/browser/helpers/compact-float-cases.mjs";
 import { planComparisonBatches } from "../js-tests/browser/helpers/comparison-batches.mjs";
@@ -116,21 +116,31 @@ async function runConformanceProfile(browserOptions, parameters, expected) {
     const mode = grid ? "grid 17" : "unrestricted";
     report(`${browserOptions.browser.name} ${language} WebGPU ${comparison.id} (${mode})\n`);
   }
-  const result = await runBrowserPage({
-    ...browserOptions,
-    page: dtypeConformancePage,
-    parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
-      booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
-      ...(variant === undefined ? {} : { variant }),
-      ...(comparison === undefined ? {} : { comparison: comparison.id }),
-      ...(maskGradient === undefined ? {} : { maskGradient }),
-      ...(maskOnly ? { maskOnly: "true" } : {}) },
-    validateResult(result) { validateConformanceResult(result, parameters, expected); },
-  });
-  return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
-    variant: result.beforeClose.selectedVariant, cases: result.cases, beforeClose: result.beforeClose, final: result.final,
-    ...(result.comparison === undefined ? {} : { comparison: result.comparison }),
-    ...(result.maskGradient === undefined ? {} : { maskGradient: result.maskGradient }) };
+  try {
+    const result = await runBrowserPage({
+      ...browserOptions,
+      page: dtypeConformancePage,
+      parameters: { language, device, dtype, fractionBits: String(fractionBits), grid: String(grid), arithmetic,
+        booleanMask: String(booleanMask), integerArgmax: String(integerArgmax), indexSelection: String(indexSelection),
+        ...(variant === undefined ? {} : { variant }),
+        ...(comparison === undefined ? {} : { comparison: comparison.id }),
+        ...(maskGradient === undefined ? {} : { maskGradient }),
+        ...(maskOnly ? { maskOnly: "true" } : {}) },
+      validateResult(result) { validateConformanceResult(result, parameters, expected); },
+    });
+    return { browser: browserOptions.browser.name, version: browserOptions.version, language, device, dtype, grid,
+      variant: result.beforeClose.selectedVariant, cases: result.cases, beforeClose: result.beforeClose, final: result.final,
+      ...(result.comparison === undefined ? {} : { comparison: result.comparison }),
+      ...(result.maskGradient === undefined ? {} : { maskGradient: result.maskGradient }) };
+  } catch (error) {
+    if (error instanceof BrowserRunError) {
+      error.diagnostics.conformance = { language, device, dtype, grid,
+        ...(comparison === undefined ? {} : { comparison: comparison.id }),
+        ...(maskGradient === undefined ? {} : { maskGradient }),
+        ...(maskOnly ? { maskOnly: true } : {}) };
+    }
+    throw error;
+  }
 }
 
 function maskGradientCases(language, grid) {

@@ -366,10 +366,16 @@ function probePackageBrowser(input, mode) {
 
 test("package asset reports distinguish candidate and dtype failures without raw request paths", async context => {
   const input = await packageFixture(context, { fullRuntime: true });
-  for (const [mode, stage] of [["candidate", "candidate"], ["dtype", "dtype-conformance"]]) {
+  const dtypeCase = { language: "javascript", device: "cpu", dtype: "float16", grid: false,
+    lastPhase: "application-started" };
+  for (const [mode, stage, conformance] of [
+    ["candidate", "candidate", undefined],
+    ["dtype", "dtype-conformance", dtypeCase],
+  ]) {
     const report = await probePackageBrowser(input, mode);
     assert.equal(report.failure.phase, "Chrome-direct");
     assert.equal(report.failure.browser.stage, stage);
+    assert.deepEqual(report.failure.browser.conformance, conformance);
     assert.equal(report.failure.browser.kind, "asset-loading");
     assert.deepEqual(report.failure.browser.assetFailure,
       { status: 404, source: "distribution", resource: null, phase: "application-started" });
