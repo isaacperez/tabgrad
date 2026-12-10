@@ -712,3 +712,91 @@ test("invalid memory limits reject before GPU acquisition", async context => {
   await assert.rejects(tabgrad.createWebGpuRuntimeSession({ memoryLimits: { cpuLinearMemoryBytes: 1 } }), TypeError);
   assert.equal(requests, 0);
 });
+
+test("overlapping staged sums retire only their own invocation's scratch", async () => {
+  const { WebGpuBackend } = await import("../../../dist/backends/webgpu/webgpu-backend.js");
+  const { ExecutableProgram } = await import("../../../dist/execution/executable-program.js");
+  const { captureTensorData } = await import("../../../dist/execution/tensor-payload.js");
+  const gates = [deferred(), deferred()];
+  const acquired = executionDevice({ completion: submitted => gates[submitted - 1].promise });
+  const backend = new WebGpuBackend(acquired);
+  const provenance = { operation: "sum", source: "test" };
+  const input = { slot: 0, storageSlot: 0, dtype: "float16", shape: [16385],
+    device: "webgpu", layout: "contiguous", source: "binding", provenance };
+  const output = { ...input, slot: 1, storageSlot: 1, shape: [], source: "computed" };
+  const program = new ExecutableProgram([input, output], [{ kind: "sum-f16", inputs: [0], output: 1, provenance }], 1);
+  const bindings = new Map([[0, { hostData: captureTensorData(new Float32Array(input.shape[0]), input.dtype) }]]);
+  try {
+    await backend.prepare(program);
+    const one = backend.execute(program, bindings, [false, true]);
+    const two = backend.execute(program, bindings, [false, true]);
+    const [first, second] = [0, 3].map(offset => acquired.bindingGroups.slice(offset, offset + 2)
+      .map(entries => entries[1].resource.buffer));
+    assert.equal(new Set([...first, ...second]).size, 4);
+    assert.deepEqual(acquired.bindingGroups.filter((_, i) => i % 3 < 2)
+      .map(entries => entries[1].resource.size), [2064, 32, 2064, 32]);
+    assert.ok([...first, ...second].every(buffer => !buffer.destroyed));
+    assert.equal(backend.diagnostics().pendingSubmissions, 2);
+    gates[0].resolve();
+    const firstResult = await one.result;
+    await one.drained;
+    assert.ok(first.every(buffer => buffer.destroyed));
+    assert.ok(second.every(buffer => !buffer.destroyed));
+    assert.equal(backend.diagnostics().pendingSubmissions, 1);
+    backend.release(firstResult.get(1));
+    gates[1].resolve();
+    const secondResult = await two.result;
+    await two.drained;
+    assert.ok(second.every(buffer => buffer.destroyed));
+    backend.release(secondResult.get(1));
+    assert.equal(backend.diagnostics().pendingSubmissions, 0);
+    assert.equal(backend.diagnostics().unknownCompletionBytes, 0);
+    assert.equal(backend.diagnostics().ownedBufferBytes, 0);
+  } finally {
+    for (const gate of gates) gate.resolve();
+    await backend.close();
+  }
+});
+
+test("a later sum scratch allocation failure preserves the first role until drain", async (context) => {
+  const gate = deferred();
+  let allocateScratch = false;
+  const cause = new Error("second sum scratch allocation failed");
+  const acquired = executionDevice({ completion: () => allocateScratch ? gate.promise : Promise.resolve() });
+  const createBuffer = acquired.createBuffer;
+  acquired.createBuffer = descriptor => {
+    if (allocateScratch && descriptor.usage === 128 && descriptor.size === 32) throw cause;
+    return createBuffer(descriptor);
+  };
+  installGpu(context, { requestAdapter: async () => ({ requestDevice: async () => acquired }) });
+  const session = await tabgrad.createWebGpuRuntimeSession();
+  let closing;
+  try {
+    const input = session.tensor(new Float32Array(16385), { dtype: "float16", device: "webgpu" });
+    await input.toArray();
+    await flushContinuations();
+    const before = acquired.buffers.length;
+    allocateScratch = true;
+    const output = input.sum();
+    const failure = assert.rejects(output.toArray(), error => {
+      const details = inspectExecutionFailureContext(error);
+      assert.equal(details.programValueSlot, details.program.result);
+      assert.equal(error.cause, cause);
+      return true;
+    });
+    input.close(); output.close();
+    closing = session.close();
+    await failure;
+    await flushContinuations();
+    const scratch = acquired.buffers.slice(before).find(buffer => buffer.data.byteLength === 2064);
+    assert.ok(scratch && !scratch.destroyed, "the encoded first role is still owned");
+    assert.equal(session.diagnostics().webgpu.pendingSubmissions, 1);
+    assert.equal(acquired.destroyed, 0);
+    gate.resolve();
+    await closing;
+    assert.ok(scratch.destroyed);
+    assert.equal(session.diagnostics().webgpu.pendingSubmissions, 0);
+    assert.equal(session.diagnostics().webgpu.unknownCompletionBytes, 0);
+    assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+  } finally { gate.resolve(); await (closing ?? session.close()); }
+});

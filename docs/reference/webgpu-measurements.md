@@ -156,19 +156,24 @@ clock includes encoding, allocation, submission, completion and cleanup.
 Preparation describes the observed driver cache state, not cold compilation.
 
 For each case, the report records analytical input/output/private bytes beside
-fresh-owner peak, resident and released counters. With stage count `D` and
-nonfinal partial count `S`, private bytes are `44*S + 16*D`. Readback owns four
-additional bytes at its distinct phase. Prepared pipelines retain no partials
-or uniforms. Accounting does not measure compiler memory or physical VRAM.
+fresh-owner peak, resident and released counters. Before readback, its private
+bytes are `44*(P0 + P1) + 16*D`, where `D` is the stage count and `P0` and
+`P1` are the maximum nonfinal output counts of the alternating buffers. An
+unused buffer contributes zero. For mixed sums in one invocation, use the
+maximum planned byte extent across all selected sums for each buffer. The
+float32 and bfloat16 plans use 44 bytes per partial and float16 uses 16.
+Each sum dispatch contributes its own 16-byte parameter block. Readback owns
+four additional bytes at its distinct phase for each observed scalar staging
+allocation. Prepared pipelines retain no partials or uniforms. Accounting
+measures backend-owned buffers.
 The same direct-tool 64 MiB, five-second phase and sixty-second workload caps
 apply. Reports use `test-results/webgpu-sum-{pilot,measure}-*.json`.
 
 Inspect timer resolution and batch spread before interpreting coarse costs;
 short individual scalar readbacks may remain unresolved. All three sizes use
-three stages, so this range does not measure a stage-count transition. There
-is no earlier production GPU sum to serve as a before/after timing baseline.
-Descriptive cost, accuracy and resource evidence must not be relabeled as a
-speedup, CPU/GPU numerical equivalence or general scaling guarantee.
+three stages, so this range does not measure a stage-count transition. The tool
+characterizes the selected distribution. A speedup claim requires a separate
+paired timing comparison that passes the measurement-adequacy gate.
 
 ## Multiplication and bounded binary comparison
 

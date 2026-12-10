@@ -57,9 +57,17 @@ interface IndexGradientScratch {
   readonly other: GpuAllocation | undefined;
 }
 
+interface SumScratchRole {
+  readonly capacity: number;
+  allocation?: GpuAllocation;
+}
+
+type SumScratch = readonly [SumScratchRole, SumScratchRole];
+
 interface GpuInvocationStorage {
   readonly allocations: Map<ProgramSlot, GpuAllocation>;
   readonly created: Set<GpuAllocation>;
+  sumScratch?: SumScratch;
   indexStatus?: GpuAllocation;
   indexGradientScratch: IndexGradientScratch | undefined;
   indexValidation?: Promise<void>;
@@ -80,6 +88,20 @@ interface GpuCoordinateWork {
   queuedWrites: boolean;
   drained?: Promise<void>;
   mapping?: Promise<number>;
+}
+
+function sumScratchRoles(plans: readonly KernelDispatchPlan[]): SumScratch {
+  let first = 0;
+  let second = 0;
+  for (const plan of plans) {
+    if (plan.path !== "sum") continue;
+    for (const [index, stage] of plan.stages.entries()) {
+      if (stage.final) break;
+      if (index % 2 === 0) first = Math.max(first, stage.bytes);
+      else second = Math.max(second, stage.bytes);
+    }
+  }
+  return [{ capacity: first }, { capacity: second }];
 }
 
 /** Transfer whole GPU words, copying only the final partial word on the host. */
@@ -313,6 +335,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
         const needsEncoding = plan.path === "index-selection" ? plan.dispatch.workgroups !== 0
           : byteLength !== 0 || (plan.path === "index-selection-gradient" && plan.keys !== undefined);
         if (needsEncoding) {
+          if (plan.path === "sum" && plan.stages.length > 1) storage.sumScratch ??= sumScratchRoles(plans);
           if (plan.path === "index-selection-gradient" && plan.keys !== undefined && storage.indexGradientScratch === undefined) {
             storage.indexGradientScratch = this.#createIndexGradientScratch(plans, storage);
           }
@@ -506,25 +529,34 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
   #encodeReduction(encoder: GPUCommandEncoder, input: GpuAllocation, output: GpuAllocation, storage: GpuInvocationStorage,
     plan: Extract<KernelDispatchPlan, { path: "sum" | "argmax" }>): void {
     const pass = encoder.beginComputePass();
-    let current = input;
-    for (const stage of plan.stages) {
+    const scratch = plan.path === "sum" ? storage.sumScratch : undefined;
+    let current: GPUBufferBinding = { buffer: input.buffer };
+    for (const [index, stage] of plan.stages.entries()) {
       const pipeline = this.#pipelines.get(stage.pipeline.key);
       if (pipeline === undefined) throw new Error("WebGPU reduction was not prepared.");
       pass.setPipeline(pipeline);
-      const target = stage.final ? output : this.#allocate(stage.bytes, GPUBufferUsage.STORAGE);
-      if (!stage.final) storage.created.add(target);
+      // Ordered stages finish reading a role before it becomes writable again.
+      // Another sum can reserve a wider role, so bind only this stage's extent.
+      const role = stage.final ? undefined : scratch?.[index % 2 === 0 ? 0 : 1];
+      let target = output;
+      if (!stage.final) {
+        target = role?.allocation ?? this.#allocate(role?.capacity ?? stage.bytes, GPUBufferUsage.STORAGE);
+        storage.created.add(target);
+        if (role !== undefined) role.allocation = target;
+      }
+      const next = role === undefined ? { buffer: target.buffer } : { buffer: target.buffer, size: stage.bytes };
       const words = plan.path === "sum" ? [stage.count, Number(stage.final), Number(stage.partial), 0]
         : [stage.count, plan.inner, stage.chunks, stage.workgroups, Number(stage.partial), Number(stage.final), 0, 0];
       const parameters = this.#uploadParameters(new Uint32Array(words), GPUBufferUsage.UNIFORM, storage);
       const bindGroup = this.#device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: current.buffer } },
-        { binding: 1, resource: { buffer: target.buffer } },
+        { binding: 0, resource: current },
+        { binding: 1, resource: next },
         { binding: 2, resource: { buffer: parameters.buffer } },
       ] });
       pass.setBindGroup(0, bindGroup);
       pass.dispatchWorkgroups(stage.dispatch.x, stage.dispatch.y, stage.dispatch.z);
       this.#kernelCalls += 1;
-      current = target;
+      current = next;
     }
     pass.end();
   }
