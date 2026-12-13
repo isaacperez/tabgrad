@@ -103,7 +103,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
     this.assertAvailable();
     if (program !== undefined) assertBackendProgram(this.capabilities, program);
     // Pipeline preparation progresses in the physical worker as part of its
-    // finite execution ticket. No complete definition is staged between RPCs.
+    // finite execution ticket. Registration belongs to execute, never prepare.
     return undefined;
   }
 

@@ -139,11 +139,12 @@ function rebind<Value extends FormationValue<Value>>(
 }
 
 /**
- * Form one selected dependency closure without execution or state mutation.
+ * Form one selected dependency closure without mutating semantic state.
  * Inputs must be an admitted DAG, stable for this synchronous call. Resident
  * values cut traversal. A frame advances each input once; completed slots
  * deduplicate shared ancestry while preserving input-order postorder.
- * Work and storage are linear in selected values and edges, not session history.
+ * A managed lookup also checks a bounded set of immutable candidates and
+ * updates recency. A miss then walks the current values and edges once.
  */
 export function formExecutableProgram<Value extends FormationValue<Value>>(
   root: Value,

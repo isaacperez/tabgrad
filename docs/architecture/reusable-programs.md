@@ -18,11 +18,31 @@ The default PyTorch-like path remains suitable for dynamic control flow:
 1. Execute the actual Python or JavaScript function.
 2. Admit fresh operation occurrences.
 3. Select a bounded demand closure.
-4. Compute its structural fingerprint.
-5. Reuse legal common or backend preparation when cache keys match.
+4. Identify candidate definitions and verify all structural assumptions.
+5. Reuse an eligible definition or backend preparation within its own lifetime.
 
 Fresh semantic occurrences still cost work proportional to the executed calls,
 but backend compilation and stable program transformations need not repeat.
+
+### Ordinary managed WebGPU execution
+
+In a managed Python session, the runtime can reuse an immutable definition
+after operation admission. The current demand still determines where resident
+inputs cut the graph. The [formation guard](../components/program-formation.md#rebind-a-managed-webgpu-definition)
+checks the full correspondence and creates new associations with this step's
+values. Training keeps its ordinary derivative history, saved versions, gradient
+updates and effect ordering.
+
+A separate [connection registry](../components/webgpu-worker-connection.md#register-a-recurring-definition)
+can then replace the definition in a worker message with a local identifier.
+It saves transfer and reconstruction work. Current bindings, retention and
+physical planning remain per invocation. Both costs can vary independently.
+A single-use definition still crosses the port in full, and continually
+changing graphs can pay for guards without achieving a hit.
+
+Direct JavaScript uses the physical backend without this registry. CPU
+execution and the public frontend interfaces are unchanged. Neither path
+needs a compiled callable to run ordinary code.
 
 ## Direct invocation of an existing program
 

@@ -109,9 +109,10 @@ Neither a registered dtype nor a valid shape alone admits a numerical kind.
 
 CPU and direct/connected GPU preparation and execution check the declared
 signature against backend capabilities before compilation, uploads or tensor
-allocation. The connected worker still reconstructs the immutable program at
-its transport boundary. These checks do not move computation, acquire another
-backend or change submission and drain ownership.
+allocation. The connected worker reconstructs a full definition at its
+transport boundary and can resolve a registered reference to that validated
+definition in the same generation. These checks do not move computation,
+acquire another backend or change submission and drain ownership.
 
 Numerical kinds identify the dtype-specific signatures. When operand category
 affects promotion, admission resolves the computation dtype as part of the
@@ -131,6 +132,36 @@ seeds, zeros, derivative reservations and update proofs retain their float32
 domain; protocol words and private accumulators keep their independent widths.
 The float16 pointwise domain uses those shared contracts without introducing
 mixed-type derivative traversal or changing the float32 state policies.
+
+## Rebind a managed WebGPU definition
+
+A managed session looks for an existing definition when the demanded root
+owns its storage, has a pending producer and is not resident. The final
+operation kind only selects candidates. Starting at the result slot, the
+guard walks the current graph backwards through the candidate's ordered
+inputs. It checks every slot's dtype, device, layout, shape, provenance and
+storage relation. It also checks the producer kind, provenance and captured
+parameters, including coefficient bits, matrix orientation, reduction and
+selection axes, dimension retention and both scalar comparison words.
+
+Repeated uses of a slot must reach the same current value. Conversely, two
+distinct slots cannot bind one current value. A resident input ends traversal
+even if its producer is still reachable. A mismatch discards the tentative
+correspondence before backend work begins. If no candidate matches, the
+ordinary traversal below creates and validates a new definition.
+
+On a hit, formation rebuilds the maps and computed-value list in the original
+dependency order. The current invocation supplies host data or resident
+allocations and captures retention just before execution. For example, an
+SGD update can change every weight while leaving the definition reusable.
+Changing a captured coefficient requires a different definition.
+
+Only immutable definitions enter the session's recency-ordered table. It
+uses the [same metadata limits](webgpu-worker-connection.md#register-a-recurring-definition)
+as the connection tables with independent accounting. Closing the session
+releases the table. The bound limits how many candidate walks a miss can
+require. Each walk can visit the whole candidate and needs temporary slot
+associations proportional to its size.
 
 ## Follow dependencies without using the call stack
 
@@ -194,7 +225,7 @@ of `newlyComputed` values. Failure must not imitate successful materialization
 or detach inputs still needed for execution. Request retirement and causal
 failure context remain in the observation owner.
 
-For selected values and edges, each value is emitted once and each input edge
+On ordinary construction, each selected value is emitted once and each input edge
 is considered once. Maps, frames and invocation associations grow linearly;
 metadata snapshotting adds the cost of the selected compact metadata. There is
 no traversal of unrelated session history or repeated scan of shared ancestry.

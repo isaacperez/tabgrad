@@ -100,10 +100,11 @@ consumes or cannot transfer.
 
 The runtime first forms a demanded executable program and selects fresh
 invocation bindings and retention obligations. The connected backend sends
-that complete execution request to the physical worker. The worker reconstructs
-the program and invokes the existing backend's preparation and execution
-methods. A chain with many operations can therefore cross this boundary as
-one finite program rather than many semantic remote calls.
+a full definition or a reference to a registered definition, together with
+the current bindings and retention obligations. The worker resolves the
+program and invokes the existing backend's preparation and execution methods.
+A chain with many operations can therefore cross this boundary as one finite
+program.
 
 The numerical payload domain is contiguous float32, float16 and bfloat16. Host bindings carry
 an explicit dtype, encoding, element count and bounded byte view. The connected
@@ -119,12 +120,41 @@ extent. Both placements return encoded bytes to the shared
 [numeric observation codec](runtime-observation.md#decode-one-bounded-payload),
 without a Python-specific decoder in the physical worker.
 
-The invocation owns its program definition. Neither endpoint stages the last
-full program between requests or retains it merely because an allocation
-remains resident. The physical backend may reuse its prepared pipeline, which
-is different from keeping a completed invocation's graph and bindings alive.
-Adding a supported computation extends the existing admission, lowering and
-backend owners, not a Python-specific operation list in the transport.
+## Register a recurring definition
+
+The private payload protocol uses one ordered port for one generation.
+A program identifier has meaning only on that port. The sender recognizes
+the immutable object returned by [guarded formation](program-formation.md#rebind-a-managed-webgpu-definition).
+It checks device capabilities for every invocation.
+
+| Sender state | Execution message | Worker action |
+| --- | --- | --- |
+| First use or ineligible definition | Full definition | Reconstruct and validate for this request. |
+| Repeated eligible definition | Full definition, fresh increasing ID and IDs to keep | Reconstruct, check the worker budget and reserve the ID. |
+| Installation still pending | Full definition without a reference | Execute independently. |
+| Installation succeeded and its result was decoded | ID only for the definition | Look up the ready definition and validate the new bindings. |
+
+The success publication after drain acknowledges installation. Each request
+still has its own output slots, allocation mapping, completion and drain.
+An installation failure leaves no usable reference. A later call can send
+a new definition. An invalid, pending, stale or evicted reference fails
+before execution. The transport never resubmits an operation automatically.
+
+The semantic table, sender table and worker registry each have independent
+limits of 16 definitions and 2 MiB of logical metadata. The
+[shared accounting](../../src/execution/program-retention.ts) charges fixed
+record fields, numeric vector elements and UTF-16 text. This bounds retained
+definition data, independently of transient clones, live requests, engine
+overhead, GPU storage and the separate pipeline cache. A binding-only or
+oversized definition travels in full without displacing a reusable entry.
+
+The sender and semantic table evict the least recently used definitions.
+On installation the sender lists the still-live IDs so the worker can retire
+older registrations and enforce both budgets independently. Until then an
+unused worker entry remains charged. An invocation already using an evicted
+definition keeps its own reference until completion. A late success cannot
+restore the evicted ID. Closing or losing the connection retires its registry.
+Reaching the ID limit leaves new definitions on the full-transfer path.
 
 This private wire representation is not a public extension interface. Its
 encoding may change together with both endpoints while preserving the
@@ -346,15 +376,16 @@ completion.
 
 ## Costs and qualification boundaries
 
-Program transfer scales with the selected definition and required host
-bindings, not every operation ever recorded in the session. For each execution,
+A full transfer scales with the selected definition and required host bindings.
+An acknowledged hit replaces the definition with one ID. Both paths still
+send current bindings and a retention vector. For each execution,
 the completion payload reserves 16 bytes per selected program value for its
 allocation mapping. The published mapping uses 16 bytes per surviving entry:
 two Float64 numbers encoding a slot and its allocation ID. Retaining all
 selected allocations can fill the reservation; retiring intermediate
 allocations can reduce published length without reducing that capacity.
 Readback separately reserves the encoded extent: 4 bytes per float32 element
-or 2 bytes per float16 element. These
+or 2 bytes per float16 or bfloat16 element. These
 payload capacities exclude the fixed header and diagnostic region described
 above. Resident identity maps scale with live owned allocations. Pending
 completion records scale with accepted, not-yet-retired work. Completed
@@ -379,6 +410,17 @@ gate follows real GPU queue completion; it controls publication timing, not
 natural pending-hardware behavior, acquisition or arithmetic. Controlled unit
 tests supplement those integrated failure boundaries. Named qualification does not
 establish universal browser support or whole-model throughput.
+
+For recurring programs, compare ordinary construction, guarded formation
+with full transfer, and registration with identical physical planning.
+Measure the first and subsequent completed training steps separately. Use
+direct JavaScript as a control and vary the differentiable region to expose
+miss costs. A fixed feature prefix of 256 or 1,024 additions followed by
+two trainable width-1,024 layers exercises large definitions. It does not
+exercise backpropagation through the entire prefix. Measure the workers'
+concurrent heap separately from the GPU buffer high-water mark. Replacing
+a definition with an ID can reduce host work and temporary metadata while
+leaving the same GPU allocations live.
 
 ## Storage and result-length admission
 

@@ -170,7 +170,7 @@ for (const topology of ["chain", "shared"]) {
   });
 }
 
-function gpuSum(length, data, kind = "add-f32") {
+function gpuBinary(length, data, kind = "add-f32") {
   const x = { ...input(length), device: "webgpu", get storageValue() { return this; } };
   const root = add(x, x);
   root.device = "webgpu";
@@ -180,8 +180,8 @@ function gpuSum(length, data, kind = "add-f32") {
 
 test("recurrent managed formation reuses only immutable structure and binds current occurrences", () => {
   const cache = [];
-  const first = gpuSum(2, float32TensorPayload(Float32Array.of(1, 2)));
-  const second = gpuSum(2, float32TensorPayload(Float32Array.of(3, 4)));
+  const first = gpuBinary(2, float32TensorPayload(Float32Array.of(1, 2)));
+  const second = gpuBinary(2, float32TensorPayload(Float32Array.of(3, 4)));
   const a = formExecutableProgram(first.root, first.entries, cache);
   const b = formExecutableProgram(second.root, second.entries, cache);
   assert.equal(b.program, a.program);
@@ -203,7 +203,7 @@ test("recurrent managed formation reuses only immutable structure and binds curr
 test("definition guards distinguish input sharing, metadata, shape, dtype and captured coefficients", () => {
   const cache = [];
   function formed(length, alphaBits, mutate) {
-    const { root, x, entries } = gpuSum(length, undefined, "add-alpha-f32");
+    const { root, x, entries } = gpuBinary(length, undefined, "add-alpha-f32");
     root.producer.alphaBits = alphaBits;
     mutate?.(root, x);
     return formExecutableProgram(root, entries, cache).program;
@@ -213,7 +213,7 @@ test("definition guards distinguish input sharing, metadata, shape, dtype and ca
   assert.notEqual(formed(3, 0), original);
   assert.notEqual(formed(2, 0x80000000), original);
   assert.notEqual(formed(2, 0, root => { root.provenance.source = "different"; }), original);
-  const distinct = formed(2, 0, root => { root.producer.inputs[1] = gpuSum(2).x; });
+  const distinct = formed(2, 0, root => { root.producer.inputs[1] = gpuBinary(2).x; });
   assert.deepEqual(distinct.computations[0].inputs, [0, 1]);
   const alias = formed(2, 0, (root, x) => {
     root.producer.inputs[1] = { ...x, storageValue: x };
@@ -228,7 +228,7 @@ test("definition guards distinguish input sharing, metadata, shape, dtype and ca
 test("managed formation bounds both entry count and retained definition bytes", () => {
   const cache = [];
   function form(length, source) {
-    const { root, entries } = gpuSum(length);
+    const { root, entries } = gpuBinary(length);
     if (source !== undefined) root.provenance.source = source;
     return formExecutableProgram(root, entries, cache).program;
   }
@@ -246,7 +246,7 @@ test("managed formation bounds both entry count and retained definition bytes", 
 });
 
 test("rebound host inputs preserve the original binding and upload order", () => {
-  const left = gpuSum(1).x, right = gpuSum(1).x;
+  const left = gpuBinary(1).x, right = gpuBinary(1).x;
   const root = add(left, right);
   root.device = "webgpu";
   const entries = new Map([left, right].map(x => [x, float32TensorPayload(Float32Array.of(1))]));
@@ -255,4 +255,23 @@ test("rebound host inputs preserve the original binding and upload order", () =>
   const second = formExecutableProgram(root, entries, cache);
   assert.equal(first.program, second.program);
   assert.deepEqual([...second.bindings.keys()], [0, 1]);
+});
+
+test("square operands keep captured matrix orientation in the reuse guard", () => {
+  const cache = [];
+  function matrix(flags) {
+    const { root, x, entries } = gpuBinary(4, undefined, "matmul-f32");
+    x.shape = [2, 2];
+    root.shape = [2, 2];
+    root.producer.matrixFlags = flags;
+    return formExecutableProgram(root, entries, cache).program;
+  }
+  const ordinary = matrix(0);
+  for (const flags of [1, 2, 3]) {
+    const transposed = matrix(flags);
+    assert.notEqual(transposed, ordinary);
+    assert.equal(transposed.computations[0].matrixFlags, flags);
+    assert.equal(matrix(flags), transposed);
+  }
+  assert.equal(matrix(0), ordinary);
 });
