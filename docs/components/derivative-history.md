@@ -293,7 +293,10 @@ must keep their original dispatch, including warm pipelines that can run
 before the first suspension. A published local observation can still hold counted pins until
 its asynchronous drain releases them. Connected availability checks can
 advance shared completions synchronously, so the request leases and transport
-ledger must both be empty and completion and port dispatch must be original.
+ledger must both be empty. Completion, port and progress dispatch must be
+original, since even the first request can fail before it drains. The
+runtime also checks that error construction and propagation cannot invoke
+overrides of `TabgradError`'s inherited `name` or optional `cause`.
 These checks assume the ordinary browser and JavaScript intrinsics. No wait,
 queue reordering or change to mandatory failure delivery follows admission.
 

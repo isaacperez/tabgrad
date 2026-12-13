@@ -35,6 +35,7 @@ const { TensorValue } = await import("../../../dist/runtime/tensor-value.js");
 const { TensorFamily } = await import("../../../dist/runtime/tensor-family.js");
 const { ExecutionRequest } = await import("../../../dist/runtime/execution-request.js");
 const { ExecutionTicket } = await import("../../../dist/execution/execution-ticket.js");
+const { TabgradError } = await import("../../../dist/shared/errors.js");
 const { getTestRuntimeOwnership, getTestRuntimeSemanticOwnership, getTestTensorVersion } = await import("../../../dist/testing.js");
 
 function fixture(options, limits) {
@@ -311,6 +312,32 @@ for (const type of [IndexSelectionDerivative, ExecutionTicket, TensorValue]) {
       finally { delete type[Symbol.hasInstance]; }
       assert.equal(reads, 0);
       assert.equal(getTestTensorVersion(assigned), 0);
+      assert.ok(leaves.every(leaf => leaf.grad === null));
+      root.backward();
+      await completeRuntimeSession(session);
+    } finally { await session.close(); }
+  });
+}
+
+for (const name of ["name", "cause"]) {
+  test(`a replaced error ${name} cannot reenter an isolated backward`, async () => {
+    const { session } = fixture();
+    try {
+      const { root, leaves } = product(session);
+      const writes = [];
+      let reads = 0;
+      Object.defineProperty(TabgradError.prototype, name, {
+        configurable: true,
+        get() { reads++; return undefined; },
+        set(value) {
+          writes.push(this);
+          Object.defineProperty(this, name, { value, configurable: true, writable: true });
+        },
+      });
+      try { refuse(session, root); }
+      finally { delete TabgradError.prototype[name]; }
+      assert.equal(reads, 0);
+      assert.deepEqual(writes.map(error => error.code), name === "name" ? ["RESOURCE_EXHAUSTED"] : []);
       assert.ok(leaves.every(leaf => leaf.grad === null));
       root.backward();
       await completeRuntimeSession(session);

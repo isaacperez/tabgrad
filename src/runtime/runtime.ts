@@ -3544,9 +3544,13 @@ const canonicalSessionMethods = ["noGrad", "tensor"].map(
   name => [name, Object.getOwnPropertyDescriptor(RuntimeSession.prototype, name)!] as const);
 
 function hasCanonicalGradientClassDispatch(): boolean {
+  // Synchronous failure publication assigns the inherited name and may
+  // read an absent cause while other receivers are still being constructed.
   return hasCanonicalInstanceCheck(TensorIdentity) && hasCanonicalInstanceCheck(TensorValue)
     && hasCanonicalInstanceCheck(ExecutionTicket) && hasCanonicalInstanceCheck(IndexSelectionDerivative)
-    && hasCanonicalInstanceCheck(TabgradError, Error) && hasCanonicalInstanceCheck(MatrixShapeError, TypeError)
+    && hasCanonicalInstanceCheck(TabgradError, Error) && Object.getPrototypeOf(TabgradError.prototype) === Error.prototype
+    && !Object.hasOwn(TabgradError.prototype, "name") && !Object.hasOwn(TabgradError.prototype, "cause")
+    && hasCanonicalInstanceCheck(MatrixShapeError, TypeError)
     && hasCanonicalInstanceCheck(BroadcastCapacityError, TypeError);
 }
 

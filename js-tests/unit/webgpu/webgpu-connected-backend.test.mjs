@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { hasCanonicalWebGpuDispatch } from "../../../dist/backends/webgpu/webgpu-backend.js";
 import { ConnectedWebGpuBackend } from "../../../dist/backends/webgpu/webgpu-connected-backend.js";
+import { ActiveGpuAdmissions } from "../../../dist/backends/webgpu/webgpu-active-admissions.js";
+import { GpuProgressNotifications } from "../../../dist/backends/webgpu/webgpu-progress-notification.js";
 import { ExecutionRequest } from "../../../dist/runtime/execution-request.js";
 import { TabgradError } from "../../../dist/shared/errors.js";
 import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, readGpuMetrics, retireGpuConnection, writeGpuMetrics } from "../../../dist/backends/webgpu/webgpu-connection.js";
@@ -26,6 +28,18 @@ test("only an idle connected backend with original transport dispatch qualifies"
     Object.defineProperty(physical.port1, "postMessage", { configurable: true, get() { throw Error("replacement"); } });
     assert.equal(hasCanonicalWebGpuDispatch(backend), false);
     delete physical.port1.postMessage;
+    // An initially idle transport can publish a failure before its first drain.
+    for (const [type, name] of [[ActiveGpuAdmissions, "add"], [GpuProgressNotifications, "add"],
+      [GpuProgressNotifications, "size"]]) {
+      const original = Object.getOwnPropertyDescriptor(type.prototype, name);
+      let reads = 0;
+      Object.defineProperty(type.prototype, name, { configurable: true, get() { reads++; throw Error(name); } });
+      try {
+        assert.equal(hasCanonicalWebGpuDispatch(backend), false, `${type.name}.${name}`);
+        assert.equal(reads, 0);
+      } finally { Object.defineProperty(type.prototype, name, original); }
+      assert.equal(hasCanonicalWebGpuDispatch(backend), true);
+    }
     const program = new ExecutableProgram([{ slot: 0, storageSlot: 0, shape: [1], dtype: "float32",
       device: "webgpu", layout: "contiguous", source: "binding", provenance: { operation: "tensor", source: "test" } }], [], 0);
     const packet = new Promise(resolve => physical.port2.once("message", resolve));
