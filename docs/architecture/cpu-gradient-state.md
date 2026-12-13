@@ -201,12 +201,17 @@ releases pins; managed completion and close join those remaining obligations.
 Immutable storage sharing does not grant writable shader bindings or silently
 move derivative data to CPU.
 
-GPU plans keep the conservative gradient owner reservation. A ready CPU backend
-in a session with GPU enabled is not proof of closed CPU execution. The
-CPU-specific refinement remains confined to its demonstrated device/dispatch
-conditions; byte and pending-effect admission are independent. A rejected
-reservation does not consume recipes or publish planned gradient effects;
-earlier required input-retention setup remains observable.
+A ready CPU backend cannot qualify GPU work for a smaller owner reservation.
+Backward can count fresh, isolated leaf writers separately under the
+[device-specific conditions](../components/derivative-history.md#costs-and-extension-boundary).
+The scalar may still be deferred. Successful writes retained by earlier
+steps count toward live ownership without adding new prerequisites.
+A retiring local observation still counts against capacity. Connected
+observation can progress inside an availability check, so its request and
+completion ledgers must be idle. Admission never pumps the queue to qualify
+a call. Uncertain plans retain the full estimate. Byte and pending-effect
+checks remain independent. Rejection preserves recipes and publishes no
+planned effects. Earlier input-retention setup remains observable.
 
 This specialization preserves the already selected identity, storage and
 effect arrangement. It adds no executor, collector or backend mutation
@@ -295,6 +300,13 @@ Abstract cycle controls and existing functional/copy measurements cannot
 qualify a new gradient owner, bounded RSS or a performance advantage.
 
 ## Alternatives and evidence
+
+The [WebGPU owner comparison](https://github.com/isaacperez/tabgrad/issues/682#issuecomment-7671848269)
+shows how charging every new leaf writer to every temporary can reject a
+first backward within the existing budgets. The smaller reservation requires
+source-level isolation. A measured high-water mark cannot establish a bound
+for other graphs. Delaying queue advancement to isolate construction could
+publish further associations after an earlier synchronous failure.
 
 Replacing the exposed tensor on every leaf contribution is incompatible with
 native identity and alias observations; it remains correct only where native

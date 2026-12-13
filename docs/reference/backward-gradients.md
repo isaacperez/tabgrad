@@ -139,20 +139,28 @@ controls preserve root, seed, traversed history and previous writer failures
 independently of numerical aliasing. Physical write failure terminally prevents
 new writes. Finite capacity is checked before backward consumes history or
 partially admits planned effects; exhaustion reports `RESOURCE_EXHAUSTED`.
-Owner admission can use a smaller conservative reservation for closed CPU
-execution; uncertain or externally modified dispatch retains the original
-reservation. The [history component](../components/derivative-history.md#costs-and-extension-boundary)
-describes that bounded refinement. Byte and pending-effect limits remain
-independent.
+Owner admission can use a smaller reservation for closed CPU execution and
+for some WebGPU backward calls. The GPU case requires an implicit seed,
+a fully selected graph of eligible operations and fresh, distinct leaf
+destinations. You can leave the loss unread. References to successful
+updates still count toward the limit and do not by themselves prevent
+the smaller reservation. Existing gradients, retained nonleaf destinations,
+pending writes, queued work or uncertain dispatch keep the full reservation.
+The [history component](../components/derivative-history.md#costs-and-extension-boundary)
+specifies the exact conditions. Both devices protect the admitted
+owner budget from optional cache pins until construction finishes. Replacing
+a tensor method can require extra capacity for control captures even if the
+replacement forwards to the original method. Checked
+acquisitions also account for [pending publication](memory-capacity.md#logical-reservation-remains-independent).
+Byte and pending-effect limits remain independent.
 
 On GPU, the association is installed when its mandatory effect is admitted;
 `.grad` access does not wait for numerical completion. Ordinary managed Python
 can immediately observe that slot through shared completion, without JSPI.
 Clearing it cannot cancel accepted work or allow a late completion to reinstall
 it. Observation may finish before physical drain; completion and close join
-the separately retained pins. GPU admission keeps the conservative owner
-reservation: a prepared CPU backend in the same session does not establish the
-closed-CPU refinement for suspended GPU work.
+the separately retained pins. Preparing the CPU backend has no effect on
+WebGPU admission.
 
 Live history strongly owns leaf accumulator identities and weakly refers to
 retained nonleaf destinations. Views strongly own base identities. Unreachable

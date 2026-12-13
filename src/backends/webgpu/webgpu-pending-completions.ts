@@ -1,6 +1,10 @@
+import { capturePrototypeDispatch } from "../../shared/object-shape.js";
 import { GPU_ACCOUNTED } from "./webgpu-connection.js";
-import { ActiveGpuAdmissions } from "./webgpu-active-admissions.js";
-import { GPU_PROGRESS_ACKNOWLEDGED, GPU_PROGRESS_FLAGS, GPU_PROGRESS_PUBLISHING, GpuProgressNotifications, type GpuProgressPath } from "./webgpu-progress-notification.js";
+import { ActiveGpuAdmissions, hasCanonicalAdmissionDispatch } from "./webgpu-active-admissions.js";
+import {
+  GPU_PROGRESS_ACKNOWLEDGED, GPU_PROGRESS_FLAGS, GPU_PROGRESS_PUBLISHING, GpuProgressNotifications,
+  hasCanonicalNotificationDispatch, type GpuProgressPath,
+} from "./webgpu-progress-notification.js";
 
 interface PendingCompletion {
   readonly buffer: SharedArrayBuffer;
@@ -37,6 +41,8 @@ export class PendingGpuCompletions {
     this.#control = control;
     this.#subscribe = subscribe;
   }
+
+  get empty(): boolean { return this.#live.size === 0; }
 
   add(completion: PendingCompletion): number | undefined {
     const id = this.#next < Number.MAX_SAFE_INTEGER ? this.#next++ : undefined;
@@ -166,4 +172,12 @@ export class PendingGpuCompletions {
       this.#ordered = undefined;
     }
   }
+}
+
+const canonicalPending = capturePrototypeDispatch(PendingGpuCompletions.prototype,
+  ["empty", "advance", "add", "delete", "failed"]);
+
+export function hasCanonicalPendingDispatch(pending: PendingGpuCompletions): boolean {
+  // Even an empty ledger can arm progress during the first failed request.
+  return canonicalPending(pending) && hasCanonicalAdmissionDispatch() && hasCanonicalNotificationDispatch();
 }

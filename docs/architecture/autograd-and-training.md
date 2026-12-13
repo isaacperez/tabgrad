@@ -112,10 +112,10 @@ The declaration is a reviewed conservative bound, not a verifier for arbitrary
 JavaScript. Missing, invalid or unsupported construction demand must reject
 before consuming history; an old binary estimate cannot stand in for proof of
 a new recipe. Current reservation floors and limits remain intact. Local
-resource data does not confer the separate closed-CPU writer-isolation proof.
-That refinement remains limited to the exact qualified constructions and
-dispatch conditions. Neither this contract nor successful resource admission
-adds a public operation or qualifies larger models.
+resource data alone cannot establish writer isolation. The session separately
+checks the [conditions for each device](../components/derivative-history.md#costs-and-extension-boundary)
+before reducing a reservation. Successful admission establishes capacity for
+the selected work only. It adds no public operation or model-size guarantee.
 
 Static counts and already-owned immutable shapes avoid tensor-sized metadata,
 per-element cost callbacks and a second executor. Current canonical recipes

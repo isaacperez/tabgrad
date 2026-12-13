@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../shared/object-shape.js";
 import { comparisonWords, scalarComparison, tensorComparison, tensorComparisonKind, type ComparisonWords } from "./comparison.js";
 import type { TensorDevice } from "./backend.js";
 import { tensorDType, type TensorDType } from "../shared/tensor-dtype.js";
@@ -226,3 +227,5 @@ export class ExecutableProgram {
     return this.#elementCounts[slot]!;
   }
 }
+
+export const hasCanonicalProgramDispatch = capturePrototypeDispatch(ExecutableProgram.prototype);

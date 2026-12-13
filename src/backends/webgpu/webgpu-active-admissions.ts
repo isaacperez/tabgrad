@@ -1,3 +1,5 @@
+import { capturePrototypeDispatch } from "../../shared/object-shape.js";
+
 interface Admission<T> {
   readonly value: T;
   readonly id: number;
@@ -108,3 +110,5 @@ export class ActiveGpuAdmissions<T> {
 
   nextAfter(cursor: number): T | undefined { return next(this.#root, cursor); }
 }
+
+export const hasCanonicalAdmissionDispatch = capturePrototypeDispatch(ActiveGpuAdmissions.prototype);
