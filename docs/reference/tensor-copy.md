@@ -157,7 +157,9 @@ The backing allowance can be tightened independently through
 [`memoryLimits.updateBackingBytes`](memory-capacity.md); raising the CPU
 numerical ceiling does not raise it. The owner
 budget counts numeric/history/control references, requests and undelivered
-failures. Control-capturing derivative and downstream admissions reserve count
+failures. A tracked copy also accounts for history that must coexist while
+rebasing views. The queue shares [one possible failure allowance](../architecture/cpu-tensor-updates.md#protect-mandatory-ownership-until-publication)
+until publication. Control-capturing derivative and downstream admissions reserve count
 and byte capacity before changing ownership; derivative planning uses a
 conservative bound for temporary contributions. It counts selected input
 occurrences and their combinations, including full-size gradients expanded

@@ -929,6 +929,8 @@ export class RuntimeSession {
   #valueReferences = 0;
   #liveBackingBytes = 0;
   #pendingCopies = 0;
+  #unpublishedEffects = 0;
+  #gradientSurplus = Infinity;
   #copyCompletion: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
   readonly #updateLimits: UpdateLimits;
   readonly #beforeCopyPublication: (() => void) | undefined;
@@ -1535,7 +1537,17 @@ export class RuntimeSession {
   /** Return lazy first-order gradients without automatic leaf accumulation. */
   grad(output: Tensor, inputs: readonly Tensor[], gradient?: Tensor): Tensor[] {
     const argumentCount = arguments.length;
-    return withTensorFinalizerScope(() => this.#gradImpl(output, inputs, gradient, argumentCount));
+    return this.#withGradientScope(() => this.#gradImpl(output, inputs, gradient, argumentCount));
+  }
+
+  #withGradientScope<T>(callback: () => T): T {
+    const outermost = this.#gradientSurplus === Infinity;
+    try { return withTensorFinalizerScope(callback); }
+    finally {
+      // Nested calls can leave live owners behind. Only the outer call
+      // releases unspent headroom, including on a failed prefix.
+      if (outermost) this.#gradientSurplus = Infinity;
+    }
   }
 
   #gradImpl(output: Tensor, inputs: readonly Tensor[], gradient: Tensor | undefined, argumentCount: number): Tensor[] {
@@ -1681,7 +1693,7 @@ export class RuntimeSession {
   }
 
   #backward(result: TensorState, seedHandle: unknown, options: unknown): void {
-    withTensorFinalizerScope(() => this.#backwardImpl(result, seedHandle, options));
+    this.#withGradientScope(() => this.#backwardImpl(result, seedHandle, options));
   }
 
   #backwardImpl(result: TensorState, seedHandle: unknown, options: unknown): void {
@@ -1799,7 +1811,7 @@ export class RuntimeSession {
         || this.#hostAliasGradientPlan(plan, destinations, explicitSeed))) {
       additionalOwners = refinedOwners;
     }
-    this.#checkUpdateCapacity(additionalOwners, additionalBytes);
+    this.#checkUpdateCapacity(additionalOwners, additionalBytes, "derivative");
   }
 
   #hostAliasGradientPlan(plan: DerivativePlan<TensorValue>, destinations: ReadonlySet<TensorIdentity>,
@@ -2186,14 +2198,30 @@ export class RuntimeSession {
     const sourceValue = source.value;
     const captured = versionOnly && tensorElementCount(destination.shape) > 1 ? previous : sourceValue;
     const prerequisites = captureWriterOutcomes([previous.outcomes, destination.identity.controls, sourceValue.outcomes]);
-    this.#checkUpdateCapacity(9 + prerequisites.length * 2);
+    const base = this.#familyBase(destination.identity);
+    const previousHistory = base.entry;
+    const tracked = this.#recording && (destination.requiresGrad || source.requiresGrad);
+    // New family and source pins, writer, request, possible failure. A
+    // fresh snapshot also retains its own unresolved controls.
+    const sourceControls = captured.references === 0 && captured.outcomes.length !== 0
+      ? captureWriterOutcomes([captured.outcomes]).length : 0;
+    let owners = 5 + prerequisites.length + sourceControls;
+    if (tracked) {
+      // Copy entry, new writer, prior controls, old destination edge and
+      // source edge with a possible first leaf-owner acquisition.
+      owners += 2 + prerequisites.length + Number(previousHistory !== null) + (source.requiresGrad ? 2 : 0);
+      if (destination.isView) owners += 3; // Rebased entry, base edge and new writer.
+      if (source.isView && source.requiresGrad && source.historyVersion !== source.family.version) {
+        owners += 3 + prerequisites.length; // Resolve the stale source before recording the copy.
+      }
+    }
+    this.#checkUpdateCapacity(Math.max(9 + prerequisites.length * 2, owners), 0,
+      kind === "gradient" ? "gradient-write" : "effect");
     if (this.#pendingCopies >= this.#updateLimits.pendingCopies || destination.family.version >= Number.MAX_SAFE_INTEGER) {
       throw new TabgradError("RESOURCE_EXHAUSTED", "Persistent copy admission exceeds its pending-count or version capacity.");
     }
     const outcome = this.#writers.create();
-    const base = this.#familyBase(destination.identity);
-    const previousHistory = base.entry;
-    const history = this.#recording && (destination.requiresGrad || source.requiresGrad)
+    const history = tracked
       ? this.#history.record(base.shape, destination.isView ? COPY_SLICES_DERIVATIVE : COPY_DERIVATIVE, [previousHistory, source.history], [previous, captured], [outcome])
       : previousHistory;
     const next = new TensorValue({ ...previous, shape: previous.shape }, null, versionOnly ? previous.storage : captured.storage);
@@ -2244,15 +2272,33 @@ export class RuntimeSession {
       + this.#requestLeases + this.#undeliveredEffects.size + this.#optimizers.size + this.#optimizerCaptures.size;
   }
 
-  #checkUpdateCapacity(additionalOwners: number, additionalBytes = 0): void {
+  #availableUpdateOwners(owners: number, includesFailure = false, contribution = false): number {
+    // FIFO publication installs a sticky mutation barrier on first failure.
+    // All successors then share that error. Successful but undrained work
+    // still owns its lease, but can no longer publish a failure.
+    const failure = !includesFailure && this.#unpublishedEffects !== 0 && this.#mutationFailure === undefined ? 1 : 0;
+    const remaining = this.#updateLimits.owners - owners - failure;
+    return contribution ? remaining : Math.min(remaining, this.#gradientSurplus);
+  }
+
+  #checkUpdateCapacity(additionalOwners: number, additionalBytes = 0,
+    kind: "independent" | "capture" | "effect" | "gradient-write" | "derivative" = "independent"): void {
     const owners = this.#updateOwnerCount();
-    if (owners + additionalOwners > this.#updateLimits.owners || this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes) {
+    // Planned captures and writes are part of the bound. Admissions from
+    // callbacks during request progress compete with it instead.
+    const contribution = kind === "gradient-write" || (kind === "capture" && !this.#advancing);
+    const includesFailure = kind === "effect" || kind === "gradient-write" || kind === "derivative";
+    const available = this.#availableUpdateOwners(owners, includesFailure, contribution);
+    if (additionalOwners > available || this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes) {
       throw new TabgradError("RESOURCE_EXHAUSTED", "Persistent update captures exceed the session capacity.", {
         capacityDomain: this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes ? "update-backing" : "update-owners",
         phase: "admission",
         owners, additionalOwners, maximumOwners: this.#updateLimits.owners,
         backingBytes: this.#liveBackingBytes, additionalBytes, maximumBackingBytes: this.#updateLimits.backingBytes,
       });
+    }
+    if (kind === "derivative" || (!contribution && this.#gradientSurplus !== Infinity)) {
+      this.#gradientSurplus = available - additionalOwners;
     }
   }
 
@@ -2269,12 +2315,12 @@ export class RuntimeSession {
   }
 
   *#copyEffect(source: TensorValue, prerequisites: readonly WriterOutcome[], outcome: WriterOutcome): Generator<ExecutionStep, void, unknown> {
-    const priorFailure = failedWriterOutcome(prerequisites) ?? this.#mutationFailure;
-    if (priorFailure !== undefined) {
-      outcome.state = { kind: "failure", failure: priorFailure };
-      return;
-    }
     try {
+      const priorFailure = failedWriterOutcome(prerequisites) ?? this.#mutationFailure;
+      if (priorFailure !== undefined) {
+        outcome.state = { kind: "failure", failure: priorFailure };
+        return;
+      }
       const formed = this.#formProgram(source);
       const backend = this.#backendFor(source.device, "copy_");
       if (this.#materializations.get(source)?.kind !== "host") {
@@ -2289,6 +2335,8 @@ export class RuntimeSession {
       outcome.state = { kind: "failure", failure };
       this.#undeliveredEffects.add(failure);
       this.#mutationFailure ??= failure;
+    } finally {
+      this.#unpublishedEffects -= 1;
     }
   }
 
@@ -2318,7 +2366,7 @@ export class RuntimeSession {
     const outcomes = captureWriterOutcomes(values.map(value => value.outcomes));
     if (outcomes.length !== 0) {
       this.#checkUpdateCapacity(capturedAdmissionOwners(values.length, extraOwners) * (outcomes.length + 1),
-        shape === undefined ? 0 : tensorByteLength(dtype, tensorElementCount(shape)));
+        shape === undefined ? 0 : tensorByteLength(dtype, tensorElementCount(shape)), "capture");
     }
   }
 
@@ -3057,8 +3105,11 @@ export class RuntimeSession {
       const family = origin.projectionFamily?.deref();
       if (family === undefined || family.projectionIdentities === 0 || origin.projectionSource?.deref() !== family.current
         || family.projectionCache === origin) continue;
-      // Cache ownership is optional and uses the ordinary budget.
-      if (this.#updateOwnerCount() + 1 + captureWriterOutcomes([origin.outcomes]).length > this.#updateLimits.owners) continue;
+      // Charge overlap before releasing the old pin. A saved numerical
+      // dependency need not appear in the selected derivative graph.
+      const cost = 1 + captureWriterOutcomes([origin.outcomes]).length;
+      if (cost > this.#availableUpdateOwners(this.#updateOwnerCount())) continue;
+      this.#gradientSurplus -= cost;
       this.#retainValue(origin);
       const previous = family.projectionCache;
       family.projectionCache = origin;
@@ -3141,6 +3192,7 @@ export class RuntimeSession {
 
   #enqueueEffect(steps: Generator<ExecutionStep, void, unknown>, release: () => void,
     admit?: () => void): void {
+    this.#unpublishedEffects += 1;
     this.#enqueue(steps, release, admit).startAsyncProgress();
   }
 

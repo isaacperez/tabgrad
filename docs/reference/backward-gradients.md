@@ -142,8 +142,10 @@ partially admits planned effects; exhaustion reports `RESOURCE_EXHAUSTED`.
 Owner admission can use a smaller conservative reservation for closed CPU
 execution; uncertain or externally modified dispatch retains the original
 reservation. The [history component](../components/derivative-history.md#costs-and-extension-boundary)
-describes that bounded refinement. Byte and pending-effect limits remain
-independent.
+describes that bounded refinement. Both devices protect the admitted
+owner budget from optional cache pins until construction finishes. Checked
+acquisitions also account for [pending publication](memory-capacity.md#logical-reservation-remains-independent).
+Byte and pending-effect limits remain independent.
 
 On GPU, the association is installed when its mandatory effect is admitted;
 `.grad` access does not wait for numerical completion. Ordinary managed Python

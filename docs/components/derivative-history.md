@@ -192,6 +192,15 @@ It ordinarily reserves `S * (controls + 1)` owners, where
 The requested allowance is four per functional result or ten per backward
 input. These are conservative reference occurrences, not payload bytes.
 
+The fixed transient allowance includes room for the first undelivered
+publication failure. A checked call protects its admitted bound through
+seed construction, traversal and synchronous cleanup. Both functional
+results with controls or effects and persistent gradients use the same
+[session ownership rule](../architecture/cpu-tensor-updates.md#protect-mandatory-ownership-until-publication).
+Optional expansion pins spend only the surplus, even when a numerical
+dependency is absent from the selected history. No additional walk over
+saved numerical producers or completed writers is required.
+
 Current recipes have at most four local slots per selected contribution;
 pass/view, expansion, binary numerical capture and rebase fit the established
 primitive proof, including its shared transient borrow allowance. Their binary

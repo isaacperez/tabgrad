@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { RuntimeFixtureServer } from "../../fixtures/runtime-fixture-server.mjs";
 import { createTestRuntimeSession, getTestRuntimeOwnership, getTestTensorVersion, getTestTensorReachability, getTestRuntimeSemanticOwnership } from "../../../dist/testing.js";
-import { completeRuntimeSession } from "../../../dist/runtime/runtime.js";
+import { completeRuntimeSession, prepareRuntimeSession } from "../../../dist/runtime/runtime.js";
 import { ExecutionTicket } from "../../../dist/execution/execution-ticket.js";
 import { WebAssemblyCpuBackend } from "../../../dist/backends/cpu/cpu-backend.js";
 
@@ -249,6 +249,111 @@ function ownerCount(session) {
   return semantic.identityReferences + numerical.valueReferences + numerical.derivativeReferences
     + numerical.controlReferences + session.diagnostics().liveRequestLeases + numerical.undeliveredEffects
     + semantic.optimizerRegistrations + semantic.optimizerCaptureScopes;
+}
+
+test("reentrant independent writes and assignments cannot spend the derivative reservation", async context => {
+  let rejection, copyRejection;
+  const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+    forceVariant: "scalar", updateLimits: { owners: 256 },
+    beforeCopyPublication() {
+      try { other.grad = value; } catch (error) { rejection = error; }
+    } });
+  const x = session.tensor([1], { shape: [], requiresGrad: true });
+  const value = session.tensor([5], { shape: [] });
+  const other = session.tensor([0], { shape: [], requiresGrad: true });
+  const destination = session.tensor([0], { shape: [] });
+  try {
+    const loss = x.mul(value);
+    await prepareRuntimeSession(session);
+    context.mock.method(console, "warn", () => {});
+    const padding = session.sgd(Array(256 - ownerCount(session) - 120 - 1).fill(x));
+    const noGrad = session.noGrad.bind(session);
+    context.mock.method(session, "noGrad", callback => {
+      try { destination.copy_(value); } catch (error) { copyRejection = error; }
+      return noGrad(callback);
+    }, { times: 1 });
+    loss.backward();
+    assert.equal(copyRejection?.code, "RESOURCE_EXHAUSTED");
+    assert.equal(getTestTensorVersion(destination), 0);
+    assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
+    assert.equal(other.grad, null);
+    other.grad = value;
+    assert.equal(other.grad, value);
+    await completeRuntimeSession(session);
+    assert.deepEqual([...await x.grad.toArray()], [5]);
+    padding.close();
+  } finally { await session.close(); }
+  assertRetired(session);
+});
+
+test("cold materialization protects publication after construction returns", async context => {
+  const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+    forceVariant: "scalar", updateLimits: { owners: 256 } });
+  const failure = new Error("cold execution failed");
+  let atExecution;
+  context.mock.method(WebAssemblyCpuBackend.prototype, "execute", () => {
+    atExecution = ownerCount(session);
+    throw failure;
+  });
+  try {
+    const seeds = [2, 3].map(n => session.tensor([n], { shape: [] }));
+    const [left, right] = seeds.map(seed => sumGradient(session, seed, [2]));
+    const x = session.tensor([1], { shape: [], requiresGrad: true });
+    const loss = x.mul(left.add(right).sum());
+    loss.backward();
+    assert.equal(atExecution, undefined);
+    context.mock.method(console, "warn", () => {});
+    // Both pins could fit if the last owner were unprotected.
+    const padding = session.sgd(Array(256 - ownerCount(session) - 3).fill(x));
+    await assert.rejects(completeRuntimeSession(session), error => hasCause(error, failure));
+    await completeRuntimeSession(session);
+    assert.equal(atExecution, 255);
+    padding.close();
+  } finally { await session.close(); }
+  assertRetired(session);
+});
+
+for (const functional of [false, true]) {
+  for (const spare of [0, 1, 2]) {
+    test(`projection pins use only spare derivative capacity (functional=${functional}, spare=${spare})`, async context => {
+      const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+        forceVariant: "scalar", updateLimits: { owners: 256 } });
+      try {
+        await prepareRuntimeSession(session);
+        const seeds = [2, 3].map(n => session.tensor([n], { shape: [] }));
+        const [left, right] = seeds.map(seed => sumGradient(session, seed, [2]));
+        const sum = left.add(right), factor = sum.sum();
+        const x = session.tensor([1], { shape: [], requiresGrad: true });
+        const receiver = functional ? x.mul(x) : x;
+        const loss = receiver.mul(factor);
+        sum.close(); factor.close();
+        if (functional) {
+          // Retain the intermediate without consuming the recipe.
+          assert.throws(() => loss.backward(undefined, { inputs: [receiver, seeds[0]] }), { code: "GRADIENT_NOT_TRACKED" });
+        }
+        const demand = functional ? 148 : 120;
+        const occurrences = 256 - ownerCount(session) - demand - spare - 1;
+        context.mock.method(console, "warn", () => {});
+        const padding = session.sgd(Array(occurrences).fill(x));
+        if (functional) {
+          const [result] = session.grad(loss, [x]);
+          assert.deepEqual([...await result.toArray()], [20]);
+          result.close();
+        } else loss.backward();
+        await completeRuntimeSession(session);
+        padding.close();
+        const gradient = receiver.grad;
+        assert.deepEqual([...await gradient.toArray()], [10]);
+        gradient.close(); loss.close(); receiver.close();
+        if (functional) x.close();
+        // Only the two live scalar families and admitted dense expansions remain.
+        assert.equal(getTestRuntimeOwnership(session).backingBytes, 8 + spare * 8);
+        assert.deepEqual([...await left.toArray()], [2, 2]);
+        assert.deepEqual([...await right.toArray()], [3, 3]);
+      } finally { await session.close(); }
+      assertRetired(session);
+    });
+  }
 }
 
 for (const length of [0, 65]) {
