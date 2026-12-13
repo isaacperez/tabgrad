@@ -1,3 +1,4 @@
+import { PROGRAM_BYTE_LIMIT, PROGRAM_ENTRY_LIMIT, programDefinitionBytes, type RetainedProgram } from "../../execution/program-retention.js";
 import { GPU_PROGRESS_ACKNOWLEDGED, GPU_PROGRESS_FLAGS, isGpuProgressPath, markGpuProgress, type GpuProgressPath } from "./webgpu-progress-notification.js";
 import { wakeGpuObservers } from "./webgpu-connection.js";
 import { WebGpuBackend } from "./webgpu-backend.js";
@@ -14,7 +15,14 @@ import { isRecord } from "../../shared/object-shape.js";
 import { encodeGpuFailure } from "./webgpu-failure-diagnostic.js";
 import { coordinateGeometry, type WhereCoordinates } from "../../execution/where-coordinates.js";
 
+function invalidRegistration(): TabgradError {
+  return new TabgradError("BACKEND_STATUS_ERROR", "Invalid GPU program registration.", {
+    backend: "webgpu", phase: "transport-program",
+  });
+}
+
 interface PhysicalRequest {
+  install?: number;
   progress: GpuProgressPath | undefined;
 }
 
@@ -36,6 +44,8 @@ class PhysicalGpuWorker {
   readonly #requests = new Map<number, PhysicalRequest>();
   readonly #allocations = new Map<number, ResidentAllocation>();
   readonly #identities = new WeakMap<ResidentAllocation, number>();
+  readonly #programs = new Map<number, RetainedProgram & { ready: boolean }>();
+  #lastProgramId = 0;
   #nextAllocation = 0;
 
   constructor(scope: PhysicalWorkerScope) {
@@ -110,7 +120,7 @@ class PhysicalGpuWorker {
       assertGpuConnectionActive(this.#control!);
       if (this.#backend === undefined || this.#closing !== undefined) throw new TabgradError("CLOSED_SESSION", "GPU service is unavailable.");
       const pending = message.kind === "where-coordinates"
-        ? this.#coordinateInvocation(message, completion) : this.#perform(message);
+        ? this.#coordinateInvocation(message, completion) : this.#perform(message, request);
       this.#updateMetrics();
       let result: Uint8Array | WhereCoordinates;
       if (pending instanceof ExecutionTicket) {
@@ -124,7 +134,14 @@ class PhysicalGpuWorker {
       // without needing Promise callbacks in its own realm.
       publishSharedGpuSuccess(completion, this.#control!, coordinates === undefined
         ? result as Uint8Array : this.#encodeCoordinates(coordinates), request.progress);
+      // A late completion cannot resurrect a definition evicted or retired
+      // while this invocation held its own execution and drain obligations.
+      if (request.install !== undefined) {
+        const entry = this.#programs.get(request.install);
+        if (entry !== undefined) entry.ready = true;
+      }
     } catch (error) {
+      if (request.install !== undefined) this.#programs.delete(request.install);
       if (coordinates !== undefined) for (const allocation of coordinates.axes) {
         const id = this.#identities.get(allocation);
         if (id !== undefined) this.#allocations.delete(id);
@@ -174,11 +191,38 @@ class PhysicalGpuWorker {
     return new Uint8Array(words.buffer);
   }
 
-  #perform(message: Record<string, unknown>): Uint8Array | Promise<Uint8Array> | ExecutionTicket<Uint8Array> {
+  #requestedProgram(message: Record<string, unknown>, request: PhysicalRequest): ExecutableProgram {
+    const { programId, keepProgramIds } = message;
+    const definition = message.program as ExecutableProgram | undefined;
+    if (programId === undefined && keepProgramIds === undefined && definition !== undefined) {
+      return new ExecutableProgram(definition.values, definition.computations, definition.result);
+    }
+    if (typeof programId !== "number" || !Number.isSafeInteger(programId) || programId <= 0) throw invalidRegistration();
+    if (definition === undefined) {
+      const current = this.#programs.get(programId);
+      if (keepProgramIds !== undefined || !current?.ready) throw invalidRegistration();
+      return current.program;
+    }
+    if (programId <= this.#lastProgramId || !Array.isArray(keepProgramIds) || keepProgramIds.length >= PROGRAM_ENTRY_LIMIT
+      || keepProgramIds.some(id => !Number.isSafeInteger(id) || id <= 0 || id >= programId)) throw invalidRegistration();
+    this.#lastProgramId = programId;
+    const program = new ExecutableProgram(definition.values, definition.computations, definition.result);
+    const bytes = programDefinitionBytes(program);
+    let total = bytes;
+    for (const [id, entry] of this.#programs) {
+      if (keepProgramIds.includes(id)) total += entry.bytes;
+      else this.#programs.delete(id);
+    }
+    if (program.computations.length === 0 || !(total <= PROGRAM_BYTE_LIMIT)) throw invalidRegistration();
+    this.#programs.set(programId, { program, bytes, ready: false });
+    request.install = programId;
+    return program;
+  }
+
+  #perform(message: Record<string, unknown>, request: PhysicalRequest): Uint8Array | Promise<Uint8Array> | ExecutionTicket<Uint8Array> {
     const backend = this.#backend!;
     if (message.kind === "execute") {
-      const definition = message.program as ExecutableProgram;
-      const program = new ExecutableProgram(definition.values, definition.computations, definition.result);
+      const program = this.#requestedProgram(message, request);
       const bindings = new Map<number, ProgramBinding>();
       for (const binding of message.bindings as { slot: number; resident?: number; hostData?: HostTensorPayload }[]) {
         const value = program.values[binding.slot];
@@ -280,6 +324,7 @@ class PhysicalGpuWorker {
   }
 
   async #close(): Promise<void> {
+    this.#programs.clear();
     try {
       await this.#acquisition;
       await Promise.allSettled(this.#pending);

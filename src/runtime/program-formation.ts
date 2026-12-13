@@ -1,3 +1,5 @@
+import { programDefinitionBytes, retainProgram, type RetainedProgram } from "../execution/program-retention.js";
+import { equalTensorShapes } from "./tensor-shape.js";
 import type { ComparisonWords } from "../execution/comparison.js";
 import type { ExecutionBackend, ProgramBinding, ResidentAllocation, TensorDevice } from "../execution/backend.js";
 import type { HostTensorPayload } from "../execution/tensor-payload.js";
@@ -61,17 +63,106 @@ function formationFrame<Value extends FormationValue<Value>>(
   };
 }
 
+function sameProvenance(a: ProgramProvenance, b: ProgramProvenance): boolean {
+  return a.operation === b.operation && a.source === b.source;
+}
+
+function sameProducer<Value>(producer: NonNullable<FormationValue<Value>["producer"]>, expected: LoweredComputation): boolean {
+  return producer.definition.loweredKind === expected.kind
+    && producer.inputs.length === expected.inputs.length
+    && sameProvenance(producer.provenance, expected.provenance)
+    && producer.alphaBits === expected.alphaBits && producer.matrixFlags === expected.matrixFlags
+    && producer.selectionAxis === expected.selectionAxis
+    && producer.reduction?.axis === expected.reduction?.axis && producer.reduction?.keepDim === expected.reduction?.keepDim
+    && producer.comparisonScalar?.[0] === expected.comparisonScalar?.[0]
+    && producer.comparisonScalar?.[1] === expected.comparisonScalar?.[1];
+}
+
+function linkSlot<Value>(slots: Value[], slot: number, value: Value): boolean {
+  if (slots[slot] !== undefined) return slots[slot] === value;
+  slots[slot] = value;
+  return true;
+}
+
 /**
- * Form one selected dependency closure without execution or state mutation.
+ * Walk from the demanded result towards the leaves. Both directions of the
+ * correspondence matter: repeated inputs must stay shared and distinct
+ * inputs must not collapse into one slot. Only local associations survive a hit.
+ */
+function rebind<Value extends FormationValue<Value>>(
+  program: ExecutableProgram,
+  root: Value,
+  materializations: { get(value: Value): Materialization | undefined },
+): FormedProgram<Value> | undefined {
+  const slots = new Array<Value>(program.values.length);
+  slots[program.result] = root;
+  const seen = new Set<Value>();
+  const inputs = new Array<ProgramBinding | undefined>(slots.length);
+  let next = program.computations.length;
+  for (let slot = slots.length - 1; slot >= 0; --slot) {
+    const value = slots[slot];
+    const expected = program.values[slot]!;
+    if (value === undefined || seen.has(value) || value.dtype !== expected.dtype || value.device !== expected.device
+      || value.layout !== expected.layout || !equalTensorShapes(value.shape, expected.shape)
+      || !sameProvenance(value.provenance, expected.provenance)) return;
+    seen.add(value);
+    if (value.storageValue !== value) {
+      if (expected.source !== "alias" || !linkSlot(slots, expected.storageSlot, value.storageValue)) return;
+      continue;
+    }
+    const current = materializations.get(value);
+    const producer = current?.kind === "resident" ? null : value.producer;
+    if (producer === null) {
+      if (expected.source !== "binding") return;
+      if (current?.kind === "resident") inputs[slot] = { resident: current.allocation };
+      else if (current?.kind === "host") inputs[slot] = { hostData: current };
+      continue;
+    }
+    const computation = program.computations[--next];
+    if (expected.source !== "computed" || computation?.output !== slot || !sameProducer(producer, computation)) return;
+    for (let i = 0; i < computation.inputs.length; i++) {
+      if (!linkSlot(slots, computation.inputs[i]!, producer.inputs[i]!)) return;
+    }
+  }
+  // Restore postorder for uploads, diagnostics and dependency release.
+  const bindings = new Map<ProgramSlot, ProgramBinding>();
+  const valuesBySlot = new Map<ProgramSlot, Value>();
+  const newlyComputed: Value[] = [];
+  for (let slot = 0; slot < slots.length; slot++) {
+    const value = slots[slot]!;
+    valuesBySlot.set(slot, value);
+    const input = inputs[slot];
+    if (input !== undefined) bindings.set(slot, input);
+    if (program.values[slot]!.source === "computed") newlyComputed.push(value);
+  }
+  return { program, bindings, valuesBySlot, newlyComputed };
+}
+
+/**
+ * Form one selected dependency closure without mutating semantic state.
  * Inputs must be an admitted DAG, stable for this synchronous call. Resident
  * values cut traversal. A frame advances each input once; completed slots
  * deduplicate shared ancestry while preserving input-order postorder.
- * Work and storage are linear in selected values and edges, not session history.
+ * A managed lookup also checks a bounded set of immutable candidates and
+ * updates recency. A miss then walks the current values and edges once.
  */
 export function formExecutableProgram<Value extends FormationValue<Value>>(
   root: Value,
   materializations: { get(value: Value): Materialization | undefined },
+  cache?: RetainedProgram[],
 ): FormedProgram<Value> {
+  const candidate = cache !== undefined && root.device === "webgpu" && root.storageValue === root
+    && root.producer !== null && materializations.get(root)?.kind !== "resident";
+  if (candidate) {
+    for (let i = cache.length - 1; i >= 0; i--) {
+      const entry = cache[i]!;
+      if (entry.program.computations.at(-1)!.kind !== root.producer!.definition.loweredKind) continue;
+      const hit = rebind(entry.program, root, materializations);
+      if (hit === undefined) continue;
+      if (i !== cache.length - 1) cache.push(cache.splice(i, 1)[0]!);
+      return hit;
+    }
+  }
   const slots = new Map<Value, ProgramSlot>();
   const values: ProgramValue[] = [];
   const computations: LoweredComputation[] = [];
@@ -134,8 +225,10 @@ export function formExecutableProgram<Value extends FormationValue<Value>>(
     frames.pop();
   }
 
+  const program = new ExecutableProgram(values, computations, slots.get(root)!);
+  if (candidate) retainProgram(cache, { program, bytes: programDefinitionBytes(program) });
   return {
-    program: new ExecutableProgram(values, computations, slots.get(root)!),
+    program,
     bindings,
     valuesBySlot,
     newlyComputed,

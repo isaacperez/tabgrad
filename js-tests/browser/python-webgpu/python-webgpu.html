@@ -179,6 +179,21 @@ def check_numerical_transport():
         for bits, reference in zip(actual, expected):
             assert bits == reference or (bits & 0x7fffffff) > 0x7f800000 and (reference & 0x7fffffff) > 0x7f800000
 check_numerical_transport()
+def check_recurring_inputs():
+    # Keep the program shape fixed past installation. Two adjacent midpoints
+    # round in opposite directions and the first element changes every time.
+    for dtype, high in [(torch.float32, 2**24), (torch.float16, 2048), (torch.bfloat16, 256)]:
+        for step in (1, 2, 3, 4):
+            left = torch.tensor([step, high, high + 2], dtype=dtype, device=gpu)
+            right = torch.tensor([0.5, 1, 1], dtype=dtype, device=gpu)
+            output = left + right
+            assert output.dtype == dtype and output.tolist() == [step + 0.5, high, high + 4]
+            assert session.diagnostics().liveRequestLeases == 0
+    values = torch.tensor([1.5, 2.5], dtype=torch.float32, device=gpu)
+    values.tolist()
+    for threshold in (1, 1, 1, 2, 1):
+        assert (values > threshold).tolist() == [threshold == 1, True]
+check_recurring_inputs()
 `],
         ["uninterrupted-observation", `
 def check_uninterrupted_observation():

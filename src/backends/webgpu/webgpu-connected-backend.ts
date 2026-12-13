@@ -1,3 +1,4 @@
+import { programDefinitionBytes, retainProgram, type RetainedProgram } from "../../execution/program-retention.js";
 import type { BackendCapabilities, ProgramBinding, ResidentAllocation } from "../../execution/backend.js";
 import { TabgradError } from "../../shared/errors.js";
 import { assertBackendProgram } from "../../execution/backend.js";
@@ -8,11 +9,22 @@ import { tensorElementCount } from "../../runtime/tensor-shape.js";
 import { tensorByteLength, type TensorDType } from "../../shared/tensor-dtype.js";
 import { capturePrototypeDispatch, hasCanonicalInstanceCheck, isRecord } from "../../shared/object-shape.js";
 import { captureWebGpuDispatch, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "./webgpu-backend.js";
-import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONSUMED, GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, GPU_PULSE, assertGpuConnectionActive,
+import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_GENERATION, GPU_ACCOUNTED, GPU_CONSUMED, GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, GPU_PULSE, assertGpuConnectionActive,
   isWebGpuCapabilities, readGpuMetrics, retireGpuConnection, snapshotWebGpuCapabilities, type WebGpuConnection, type WebGpuConnectionData } from "./webgpu-connection.js";
 import { hasCanonicalPendingDispatch, PendingGpuCompletions } from "./webgpu-pending-completions.js";
 import { hasCanonicalCompletionDispatch, SharedGpuCompletion } from "./webgpu-shared-completion.js";
 import { coordinateGeometry, coordinatePayloadBytes, type WhereCoordinates } from "../../execution/where-coordinates.js";
+
+interface ConnectionProgram extends RetainedProgram {
+  id: number | undefined;
+  ready: boolean;
+}
+
+interface ProgramPacket {
+  readonly program?: ExecutableProgram;
+  readonly programId?: number;
+  readonly keepProgramIds?: readonly number[];
+}
 
 class ConnectedAllocation {
   constructor(readonly id: number) {}
@@ -49,6 +61,8 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   readonly #control: Int32Array;
   readonly #pending: PendingGpuCompletions;
   readonly #allocations = new Map<number, ConnectedAllocation>();
+  readonly #programs: ConnectionProgram[] = [];
+  #lastProgramId = 0;
   #closing: Promise<void> | undefined;
 
   constructor(connection: WebGpuConnectionData) {
@@ -89,7 +103,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
     this.assertAvailable();
     if (program !== undefined) assertBackendProgram(this.capabilities, program);
     // Pipeline preparation progresses in the physical worker as part of its
-    // finite execution ticket. No complete definition is staged between RPCs.
+    // finite execution ticket. Registration belongs to execute, never prepare.
     return undefined;
   }
 
@@ -107,8 +121,47 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
       transferables.push(hostData.bytes.buffer);
       return { slot, hostData };
     });
-    return this.#request({ kind: "execute", program, bindings: entries, retainedSlots }, program.values.length * 16,
-      (payload) => this.#decodeAllocations(payload), { transferables }).ticket;
+    const packet = this.#programPacket(program);
+    const install = packet.program === undefined ? undefined : packet.programId;
+    try {
+      return this.#request({ kind: "execute", ...packet, bindings: entries, retainedSlots }, program.values.length * 16,
+        (payload) => {
+          const allocations = this.#decodeAllocations(payload);
+          if (install !== undefined) this.#settleProgram(install, true);
+          return allocations;
+        }, { transferables, install }).ticket;
+    } catch (error) {
+      if (install !== undefined) this.#settleProgram(install, false);
+      throw error;
+    }
+  }
+
+  #programPacket(program: ExecutableProgram): ProgramPacket {
+    if (program.computations.length === 0 || !Object.isFrozen(program)) return { program };
+    const index = this.#programs.findIndex(entry => entry.program === program);
+    if (index < 0) {
+      // Keep one-use definitions out of the physical worker's registry.
+      retainProgram(this.#programs, { program, bytes: programDefinitionBytes(program), id: undefined, ready: false });
+      return { program };
+    }
+    const entry = this.#programs[index]!;
+    if (index !== this.#programs.length - 1) this.#programs.push(this.#programs.splice(index, 1)[0]!);
+    if (entry.id !== undefined) return entry.ready ? { programId: entry.id } : { program };
+    if (this.#lastProgramId === Number.MAX_SAFE_INTEGER) return { program };
+
+    // The ordered port carries the live set on installs only. Acknowledgements
+    // can arrive out of order and never decide which entries to evict.
+    const keepProgramIds: number[] = [];
+    for (const prior of this.#programs) if (prior.id !== undefined) keepProgramIds.push(prior.id);
+    entry.id = ++this.#lastProgramId;
+    return { program, programId: entry.id, keepProgramIds };
+  }
+
+  #settleProgram(id: number, success: boolean): void {
+    const entry = this.#programs.find(current => current.id === id);
+    if (entry === undefined) return;
+    if (success) entry.ready = true;
+    else entry.id = undefined;
   }
 
   whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): ExecutionTicket<WhereCoordinates> {
@@ -159,6 +212,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   }
 
   #close(): void {
+    this.#programs.length = 0;
     if (Atomics.load(this.#control, GPU_ACCOUNTED) === 0) this.#connection.port.postMessage({ kind: "close" });
     while (Atomics.load(this.#control, GPU_ACCOUNTED) === 0) {
       const pulse = Atomics.load(this.#control, GPU_PULSE);
@@ -174,15 +228,17 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   }
 
   readonly #onProgress = (): void => {
+    if (Atomics.load(this.#control, GPU_GENERATION) !== 0) this.#programs.length = 0;
     this.#pending.advance();
   };
 
   #request<T>(message: Record<string, unknown>, bytes: number, decode: (payload: Uint8Array) => T,
-    options: { transferables?: Transferable[]; retireOnInvalidResult?: boolean } = {}): SharedGpuCompletion<T> {
+    options: { transferables?: Transferable[]; install?: number | undefined; retireOnInvalidResult?: boolean } = {}): SharedGpuCompletion<T> {
     this.#onProgress();
     assertGpuConnectionActive(this.#control);
     const completion: SharedGpuCompletion<T> = new SharedGpuCompletion(this.#control, bytes, decode, () => this.#pending.delete(completion),
       (invalidResult) => {
+        if (options.install !== undefined) this.#settleProgram(options.install, false);
         this.#pending.failed(completion);
         if (invalidResult && options.retireOnInvalidResult) {
           // A malformed result may contain unknown allocation IDs. Retire the

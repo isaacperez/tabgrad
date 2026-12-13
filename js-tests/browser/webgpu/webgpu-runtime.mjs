@@ -175,7 +175,25 @@ async function exerciseAutograd(session) {
   return { broadcast, backwardResources };
 }
 
+async function checkRecurringInputs(session) {
+  for (const [dtype, high] of [["float32", 2 ** 24], ["float16", 2048], ["bfloat16", 256]]) {
+    for (const step of [1, 2, 3, 4]) {
+      const left = session.tensor([step, high, high + 2], { dtype, device: "webgpu" });
+      const right = session.tensor([0.5, 1, 1], { dtype, device: "webgpu" });
+      const output = left.add(right);
+      left.close();
+      right.close();
+      try {
+        const actual = await output.toArray();
+        check(output.dtype === dtype && actual[0] === step + 0.5 && actual[1] === high && actual[2] === high + 4,
+          `Recurring ${dtype} addition lost its current input or midpoint rounding`);
+      } finally { output.close(); }
+    }
+  }
+}
+
 async function exerciseArithmetic(session) {
+  await checkRecurringInputs(session);
   const x = session.tensor([2, -3, 4], { device: "webgpu" });
   const weights = session.tensor([5, 2, -1], { device: "webgpu" });
   const product = x.mul(weights);

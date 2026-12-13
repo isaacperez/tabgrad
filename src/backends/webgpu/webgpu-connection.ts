@@ -10,7 +10,7 @@ export interface WebGpuConnection {
 }
 
 /** The raw-payload wire format requires matching packaged endpoints. */
-export const WEBGPU_PAYLOAD_PROTOCOL_VERSION = 4;
+export const WEBGPU_PAYLOAD_PROTOCOL_VERSION = 5;
 
 /** @internal Physical connection data, not a user-supplied backend interface. */
 export interface WebGpuConnectionData extends WebGpuConnection {

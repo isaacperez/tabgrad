@@ -15,7 +15,9 @@ composite request with two endpoint generations and a staging lease, as
 described later in this chapter. Neither form owns reusable program structure or
 permanent model state.
 
-The immutable program associated with an invocation remains request-scoped.
+An invocation borrows its immutable definition for the request. A separate
+[bounded cache](reusable-programs.md#ordinary-managed-webgpu-execution) may
+keep the definition across requests without retaining their bindings or tickets.
 Successful resident materializations retain their opaque physical references,
 not the complete program that produced or later consumed them. A retained
 failure may keep its request program for diagnosis because the failure object,
