@@ -1,4 +1,4 @@
-import { isRecord } from "../../shared/object-shape.js";
+import { capturePrototypeDispatch, isRecord } from "../../shared/object-shape.js";
 
 export const GPU_PROGRESS_FLAGS = 3;
 export const GPU_PROGRESS_ACKNOWLEDGED = 1;
@@ -144,3 +144,5 @@ export class GpuProgressNotifications<T> {
     }
   }
 }
+
+export const hasCanonicalNotificationDispatch = capturePrototypeDispatch(GpuProgressNotifications.prototype);

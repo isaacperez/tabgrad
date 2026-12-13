@@ -1,5 +1,6 @@
-import { TensorValue, OperationRecord, type StorageState, type TensorMetadata, type NumericalOperationDefinition } from "./tensor-value.js";
-import { TensorFamily, TensorIdentity, TensorState } from "./tensor-family.js";
+import { hasCanonicalInstanceCheck } from "../shared/object-shape.js";
+import { hasCanonicalValueDispatch, TensorValue, OperationRecord, type StorageState, type TensorMetadata, type NumericalOperationDefinition } from "./tensor-value.js";
+import { hasCanonicalTensorDispatch, TensorFamily, TensorIdentity, TensorState } from "./tensor-family.js";
 import { DEFAULT_UPDATE_BACKING_BYTES, resolveRuntimeMemoryLimits, type RuntimeMemoryLimits } from "./memory-limits.js";
 import type { CpuMemoryCapacity } from "../backends/cpu/memory-capacity.js";
 export type { RuntimeMemoryLimits } from "./memory-limits.js";
@@ -16,17 +17,17 @@ import {
   retainExecutionFailureContext,
   throwCleanupFailures,
 } from "../shared/errors.js";
-import { ExecutionRequest, type QueuedExecutionRequest } from "./execution-request.js";
-import { ExecutionTicket, type ExecutionStep } from "../execution/execution-ticket.js";
+import { ExecutionRequest, hasCanonicalRequestDispatch, type QueuedExecutionRequest } from "./execution-request.js";
+import { ExecutionTicket, hasCanonicalTicketDispatch, type ExecutionStep } from "../execution/execution-ticket.js";
 import { acquireWebGpuDevice, assertWebGpuSetupActive } from "../backends/webgpu/webgpu-device.js";
 import { assertBackendStorage, supportsBackendComputation, type ExecutionBackend, type ResidentAllocation, type TensorDevice } from "../execution/backend.js";
 import { COMPUTATION_SIGNATURES, type ComputationKind, type OperationFamily } from "../execution/operation-contracts.js";
 import { resolveTensorType, SGD_PARAMETER_TYPES, PERSISTENT_COPY_TYPES } from "../execution/operation-types.js";
 import { GRADIENT_CASTS, gradientCastKind, isCompactGradientDType, isGradientDType }
   from "../execution/gradient-types.js";
-import { WebGpuBackend, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "../backends/webgpu/webgpu-backend.js";
+import { hasCanonicalWebGpuDispatch, WebGpuBackend, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "../backends/webgpu/webgpu-backend.js";
 export type { TensorDevice } from "../execution/backend.js";
-import { DerivativeHistory, type DerivativeNode, type DerivativePlan, type DerivativeRecipe, type ReceivingRule } from "./autograd/derivative-history.js";
+import { DerivativeHistory, hasCanonicalHistoryDispatch, type DerivativeNode, type DerivativePlan, type DerivativeRecipe, type ReceivingRule } from "./autograd/derivative-history.js";
 import { COPY_DERIVATIVE, COPY_SLICES_DERIVATIVE, REBASED_VIEW_DERIVATIVE, IDENTITY_DERIVATIVE, POINTWISE_PASS_DERIVATIVE, MUL_DERIVATIVE, MATMUL_DERIVATIVE, SUM_DERIVATIVE, WHERE_DERIVATIVE, IndexSelectionDerivative, hasCanonicalDerivativeControls } from "./autograd/derivative-recipes.js";
 import { MatrixShapeError } from "../execution/matrix-geometry.js";
 import { axisReductionGeometry, normalizeAxis } from "../execution/axis-geometry.js";
@@ -36,13 +37,13 @@ import { indexSelectionGeometry } from "../execution/index-selection.js";
 import { COORDINATE_DTYPE, coordinatePayloadBytes, type WhereCoordinates } from "../execution/where-coordinates.js";
 import { encodeSelectionScalar, selectionKind, selectionScalarType, type TypedSelectionKind, type WrappedSelectionOperand } from "../execution/selection.js";
 import { BroadcastCapacityError, type BroadcastGeometry, type ReceivingGeometry } from "../execution/broadcast-geometry.js";
-import { pointwiseDerivative, hasCanonicalPointwiseControls } from "./autograd/pointwise-derivative.js";
+import { pointwiseDerivative, hasCanonicalPointwiseControls, hasCanonicalPointwiseDispatch } from "./autograd/pointwise-derivative.js";
 import { planDerivativeResources } from "./autograd/derivative-resource-plan.js";
 import { copyTensorShape, equalTensorShapes, inferViewShape, tensorElementCount } from "./tensor-shape.js";
 import { createSGD, type SGD, type SGDOptions, type SGDParameterGroup } from "./sgd.js";
 import type { OptimizerCapture, OptimizerLease, OptimizerParameterCapture } from "./optimizer-lease.js";
 import {
-  ExecutableProgram,
+  ExecutableProgram, hasCanonicalProgramDispatch,
   type ProgramProvenance,
 } from "../execution/executable-program.js";
 import {
@@ -1596,7 +1597,7 @@ export class RuntimeSession {
     const outcomes = captureWriterOutcomes([result.value.outcomes, ...plan.outcomes, explicitSeed?.value.outcomes ?? []]);
     if (outcomes.length !== 0 || effects !== 0) {
       this.#checkGradientCapacity(plan, explicitSeed, requested.length * 4, outcomes.length + effectControls, effects, destinations,
-        result.value.device);
+        result.value.device, "grad");
     }
     const seed = this.#gradientSeed(result, explicitSeed, false);
     this.#attachTensorControls(seed, [result.value.outcomes, explicitSeed?.value.outcomes ?? []]);
@@ -1770,7 +1771,7 @@ export class RuntimeSession {
     const effects = this.#reserveGradientEffects(plan.order, destinations);
     const controls = captureWriterOutcomes([result.value.outcomes, explicitSeed?.value.outcomes ?? []]).length
       + this.#gradientControlBound(plan.order, destinations, effects);
-    this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device);
+    this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device, "backward");
     const seed = this.#gradientSeed(result, explicitSeed, true);
     // PyTorch retains its root seed during backward. A pass-through edge
     // must not acquire it, while a true derivative view owns a new identity.
@@ -1784,7 +1785,8 @@ export class RuntimeSession {
   }
 
   #checkGradientCapacity(plan: DerivativePlan<TensorValue>, explicitSeed: TensorState | undefined,
-    requestedOwners: number, controls: number, effects: number, destinations: ReadonlySet<TensorIdentity>, device: TensorDevice): void {
+    requestedOwners: number, controls: number, effects: number, destinations: ReadonlySet<TensorIdentity>,
+    device: TensorDevice, mode: "grad" | "backward"): void {
     const demand = planDerivativeResources(plan, effects, DERIVATIVE_CAPTURE_POLICY);
     const output = plan.order.at(-1)!;
     const seedBytes = explicitSeed === undefined ? tensorByteLength(output.dtype, 1)
@@ -1794,27 +1796,65 @@ export class RuntimeSession {
     let additionalOwners = slots * (controls + 1);
     const refinedOwners = slots * (controls - effects + 1) + effects * 4;
     const owners = this.#updateOwnerCount();
-    // Old controls may occur in every temporary container. Under closed
-    // dispatch each new receiver effect has at most four references, including
-    // retain-before-release overlap. Keep the old estimate outside that proof.
-    // This proof requires CPU execution, not merely a ready CPU backend in a
-    // session that also executes suspended GPU work. Already-admitted calls
-    // must not inspect dispatch or traverse the plan again.
-    if (device === "cpu" && owners + additionalOwners > this.#updateLimits.owners
+    // Only reconsider an owner refusal. Ordinary admission must not inspect
+    // mutable dispatch or walk the selected plan again.
+    if (owners + additionalOwners > this.#updateLimits.owners
       && owners + refinedOwners <= this.#updateLimits.owners
       && this.#liveBackingBytes + additionalBytes <= this.#updateLimits.backingBytes
+      && (device === "cpu" || (mode === "backward" && explicitSeed === undefined && controls === effects
+        && this.#gradientSurplus === Infinity))
       && this.#requestHead === undefined && !this.#advancing
       && this.#onProgramFormed === undefined && this.#beforeCopyPublication === undefined
-      && hasCanonicalRuntimeDispatch(this) && hasCanonicalCpuDispatch(this.#backend)
-      && hasCanonicalWriterDispatch(this.#writers)
-      && plan.order.every(node => node.dtype === "float32")
-      && plan.order.every(node => hasCanonicalDerivativeControls(node.recipe)
-        || hasCanonicalPointwiseControls(node.recipe!))
-      && (isPreparedCanonicalCpuBackend(this.#backend)
-        || this.#hostAliasGradientPlan(plan, destinations, explicitSeed))) {
-      additionalOwners = refinedOwners;
+      && hasCanonicalRuntimeDispatch(this) && hasCanonicalWriterDispatch(this.#writers)) {
+      const isolated = device === "cpu"
+        ? hasCanonicalCpuDispatch(this.#backend)
+          && plan.order.every(node => node.dtype === "float32")
+          && plan.order.every(node => hasCanonicalDerivativeControls(node.recipe)
+            || hasCanonicalPointwiseControls(node.recipe!))
+          && (isPreparedCanonicalCpuBackend(this.#backend)
+            || this.#hostAliasGradientPlan(plan, destinations, explicitSeed))
+        : this.#isolatedGpuGradientPlan(plan, destinations, effects);
+      if (isolated) additionalOwners = refinedOwners;
     }
     this.#checkUpdateCapacity(additionalOwners, additionalBytes, "derivative");
+  }
+
+  #isolatedGpuGradientPlan(plan: DerivativePlan<TensorValue>, destinations: ReadonlySet<TensorIdentity>,
+    effects: number): boolean {
+    // Failed writes already bar backward. Without pending copies, older
+    // writers count as live owners but success never enters a new capture.
+    // Deferred materialization can spend only surplus owners on optional pins.
+    // A published local read may still own drain pins. Connected progress can
+    // retire requests synchronously, so require both ledgers idle there.
+    if (this.#pendingCopies !== 0 || this.#retiring || this.#beforeReadback !== undefined
+      || !hasCanonicalGradientClassDispatch() || !hasCanonicalPointwiseDispatch()
+      || !hasCanonicalHistoryDispatch(this.#history) || !hasCanonicalTensorDispatch() || !hasCanonicalValueDispatch()
+      || !hasCanonicalProgramDispatch() || !hasCanonicalRequestDispatch() || !hasCanonicalTicketDispatch()
+      || this.#gpuBackend === undefined || !hasCanonicalWebGpuDispatch(this.#gpuBackend)
+      || (this.#gpuBackend.synchronousObservation && this.#requestLeases !== 0)) return false;
+
+    // A fresh leaf installs its writer on a separate gradient identity *after*
+    // source capture. No edge or returned result reads that identity. Even
+    // suspended acquisitions therefore fit the existing four slots per effect.
+    if (effects !== destinations.size) return false;
+    let leafEdges = 0;
+    for (const node of plan.order) {
+      const receiver = this.#gradientReceiver(node, destinations);
+      if (node.recipe === null) {
+        if (!receiver?.trueLeaf || receiver.retired || receiver.entry !== node || receiver.gradient !== null) return false;
+        continue;
+      }
+      if (receiver !== undefined || (node.recipe !== MATMUL_DERIVATIVE && node.recipe !== SUM_DERIVATIVE
+        && !(hasCanonicalPointwiseControls(node.recipe) && node.recipe.pointwise?.aliasesIncoming === false))) return false;
+      for (const input of node.inputs) {
+        if (input === null) continue;
+        if (!plan.needed.has(input)) return false;
+        if (input.recipe === null) leafEdges += 1;
+      }
+    }
+    // Each reachable leaf has at least one edge. Equality excludes repeated
+    // leaf inputs without allocating another set proportional to the graph.
+    return leafEdges === effects;
   }
 
   #hostAliasGradientPlan(plan: DerivativePlan<TensorValue>, destinations: ReadonlySet<TensorIdentity>,
@@ -3502,6 +3542,17 @@ const canonicalTensorMethods = {
 const canonicalTensorEntries = Object.entries(canonicalTensorMethods);
 const canonicalSessionMethods = ["noGrad", "tensor"].map(
   name => [name, Object.getOwnPropertyDescriptor(RuntimeSession.prototype, name)!] as const);
+
+function hasCanonicalGradientClassDispatch(): boolean {
+  // Synchronous failure publication assigns the inherited name and may
+  // read an absent cause while other receivers are still being constructed.
+  return hasCanonicalInstanceCheck(TensorIdentity) && hasCanonicalInstanceCheck(TensorValue)
+    && hasCanonicalInstanceCheck(ExecutionTicket) && hasCanonicalInstanceCheck(IndexSelectionDerivative)
+    && hasCanonicalInstanceCheck(TabgradError, Error) && Object.getPrototypeOf(TabgradError.prototype) === Error.prototype
+    && !Object.hasOwn(TabgradError.prototype, "name") && !Object.hasOwn(TabgradError.prototype, "cause")
+    && hasCanonicalInstanceCheck(MatrixShapeError, TypeError)
+    && hasCanonicalInstanceCheck(BroadcastCapacityError, TypeError);
+}
 
 function hasCanonicalRuntimeDispatch(session: RuntimeSession): boolean {
   if (Object.getPrototypeOf(session) !== RuntimeSession.prototype

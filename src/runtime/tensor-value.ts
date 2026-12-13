@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../shared/object-shape.js";
 import { comparisonWords, scalarComparison, type ComparisonWords } from "../execution/comparison.js";
 import type { TensorDevice } from "../execution/backend.js";
 import type { TensorDType } from "../shared/tensor-dtype.js";
@@ -95,3 +96,5 @@ export class OperationRecord<Definition extends NumericalOperationDefinition = N
   readonly reduction: AxisReduction | undefined;
   readonly comparisonScalar: ComparisonWords | undefined;
 }
+
+export const hasCanonicalValueDispatch = capturePrototypeDispatch(TensorValue.prototype);

@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../../shared/object-shape.js";
 import { WriterOutcome, captureWriterOutcomes, retainWriterOutcomes, releaseWriterOutcomes } from "../writer-outcome.js";
 import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
 import type { BroadcastGeometry, ReceivingGeometry } from "../../execution/broadcast-geometry.js";
@@ -351,3 +352,5 @@ export class DerivativeHistory<Value> {
     return { liveDerivativeNodes: this.#nodes.size, liveSavedValues: this.#savedValues };
   }
 }
+
+export const hasCanonicalHistoryDispatch = capturePrototypeDispatch(DerivativeHistory.prototype);
