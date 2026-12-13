@@ -143,7 +143,9 @@ Owner admission can use a smaller conservative reservation for closed CPU
 execution; uncertain or externally modified dispatch retains the original
 reservation. The [history component](../components/derivative-history.md#costs-and-extension-boundary)
 describes that bounded refinement. Both devices protect the admitted
-owner budget from optional cache pins until construction finishes. Checked
+owner budget from optional cache pins until construction finishes. Replacing
+a tensor method can require extra capacity for control captures even if the
+replacement forwards to the original method. Checked
 acquisitions also account for [pending publication](memory-capacity.md#logical-reservation-remains-independent).
 Byte and pending-effect limits remain independent.
 

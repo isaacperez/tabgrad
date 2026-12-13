@@ -60,10 +60,11 @@ function captureOwners(session) {
   return { backend, ledger };
 }
 
-test("a nested functional gradient pays once for captures of the publishing seed", async context => {
+test("nested differentiation charges planned, forwarded and replayed seed captures separately", async context => {
   // The pending writer has 18 live owners at the callback. The selected
-  // multiplication and leaf request (40 + 4 + 10) * 2 more.
-  for (const owners of [125, 126]) {
+  // multiplication and leaf request (40 + 4 + 10) * 2 more. Forwarding
+  // through an override needs a separate binary capture of (2 * 10 + 2) * 2.
+  for (const [owners, forwarded] of [[125, false], [126, false], [169, true], [170, true]]) {
     let gradient, rejection, replay;
     const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
       forceVariant: "scalar", updateLimits: { owners },
@@ -73,6 +74,7 @@ test("a nested functional gradient pays once for captures of the publishing seed
     const x = session.tensor([1], { shape: [], requiresGrad: true });
     const source = session.tensor([2], { shape: [] }), seed = session.tensor([0], { shape: [] });
     const root = x.mul(source);
+    if (forwarded) context.mock.method(Tensor.prototype, "mul", Tensor.prototype.mul, { times: 1 });
     const noGrad = session.noGrad.bind(session);
     context.mock.method(session, "noGrad", callback => {
       const first = noGrad(callback);
@@ -81,9 +83,9 @@ test("a nested functional gradient pays once for captures of the publishing seed
     }, { times: 1 });
     try {
       seed.copy_(source);
-      if (owners === 125) {
+      if (owners === 125 || owners === 169) {
         assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
-        assert.equal(rejection.details.additionalOwners, 108);
+        assert.equal(rejection.details.additionalOwners, forwarded ? 44 : 108);
         assert.equal(session.diagnostics().liveSavedValues, 1);
       } else {
         assert.equal(rejection, undefined);

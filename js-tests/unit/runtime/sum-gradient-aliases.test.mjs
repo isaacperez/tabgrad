@@ -299,7 +299,8 @@ test("cold materialization protects publication after construction returns", asy
     const seeds = [2, 3].map(n => session.tensor([n], { shape: [] }));
     const [left, right] = seeds.map(seed => sumGradient(session, seed, [2]));
     const x = session.tensor([1], { shape: [], requiresGrad: true });
-    const loss = x.mul(left.add(right).sum());
+    const sum = left.add(right), factor = sum.sum(), loss = x.mul(factor);
+    sum.close(); factor.close();
     loss.backward();
     assert.equal(atExecution, undefined);
     context.mock.method(console, "warn", () => {});
@@ -309,6 +310,8 @@ test("cold materialization protects publication after construction returns", asy
     await completeRuntimeSession(session);
     assert.equal(atExecution, 255);
     padding.close();
+    // Keep every counted exposure alive across suspended preparation.
+    for (const handle of [left, right, ...seeds, loss, x]) handle.close();
   } finally { await session.close(); }
   assertRetired(session);
 });

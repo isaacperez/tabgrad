@@ -201,6 +201,14 @@ Optional expansion pins spend only the surplus, even when a numerical
 dependency is absent from the selected history. No additional walk over
 saved numerical producers or completed writers is required.
 
+The recipe authorizes one synchronous contribution per selected call.
+Queue advancement alone cannot identify it. A replacement tensor method
+can run arbitrary operations, so its control captures require independent
+surplus even if it simply forwards to the original method. A repeated or
+deferred invocation of a recording-mode callback also pays independently.
+These checks preserve dispatch and can refuse an extra capture at a boundary
+where an unmodified recipe fits.
+
 Current recipes have at most four local slots per selected contribution;
 pass/view, expansion, binary numerical capture and rebase fit the established
 primitive proof, including its shared transient borrow allowance. Their binary
