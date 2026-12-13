@@ -162,22 +162,31 @@ preserving ordinary invocation ownership. Assuming that storage begins zero
 does not preserve the result when allocations are reused.
 
 For positive input count `N`, this partition has
-`D = max(1, ceil(log_128(N)))` stages. Let `S` be the sum of the nonterminal
-stage output counts. Retaining every partial and 16-byte parameter block needs
-`44*S + 16*D` temporary payload bytes, plus input, logical scalar and ordinary
-materializations separately. The corresponding native or binary32 tree uses
-`4*S + 16*D`. Declared workgroup storage is 2,816 bytes for the exact candidate,
-compared with 256 bytes for the four-byte partials.
+`D = max(1, ceil(log_128(N)))` stages. Within a WebGPU invocation, nonterminal
+stages share two alternating partial buffers. Each is allocated only on first
+use, sized to the maximum planned byte extent across all sums using that role.
+For a single float32 sum, let `P0` and `P1` be the maximum nonterminal output
+counts at each stage parity, with an unused buffer contributing zero. Its
+temporary payload is `44*(P0 + P1) + 16*D` bytes before readback. The input,
+logical scalar, and ordinary materializations are accounted for separately.
+Declared workgroup storage is 2,816 bytes for this kernel.
+
+The same physical sum plan calculates byte extents for float16 and bfloat16.
+Each stage binds its active range and writes the records its successor will
+read. A later sum can reuse that storage with a different extent or partial
+format after the last ordered read. Terminal outputs and immutable per-stage
+parameter blocks keep their existing ownership. The invocation retires the
+scratch through physical drain.
 
 The concrete tree performs 127 merges and six workgroup barrier encounters per
 workgroup, including neutral padding. Total work is linear in `N`, with bounded
-ten-word arithmetic per merge; staged dependency depth is logarithmic. Logical
-payload movement per reduction is `4*N + 88*S + 4` bytes for the exact candidate,
+ten-word arithmetic per merge; staged dependency depth is logarithmic. Let
+`S` be the sum of the nonterminal stage output counts. Logical payload
+movement per reduction is `4*N + 88*S + 4` bytes for the exact kernel,
 versus `4*N + 8*S + 4` for four-byte partials, excluding parameters. These are
 analytical payload counts, not physical bandwidth, VRAM, occupancy or spill
-measurements. Pooling and alternating stage buffers can change allocation
-counts only with corresponding ownership evidence. None of these constants
-freeze the public algorithm.
+measurements. Sharing storage changes allocated capacity while preserving
+stage traffic and results.
 
 ## Preserve the existing runtime boundaries
 

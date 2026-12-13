@@ -158,3 +158,76 @@ export async function checkGridArithmetic(session) {
     return { cases: 3, comparedWords: 3 * count };
   } finally { optimizer?.close(); x.close(); y.close(); }
 }
+
+const mixedSumFormats = [
+  { dtype: "float16", kind: "sum-f16", words: Uint16Array, count: 16385, one: 0x3c00,
+    halfUlp: 0x1000, maximum: 0x7bff, infinity: 0x7c00, sign: 0x8000 },
+  { dtype: "float32", kind: "sum-f32", words: Uint32Array, count: 4609, one: 0x3f800000,
+    halfUlp: 0x33800000, maximum: 0x7f7fffff, infinity: 0x7f800000, sign: 0x80000000 },
+  { dtype: "bfloat16", kind: "sum-bf16", words: Uint16Array, count: 2305, one: 0x3f80,
+    halfUlp: 0x3b80, maximum: 0x7f7f, infinity: 0x7f80, sign: 0x8000 },
+];
+
+// Place nonzero words in distinct workgroups. The midpoint case starts on
+// the odd neighbor of one, so rounding to nearest-even raises its last bit.
+const mixedSumCases = [
+  ["midpoint", ({ one, halfUlp }) => [[one + 1, halfUlp], one + 2]],
+  ["subnormal cancellation", ({ maximum, sign }) => [[maximum, 1, sign + maximum], 1]],
+  ["zero", ({ sign }) => [[sign, sign], 0]],
+  ["negative overflow", ({ sign, maximum, infinity }) => [[sign + maximum, sign + maximum], sign + infinity]],
+  ["infinity", ({ infinity, maximum }) => [[infinity, maximum], infinity]],
+  ["opposite infinities", ({ infinity, sign }) => [[infinity, sign + infinity], "nan"]],
+];
+
+/** One real GPU submission shares scratch across three packed/unpacked totals. */
+export async function checkMixedSumPartialReuse(backend, Program) {
+  const { hostTensorPayload } = await import("/execution/tensor-payload.js");
+  const baseline = backend.diagnostics().ownedBufferBytes;
+  const provenance = { operation: "sum", source: "Tensor.sum" };
+  let checked = 0;
+  for (const formats of [mixedSumFormats, mixedSumFormats.slice().reverse()]) {
+    const inputs = formats.map((format, slot) => ({ slot, storageSlot: slot, dtype: format.dtype, shape: [format.count],
+      device: "webgpu", layout: "contiguous", source: "binding", provenance }));
+    const outputs = inputs.map((input, slot) => ({ ...input, slot: slot + inputs.length, storageSlot: slot + inputs.length,
+      shape: [], source: "computed" }));
+    const values = [...inputs, ...outputs];
+    const computations = formats.map(({ kind }, slot) => ({ kind, inputs: [slot], output: outputs[slot].slot, provenance }));
+    const program = new Program(values, computations, values.length - 1);
+    await backend.prepare(program);
+    for (const [name, fixture] of mixedSumCases) {
+      const expected = [];
+      const bindings = new Map(formats.map((format, slot) => {
+        const [terms, want] = fixture(format);
+        expected.push(want);
+        const words = new format.words(format.count);
+        words[0] = terms[0];
+        words[words.length - 1] = terms.at(-1);
+        if (terms.length === 3) words[Math.floor(words.length / 2)] = terms[1];
+        return [slot, { hostData: hostTensorPayload(format.dtype, words.length, new Uint8Array(words.buffer)) }];
+      }));
+      const ticket = backend.execute(program, bindings, values.map(value => value.source === "computed"));
+      const allocations = await ticket.result;
+      await ticket.drained;
+      try {
+        check(allocations.size === formats.length && new Set(allocations.values()).size === formats.length,
+          "Mixed staged sum must retain three independent scalar allocations.");
+        check(backend.diagnostics().ownedBufferBytes === baseline + 4 * formats.length,
+          "Only the retained scalars should survive the mixed sum drain.");
+        for (const [slot, format] of formats.entries()) {
+          const reading = backend.read(allocations.get(outputs[slot].slot), 1, format.dtype);
+          const payload = reading.kind === "host" ? reading : await reading.result;
+          if (reading.kind !== "host") await reading.drained;
+          const bits = new format.words(payload.bytes.buffer, payload.bytes.byteOffset, 1)[0];
+          const want = expected[slot];
+          check(want === "nan" ? (bits & (format.sign - 1)) > format.infinity : bits === want,
+            `Mixed staged ${format.dtype} sum changed the ${name} result: ${bits} != ${want}.`);
+          checked++;
+        }
+      } finally { for (const allocation of allocations.values()) backend.release(allocation); }
+      const state = backend.diagnostics();
+      check(state.ownedBufferBytes === baseline && state.pendingSubmissions === 0 && state.unknownCompletionBytes === 0,
+        "Mixed staged sum did not retire all invocation work.");
+    }
+  }
+  return checked;
+}

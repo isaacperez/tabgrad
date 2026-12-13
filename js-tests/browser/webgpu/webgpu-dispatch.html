@@ -6,7 +6,7 @@
   import { WebGpuBackend } from "/backends/webgpu/webgpu-backend.js";
   import { ExecutableProgram } from "/execution/executable-program.js";
   import { checkMatrixBackend } from "/helpers/matrix-cases.mjs";
-  import { checkLargeGpuDispatch, checkGpuDispatchComposition, restrictDispatchAxis, checkGridMatrixOrientations, checkGridArithmetic } from "/helpers/gpu-dispatch-cases.mjs";
+  import { checkLargeGpuDispatch, checkGpuDispatchComposition, restrictDispatchAxis, checkGridMatrixOrientations, checkGridArithmetic, checkMixedSumPartialReuse } from "/helpers/gpu-dispatch-cases.mjs";
   const parameters = new URLSearchParams(location.search), token = parameters.get("token");
   const send = async (endpoint, value) => {
     const response = await fetch(`${endpoint}?token=${encodeURIComponent(token)}`, {
@@ -28,6 +28,7 @@
     await send("/__phase", { phase: "assets-loaded" });
     await send("/__phase", { phase: "runtime-started" });
     if (backend !== undefined) {
+      if (await checkMixedSumPartialReuse(backend, ExecutableProgram) !== 36) throw new Error("Incomplete mixed sum coverage.");
       matrix = await checkMatrixBackend(backend, ExecutableProgram);
       matrixGrid = await checkGridMatrixOrientations(backend, ExecutableProgram);
       arithmetic = await checkGridArithmetic(session);
