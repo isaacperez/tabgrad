@@ -90,7 +90,7 @@ export class OperationRecord<Definition extends NumericalOperationDefinition = N
       operation: definition.name,
       source: definition.provenanceSource,
     });
-    Object.freeze(this);
+    if (new.target === OperationRecord) Object.freeze(this);
   }
 
   readonly reduction: AxisReduction | undefined;

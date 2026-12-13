@@ -6,6 +6,9 @@ import { GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, WEBGPU_PAYLOAD_PROTOCOL_VERSION,
   from "../../../dist/backends/webgpu/webgpu-connection.js";
 import { ExecutableProgram } from "../../../dist/execution/executable-program.js";
 import { captureTensorData } from "../../../dist/execution/tensor-payload.js";
+import { createConnectedRuntimeSession } from "../../../dist/runtime/runtime.js";
+import { PythonRuntimeBridge } from "../../../dist/frontends/python/python-runtime-bridge.js";
+import { inspectExecutionFailureContext } from "../../../dist/shared/errors.js";
 
 function addition(dtype = "float32", source = "Tensor.add") {
   const provenance = { source, operation: "add" };
@@ -262,4 +265,119 @@ test("a new connection needs its own acknowledgement even for an identical progr
   await finish(backend, submit(backend, program));
   assert.equal(transport.packets.at(-1).program, program);
   assert.equal(transport.packets.at(-1).programId, undefined);
+});
+
+test("managed forward binds current resident roles and leaves misses completely ordinary", async t => {
+  const { backend, transport, control } = await connection(t);
+  const session = createConnectedRuntimeSession(backend);
+  const bridge = new PythonRuntimeBridge(session);
+  const region = bridge.forwardRegion();
+  const tensor = (data = [1], options = {}) => session.tensor(data, { device: "webgpu", ...options });
+  try {
+    const x = tensor(), y = tensor(), z = tensor(), tracked = tensor([1], { requiresGrad: true });
+    const half = tensor([2], { dtype: "float16" }), wide = tensor([1, 2]);
+    assert.throws(() => region.tryInvoke(x, y), { code: "PYTHON_SYNC_CONTEXT_REQUIRED" });
+    await bridge.runManaged(async () => {
+      for (const handle of [x, y, z, tracked, half, wide]) bridge.observe(handle);
+      assert.equal(region.tryInvoke(x, y), null);
+      const output = x.mul(y);
+      const reads = backend.diagnostics().readbackBytes;
+      region.capture(output, x, y);
+      const first = transport.packets.at(-1);
+      const a = region.tryInvoke(z, y), b = region.tryInvoke(y, x);
+      const [install, hit] = transport.packets.slice(-2);
+      assert.equal(first.program, install.program);
+      assert.ok(Number.isSafeInteger(install.programId));
+      assert.equal(hit.programId, install.programId);
+      assert.equal(hit.program, undefined);
+      assert.notEqual(install.bindings[0].resident, first.bindings[0].resident);
+      assert.equal(hit.bindings[1].resident, first.bindings[0].resident);
+      assert.notEqual(install.completion, hit.completion);
+      assert.notEqual(a, b);
+      assert.notEqual(a, output);
+      assert.equal(backend.diagnostics().readbackBytes, reads);
+      assert.equal(session.diagnostics().liveOperationRecords, 0);
+      const count = transport.packets.length;
+      for (const input of [tracked, half, wide, x, x.view([1]), tensor(), x.add(y)]) {
+        assert.equal(region.tryInvoke(x, input), null);
+      }
+      assert.equal(bridge.forwardRegion().tryInvoke(x, y), null);
+      session.noGrad(() => assert.equal(region.tryInvoke(x, y), null));
+      assert.equal(transport.packets.length, count);
+      retireGpuConnection(control);
+      assert.equal(region.tryInvoke(x, y), null);
+      assert.equal(backend.retirement.aborted, true);
+      assert.equal(transport.packets.length, count);
+    });
+  } finally { await session.close(); }
+  assert.equal(session.diagnostics().liveRequestLeases, 0);
+});
+
+test("forward capture commits only on success and a failed hit never replays", async t => {
+  const { backend, transport } = await connection(t);
+  const session = createConnectedRuntimeSession(backend);
+  const bridge = new PythonRuntimeBridge(session);
+  try {
+    await bridge.runManaged(async () => {
+      const x = session.tensor([1], { device: "webgpu" }), y = session.tensor([2], { device: "webgpu" });
+      bridge.observe(x);
+      bridge.observe(y);
+      const region = bridge.forwardRegion();
+      const miss = x.add(y);
+      const fail = run => {
+        const before = transport.packets.length;
+        transport.alter = message => { message.bindings[0].slot = 99; };
+        assert.throws(run, error => {
+          assert.equal(error.code, "BACKEND_STATUS_ERROR");
+          assert.equal(inspectExecutionFailureContext(error).provenance.source, "Tensor.add");
+          return true;
+        });
+        assert.equal(transport.packets.length, before + 1);
+      };
+      fail(() => region.capture(miss, x, y));
+      assert.equal(region.tryInvoke(x, y), null);
+      region.capture(miss, x, y);
+      const live = session.diagnostics().liveTensorHandles;
+      fail(() => region.tryInvoke(x, y));
+      assert.equal(session.diagnostics().liveTensorHandles, live);
+      region.tryInvoke(x, y).close();
+      for (let i = 0; i < 16; ++i) {
+        const output = x.mul(y);
+        bridge.forwardRegion().capture(output, x, y);
+        output.close();
+      }
+      assert.equal(region.tryInvoke(x, y), null);
+    });
+  } finally { await session.close(); }
+  assert.equal(backend.diagnostics().ownedBufferBytes, 0);
+});
+
+test("a pending request forces ordinary demand and keeps its pins until close drains", async t => {
+  const { backend, transport, hold, resume } = await connection(t);
+  const session = createConnectedRuntimeSession(backend);
+  const bridge = new PythonRuntimeBridge(session);
+  const region = bridge.forwardRegion();
+  try {
+    await bridge.runManaged(async () => {
+      const x = session.tensor([1], { device: "webgpu" }), y = session.tensor([2], { device: "webgpu" });
+      bridge.observe(x);
+      bridge.observe(y);
+      region.capture(x.add(y), x, y);
+      region.tryInvoke(x, y).close();
+      hold();
+      const pending = x.mul(y).toArray();
+      const sent = transport.packets.length;
+      assert.equal(region.tryInvoke(x, y), null);
+      const ordinary = x.add(y);
+      region.capture(ordinary, x, y);
+      assert.equal(transport.packets.length, sent);
+      assert.ok(session.diagnostics().liveRequestLeases > 0);
+      const closing = session.close();
+      assert.throws(() => region.tryInvoke(x, y), { code: "CLOSED_SESSION" });
+      resume();
+      await Promise.all([pending, closing]);
+    });
+  } finally { resume(); await session.close(); }
+  assert.equal(session.diagnostics().liveRequestLeases, 0);
+  assert.equal(backend.diagnostics().ownedBufferBytes, 0);
 });

@@ -3,7 +3,7 @@ import { compareTensorScalar, getTensorIncomingIdentity, isTensorExposureOpen, a
 import type { OptimizerLease } from "../../runtime/optimizer-lease.js";
 import type { ScalarComparison, ScalarSource } from "../../execution/comparison.js";
 import { decodeScalar } from "../../execution/wrapped-scalar.js";
-import { selectTensorScalars, whereTensorCoordinatesSynchronously } from "../../runtime/runtime.js";
+import { residentForward, selectTensorScalars, whereTensorCoordinatesSynchronously } from "../../runtime/runtime.js";
 import type { TensorDevice } from "../../execution/backend.js";
 import { TENSOR_DTYPES, tensorDType, type PythonNumericInput, type TensorDType, type TensorObservation } from "../../shared/tensor-dtype.js";
 
@@ -109,6 +109,20 @@ export class PythonRuntimeBridge {
     } finally {
       this.#managedEntry = false;
     }
+  }
+
+  forwardRegion() {
+    const declaration = Symbol();
+    const invoke = (inputs: Tensor[], output?: Tensor) => {
+      if (!this.#managedEntry) {
+        throw new TabgradError("PYTHON_SYNC_CONTEXT_REQUIRED", "Resident forward requires an active managed script entry.");
+      }
+      return residentForward(this.session, declaration, inputs, output);
+    };
+    return Object.freeze({
+      tryInvoke: (...inputs: Tensor[]) => invoke(inputs),
+      capture: (output: Tensor, ...inputs: Tensor[]) => { invoke(inputs, output); },
+    });
   }
 
   observe(handle: unknown): TensorObservation {

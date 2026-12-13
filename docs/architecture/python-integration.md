@@ -395,8 +395,9 @@ bytecode settings, and cleanup restricted to exact owned modules, registrations,
 files, paths and finders. Host replacements survive; retained old modules stay
 tied to their old closed session.
 
-The private bridge uses protocol 9 with matching builder, loader and
-documentation; schema 1 and Pyodide 314.0.6 remain independent compatibility
+The private bridge uses protocol 10 with matching builder, loader and
+documentation. It carries the [resident forward adapter](reusable-programs.md#private-managed-resident-forward)
+within a managed script entry. Schema 1 and Pyodide 314.0.6 remain independent compatibility
 dimensions. Artifacts with different bridge protocols reject one another
 before Python executes. Migration and rollback
 operate on matching distributions, without a mixed-protocol fallback.

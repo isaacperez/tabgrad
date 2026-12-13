@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from array import array
 from builtins import bool as _bool
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from json import loads
 from math import prod
 from operator import index
@@ -552,6 +552,45 @@ class Tensor:
                     "Tensor wrapper conversion and cleanup failed.", [error, cleanup]
                 ) from None
             raise
+
+
+_ForwardOp: TypeAlias = Callable[[Tensor, Tensor], Tensor]
+_forward_ops = (Tensor.add, Tensor.mul, Tensor.matmul)
+
+
+# Called by managed scripts through the private module attribute.
+def _resident_forward(  # pyright: ignore[reportUnusedFunction]
+    steps: Iterable[tuple[_ForwardOp, int]],
+) -> Callable[..., Tensor]:
+    """Bind a fixed pure chain to positions in each call's live tensor tuple."""
+    chain = tuple((method, role) for method, role in steps)
+    if not chain or any(
+        not any(method is allowed for allowed in _forward_ops)
+        or type(role) is not int
+        or role < 1
+        for method, role in chain
+    ):
+        raise TypeError("Expected fixed tensor methods and positive operand positions.")
+    roles = {role for _, role in chain}
+    if max(roles) != len(roles):
+        raise ValueError("Forward operand positions must be consecutive.")
+    arity = len(roles) + 1
+    region = _bridge.forwardRegion()
+
+    def run(*inputs: Tensor) -> Tensor:
+        if len(inputs) != arity or any(type(value) is not Tensor for value in inputs):
+            raise TypeError("Expected one Tensor per forward input.")
+        handles = tuple(value._handle for value in inputs)  # pyright: ignore[reportPrivateUsage]
+        hit = region.tryInvoke(*handles)
+        if hit is not None and not isinstance(hit, JsNull):
+            return Tensor._from_handle(hit)  # pyright: ignore[reportPrivateUsage]
+        result = inputs[0]
+        for method, role in chain:
+            result = method(result, inputs[role])
+        region.capture(result._handle, *handles)  # pyright: ignore[reportPrivateUsage]
+        return result
+
+    return run
 
 
 def _backward_mode(name: str, value: object, optional: _bool = False) -> None:

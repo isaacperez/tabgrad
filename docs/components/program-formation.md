@@ -216,6 +216,35 @@ backing. Canonicalization still selects one storage slot. Current family F,
 input/save R and request Q pins are numeric retention obligations; C controls
 are checked outside formation and do not change numerical slot/use counts.
 
+## Bind a resident forward
+
+The private [managed forward](../architecture/reusable-programs.md#private-managed-resident-forward)
+has an independent session table with the same 16-entry and 2 MiB logical
+limits as ordinary reuse. Charge the definition in full plus six fixed words
+and one slot word per input role. A hit moves the entry to the newest end.
+An oversized discovery leaves the working set intact. Session close and
+observed connection retirement drop the tables. An in-flight request keeps
+its own references until drain.
+
+Only distinct whole-storage, untracked, contiguous WebGPU values with current
+resident allocations on this session qualify. Views, unresolved or failed
+writers, pending requests and an unavailable connection leave demand with
+ordinary execution. The session checks declaration identity and recording
+mode, then compares each role with its slot's shape, dtype, device, layout and
+provenance. The connection fixes capabilities. A miss runs the whole ordinary
+sequence. The runtime can install the role-to-slot mapping only after successful
+execution with exactly those resident bindings. A failed discovery installs
+no direct variant.
+
+A hit makes one frozen `ProgramCallRecord` with the terminal operation's
+provenance and one dependency per role. Its fresh association contains only
+the current inputs and the fresh output. The immutable program still describes
+every intermediate and numerical use, including repeated uses of one role.
+The runtime pins the result and runs the same ordered preparation and execution
+request used by observation. Only successful materialization releases producer
+edges. Failure closes the unpublished output and preserves the original
+program context and drain ownership. Execution errors cannot trigger replay.
+
 ## Execution, failure and lifetime remain with their owners
 
 Formation does not load a backend, execute kernels, read back data or advance a
