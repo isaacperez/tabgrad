@@ -33,6 +33,35 @@ function projectionSum(session, count, projections) {
   return result;
 }
 
+test("a control capture during derivative dispatch cannot spend planned GPU owners", async context => {
+  const gate = deferred();
+  const session = createConnectedRuntimeSession(new WebGpuBackend(executionDevice({ completion: () => gate.promise })));
+  try {
+    const scalar = (requiresGrad = false) => gpu(session, [1], { shape: [], requiresGrad });
+    const input = scalar(), pending = scalar();
+    pending.copy_(input.add(input));
+    const leaves = Array.from({ length: 8 }, () => scalar(true));
+    const loss = leaves.reduce((left, right) => left.mul(right));
+    // Fifteen selected nodes and eight effects. The pending copy is unrelated.
+    const reservation = (15 * 20 + 8 * 10 + 10) * 9;
+    context.mock.method(console, "warn", () => {});
+    const padding = session.sgd(Array(65536 - liveOwners(session) - reservation - 1).fill(leaves[0]));
+    const noGrad = session.noGrad.bind(session);
+    let rejection;
+    context.mock.method(session, "noGrad", callback => {
+      try { pending.sum(); } catch (error) { rejection = error; }
+      return noGrad(callback);
+    }, { times: 1 });
+    loss.backward();
+    assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 9);
+    gate.resolve();
+    await completeRuntimeSession(session);
+    padding.close();
+  } finally { gate.resolve(); await session.close(); }
+  assert.equal(liveOwners(session), 0);
+});
+
 test("warm GPU backward protects remaining acquisitions from deferred projection pins", async context => {
   const gate = deferred();
   let hold = false;

@@ -305,9 +305,12 @@ applies to checked update admissions and optional retention on both devices.
    bound](../components/derivative-history.md#costs-and-extension-boundary)
    from the available capacity. Only the surplus is available for optional
    pins and independent admissions during construction. A planned capture
-   or gradient write draws on the plan itself. A competing admission during
-   request progress must fit the surplus. Charge before releasing replaced
-   owners and never replenish this surplus from intermediate retirements.
+   or gradient write draws on the plan itself. The recipe identifies that
+   work explicitly, independent of queue progress. A nested derivative can
+   use its own admitted bound during publication. Unrelated calls from
+   mutable dispatch and replays of a recipe callback compete for surplus.
+   Charge before releasing replaced owners and never replenish this
+   surplus from intermediate retirements.
    Nested reservations reduce it too. Returning or throwing from the outer
    construction discards the unused allowance. Owners that survived are
    already in the live counts.

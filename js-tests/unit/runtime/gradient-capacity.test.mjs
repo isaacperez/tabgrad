@@ -60,6 +60,42 @@ function captureOwners(session) {
   return { backend, ledger };
 }
 
+test("a nested functional gradient pays once for captures of the publishing seed", async context => {
+  // The pending writer has 18 live owners at the callback. The selected
+  // multiplication and leaf request (40 + 4 + 10) * 2 more.
+  for (const owners of [125, 126]) {
+    let gradient, rejection, replay;
+    const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+      forceVariant: "scalar", updateLimits: { owners },
+      beforeCopyPublication() {
+        try { [gradient] = session.grad(root, [x], seed); } catch (error) { rejection = error; }
+      } });
+    const x = session.tensor([1], { shape: [], requiresGrad: true });
+    const source = session.tensor([2], { shape: [] }), seed = session.tensor([0], { shape: [] });
+    const root = x.mul(source);
+    const noGrad = session.noGrad.bind(session);
+    context.mock.method(session, "noGrad", callback => {
+      const first = noGrad(callback);
+      try { noGrad(callback); } catch (error) { replay = error; }
+      return first;
+    }, { times: 1 });
+    try {
+      seed.copy_(source);
+      if (owners === 125) {
+        assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
+        assert.equal(rejection.details.additionalOwners, 108);
+        assert.equal(session.diagnostics().liveSavedValues, 1);
+      } else {
+        assert.equal(rejection, undefined);
+        assert.equal(replay?.code, "RESOURCE_EXHAUSTED", "replaying a contribution needs its own capacity");
+        assert.equal(session.diagnostics().liveSavedValues, 0);
+        assert.deepEqual([...await gradient.toArray()], [4]);
+      }
+    } finally { await session.close(); }
+    assertRetired(session);
+  }
+});
+
 const dispatchGuards = [
   "add", "mul", "view", "close", "session-noGrad", "session-tensor",
   "own-noGrad", "own-tensor", "tensor-then", "object-then", "proxy-parent",
