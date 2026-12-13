@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createConnectedRuntimeSession, completeRuntimeSession } from "../../../dist/runtime/runtime.js";
-import { getTestRuntimeOwnership, getTestTensorVersion } from "../../../dist/testing.js";
+import { getTestRuntimeOwnership, getTestRuntimeSemanticOwnership, getTestTensorVersion } from "../../../dist/testing.js";
 import { WebGpuBackend } from "../../../dist/backends/webgpu/webgpu-backend.js";
 import { executionDevice, deferred } from "./helpers/webgpu-device.mjs";
 import { createWebGpuRuntimeSession, prepareRuntimeSession } from "../../../dist/runtime/runtime.js";
@@ -9,6 +9,103 @@ import { RuntimeFixtureServer } from "../../fixtures/runtime-fixture-server.mjs"
 import { fileURLToPath } from "node:url";
 
 const gpu = (session, data, options = {}) => session.tensor(data, { device: "webgpu", ...options });
+
+function liveOwners(session) {
+  const semantic = getTestRuntimeSemanticOwnership(session), numerical = getTestRuntimeOwnership(session);
+  return semantic.identityReferences + numerical.valueReferences + numerical.derivativeReferences
+    + numerical.controlReferences + session.diagnostics().liveRequestLeases + numerical.undeliveredEffects
+    + semantic.optimizerRegistrations + semantic.optimizerCaptureScopes;
+}
+
+function projectionSum(session, count, projections) {
+  let sum;
+  for (let i = 0; i < count; i++) {
+    const input = gpu(session, [1, 1], { requiresGrad: true }), root = input.sum();
+    const [projection] = session.grad(root, [input]);
+    projections.push(projection);
+    input.close(); root.close();
+    const next = sum === undefined ? projection : sum.add(projection);
+    if (i > 1) sum.close();
+    sum = next;
+  }
+  const result = sum.sum();
+  sum.close();
+  return result;
+}
+
+test("a control capture during derivative dispatch cannot spend planned GPU owners", async context => {
+  const gate = deferred();
+  const session = createConnectedRuntimeSession(new WebGpuBackend(executionDevice({ completion: () => gate.promise })));
+  try {
+    const scalar = (requiresGrad = false) => gpu(session, [1], { shape: [], requiresGrad });
+    const input = scalar(), pending = scalar();
+    pending.copy_(input.add(input));
+    const leaves = Array.from({ length: 8 }, () => scalar(true));
+    const loss = leaves.reduce((left, right) => left.mul(right));
+    // Fifteen selected nodes and eight effects. The pending copy is unrelated.
+    const reservation = (15 * 20 + 8 * 10 + 10) * 9;
+    context.mock.method(console, "warn", () => {});
+    const padding = session.sgd(Array(65536 - liveOwners(session) - reservation - 1).fill(leaves[0]));
+    const noGrad = session.noGrad.bind(session);
+    let rejection;
+    context.mock.method(session, "noGrad", callback => {
+      try { pending.sum(); } catch (error) { rejection = error; }
+      return noGrad(callback);
+    }, { times: 1 });
+    loss.backward();
+    assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 9);
+    gate.resolve();
+    await completeRuntimeSession(session);
+    padding.close();
+  } finally { gate.resolve(); await session.close(); }
+  assert.equal(liveOwners(session), 0);
+});
+
+test("warm GPU backward protects remaining acquisitions from deferred projection pins", async context => {
+  const gate = deferred();
+  let hold = false;
+  const session = createConnectedRuntimeSession(new WebGpuBackend(executionDevice({
+    completion: () => hold ? gate.promise : Promise.resolve(),
+  })));
+  try {
+    const projections = [], one = gpu(session, [1], { shape: [] });
+    const warm = projectionSum(session, 3, projections), product = warm.mul(one);
+    await product.toArray();
+    product.close(); warm.close();
+    for (const p of projections.splice(0)) p.close();
+    const leaves = Array.from({ length: 4 }, () => gpu(session, [1], { shape: [], requiresGrad: true }));
+    const factor = projectionSum(session, 1500, projections);
+    let root = leaves[0];
+    for (const input of [...leaves.slice(1), factor, one]) {
+      const next = root.mul(input);
+      if (root !== leaves[0]) root.close();
+      root = next;
+    }
+    factor.close();
+    // Nine tracked nodes, four receivers. Thousands of untracked producers
+    // can enter materialization as soon as the first leaf is acquired.
+    const reservation = 1150;
+    const free = 65536 - liveOwners(session) - reservation;
+    context.mock.method(console, "warn", () => {});
+    const extra = session.sgd(Array(free).fill(leaves[0]), { lr: 0.1 });
+    assert.throws(() => root.backward(), { code: "RESOURCE_EXHAUSTED" });
+    assert.ok(leaves.every(leaf => leaf.grad === null));
+    extra.close();
+    const fit = session.sgd(Array(free - 1).fill(leaves[0]), { lr: 0.1 });
+    assert.equal(liveOwners(session), 65536 - reservation);
+    hold = true;
+    root.backward();
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 4);
+    assert.ok(liveOwners(session) <= 65536, "optional pins spent the remaining backward reservation");
+    gate.resolve();
+    await completeRuntimeSession(session);
+    fit.close();
+    assert.ok(leaves.every(leaf => leaf.grad !== null));
+  } finally { gate.resolve(); await session.close(); }
+  assert.equal(liveOwners(session), 0);
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});
 
 // The device double copies stored bytes and controls completion; it executes no shaders.
 test("GPU leaf acquisition preserves stored seed bits and an independent canonical slot", async () => {

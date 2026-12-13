@@ -215,6 +215,9 @@ class MaterializationTable {
 }
 
 /** Fixed production update capacities; smaller test capacities exercise the same admission. */
+type CaptureAdmission = "independent" | "contribution";
+type UpdateAdmission = CaptureAdmission | "derivative" | "effect";
+
 interface UpdateLimits {
   readonly pendingCopies: number;
   readonly owners: number;
@@ -930,6 +933,8 @@ export class RuntimeSession {
   #valueReferences = 0;
   #liveBackingBytes = 0;
   #pendingCopies = 0;
+  #unpublishedEffects = 0;
+  #gradientSurplus = Infinity;
   #copyCompletion: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
   readonly #updateLimits: UpdateLimits;
   readonly #beforeCopyPublication: (() => void) | undefined;
@@ -1253,7 +1258,7 @@ export class RuntimeSession {
   #optimizerUpdate(parameter: TensorState, gradient: TensorIdentity, alphaBits: number): void {
     const inputs = [parameter.value, gradient.value];
     const dtype = this.#requireComputation(inputs, COEFFICIENT_ADD_OPERATION);
-    this.#checkCapturedAdmission(inputs, parameter.shape);
+    this.#checkCapturedAdmission("independent", inputs, parameter.shape);
     const result = this.#recordOperation({
       record: new OperationRecord(COEFFICIENT_ADD_OPERATION, inputs, alphaBits),
       outputMetadata: { shape: inputs[0]!.shape, dtype, device: inputs[0]!.device, layout: inputs[0]!.layout },
@@ -1349,7 +1354,7 @@ export class RuntimeSession {
     assertTensorOpen(state);
     if (state.session !== this) throw new TabgradError("DIFFERENT_SESSION", "The condition must belong to this session.");
     const captured = state.value;
-    this.#checkCapturedAdmission([captured]);
+    this.#checkCapturedAdmission("independent", [captured]);
     const backend = this.#selectBackend(captured.device, "where-coordinates");
     this.#retainValue(captured);
     if (synchronous) {
@@ -1536,7 +1541,17 @@ export class RuntimeSession {
   /** Return lazy first-order gradients without automatic leaf accumulation. */
   grad(output: Tensor, inputs: readonly Tensor[], gradient?: Tensor): Tensor[] {
     const argumentCount = arguments.length;
-    return withTensorFinalizerScope(() => this.#gradImpl(output, inputs, gradient, argumentCount));
+    return this.#withGradientScope(() => this.#gradImpl(output, inputs, gradient, argumentCount));
+  }
+
+  #withGradientScope<T>(callback: () => T): T {
+    const outermost = this.#gradientSurplus === Infinity;
+    try { return withTensorFinalizerScope(callback); }
+    finally {
+      // Nested calls can leave live owners behind. Only the outer call
+      // releases unspent headroom, including on a failed prefix.
+      if (outermost) this.#gradientSurplus = Infinity;
+    }
   }
 
   #gradImpl(output: Tensor, inputs: readonly Tensor[], gradient: Tensor | undefined, argumentCount: number): Tensor[] {
@@ -1636,7 +1651,7 @@ export class RuntimeSession {
     this.#requireComputation(inputs, definition);
     const outputMetadata = { dtype: target, shape: source.shape, device: source.device, layout: source.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, source.shape, 0, target);
+    this.#checkCapturedAdmission("contribution", inputs, source.shape, 0, target);
     return this.#recordOperation({ record: new OperationRecord(definition, inputs), outputMetadata });
   }
 
@@ -1682,7 +1697,7 @@ export class RuntimeSession {
   }
 
   #backward(result: TensorState, seedHandle: unknown, options: unknown): void {
-    withTensorFinalizerScope(() => this.#backwardImpl(result, seedHandle, options));
+    this.#withGradientScope(() => this.#backwardImpl(result, seedHandle, options));
   }
 
   #backwardImpl(result: TensorState, seedHandle: unknown, options: unknown): void {
@@ -1800,7 +1815,7 @@ export class RuntimeSession {
         : this.#isolatedGpuGradientPlan(plan, destinations, result, effects);
       if (isolated) additionalOwners = refinedOwners;
     }
-    this.#checkUpdateCapacity(additionalOwners, additionalBytes);
+    this.#checkUpdateCapacity(additionalOwners, additionalBytes, "derivative");
   }
 
   #isolatedGpuGradientPlan(plan: DerivativePlan<TensorValue>, destinations: ReadonlySet<TensorIdentity>,
@@ -1905,6 +1920,38 @@ export class RuntimeSession {
     return this.#expose(identity);
   }
 
+  #noGradContribution<T>(operation: (admission: CaptureAdmission) => T): T {
+    // A replacement noGrad can retain or repeat the supplied callback.
+    // The recipe pays for just one synchronous call.
+    let admission: CaptureAdmission = "contribution";
+    try {
+      return this.noGrad(() => {
+        const current = admission;
+        admission = "independent";
+        return operation(current);
+      });
+    } finally { admission = "independent"; }
+  }
+
+  // Only the operation selected by the derivative recipe can draw on its
+  // reservation. Preserve mutable dispatch without lending the reservation
+  // to unrelated calls made by an override or by a publication callback.
+  #derivativeBinary(name: "mul" | "add", left: Tensor, right: Tensor): Tensor {
+    return this.#noGradContribution(admission => {
+      const method = left[name];
+      if (method !== canonicalTensorMethods[name]) return Reflect.apply(method, left, [right]);
+      return this.#binary(DEFAULT_BINARY_OPERATIONS[name], requireTensorState(left), right, admission);
+    });
+  }
+
+  #derivativeView(value: Tensor, shape: readonly number[]): Tensor {
+    return this.#noGradContribution(admission => {
+      const method = value.view;
+      if (method !== canonicalTensorMethods.view) return Reflect.apply(method, value, [shape]);
+      return this.#view(requireTensorState(value), shape, admission);
+    });
+  }
+
   #derivativeOperations(device: TensorDevice = "cpu") {
     return {
       shape: (value: Tensor) => requireTensorState(value).shape,
@@ -1917,23 +1964,24 @@ export class RuntimeSession {
       clone: (value: Tensor, shape: readonly number[]) => this.#cloneDerivative(value, shape),
       rebase: (value: Tensor, shape: readonly number[]) => this.#rebaseDerivative(value, shape),
       add: (left: Tensor, right: Tensor) => this.#combineIncoming(left, right),
-      mul: (left: Tensor, right: Tensor) => this.noGrad(() => left.mul(right)),
+      mul: (left: Tensor, right: Tensor) => this.#derivativeBinary("mul", left, right),
       selectMask: (mask: Tensor, incoming: Tensor, whenTrue: boolean) => {
         const seed = requireTensorState(incoming).value;
         if (!isGradientDType(seed.dtype)) throw new TabgradError("UNSUPPORTED_GRADIENT", "Selection requires a floating gradient.");
         const kind = `where-${whenTrue ? "then" : "else"}-gradient-${MASK_GRADIENT_SUFFIX[seed.dtype]}` as const;
-        return this.#recordOperation(this.#admitSelection(maskGradientOperations.get(kind)!, [requireTensorState(mask).value, seed]));
+        return this.#recordOperation(this.#admitSelection(maskGradientOperations.get(kind)!,
+          [requireTensorState(mask).value, seed], "contribution"));
       },
       indexSelectionGradient: (incoming: Tensor, indices: Tensor, shape: readonly number[], axis: number) =>
         this.#indexSelectionGradient(incoming, indices, shape, axis),
-      matmul: (left: Tensor, right: Tensor, transpose: "left" | "right") => this.noGrad(() => this.#binary(
+      matmul: (left: Tensor, right: Tensor, transpose: "left" | "right") => this.#noGradContribution(admission => this.#binary(
         transpose === "left" ? MATMUL_LEFT_TRANSPOSED_OPERATION : MATMUL_RIGHT_TRANSPOSED_OPERATION,
-        requireTensorState(left), right,
+        requireTensorState(left), right, admission,
       )),
-      view: (value: Tensor, shape: readonly number[]) => this.noGrad(() => value.view(shape)),
+      view: (value: Tensor, shape: readonly number[]) => this.#derivativeView(value, shape),
       pass: (value: Tensor, shape: readonly number[]) => {
         const state = requireTensorState(value);
-        if (!equalTensorShapes(state.shape, shape)) return this.noGrad(() => value.view(shape));
+        if (!equalTensorShapes(state.shape, shape)) return this.#derivativeView(value, shape);
         const source = state.identity;
         const result = this.#detachedAlias(source, false, true);
         const identity = requireTensorState(result).identity;
@@ -1956,14 +2004,14 @@ export class RuntimeSession {
     const definition = rule === "pytorch" && isGradientDType(state.value.dtype)
       ? orderedReceivingOperations[state.value.dtype] : RECEIVE_OPERATION;
     const dtype = this.#requireComputation(inputs, definition);
-    this.#checkCapturedAdmission(inputs, projection.shape, 0, dtype);
+    this.#checkCapturedAdmission("contribution", inputs, projection.shape, 0, dtype);
     const base = this.#recordOperation({ record: new OperationRecord(definition, inputs),
       outputMetadata: { shape: projection.shape, dtype, device: state.value.device, layout: state.value.layout } });
     if (equalTensorShapes(projection.shape, projection.originalShape)) return base;
     // Scalars are plain; non-scalar rank restoration has a fresh no-grad base.
     let result: Tensor | undefined, failures: unknown[] | undefined;
     try { result = projection.originalShape.length === 0 ? this.#cloneDerivative(base, [])
-      : this.noGrad(() => base.view(projection.originalShape)); }
+      : this.#derivativeView(base, projection.originalShape); }
     catch (error) { failures = [error]; }
     try { base.close(); }
     catch (error) { (failures ??= []).push(error); }
@@ -1995,7 +2043,7 @@ export class RuntimeSession {
     const cloned = this.#cloneDerivative(value, count === 0 ? shape : [count], 1);
     if (count === 0) return cloned;
     let result: Tensor | undefined, failures: unknown[] | undefined;
-    try { result = this.noGrad(() => cloned.view(shape)); }
+    try { result = this.#derivativeView(cloned, shape); }
     catch (error) { failures = [error]; }
     try { cloned.close(); }
     catch (error) { (failures ??= []).push(error); }
@@ -2023,7 +2071,7 @@ export class RuntimeSession {
     }
     const source = requireTensorState(left).identity;
     const reusable = this.#canAcquireIncoming(source) && source.family.identities === 1;
-    const result = this.noGrad(() => left.add(right));
+    const result = this.#derivativeBinary("add", left, right);
     if (reusable) {
       const identity = requireTensorState(result).identity;
       identity.family.version = source.family.version + 1;
@@ -2062,14 +2110,14 @@ export class RuntimeSession {
     const prior = owner.gradient;
     if (prior !== null && owner.trueLeaf) {
       const state = new TensorState(this, prior, (state) => this.#resolveHistory(state));
-      const next = this.noGrad(() => this.#binary(ADD_OPERATION, state, incoming));
-      try { this.noGrad(() => this.#write(state, next, "gradient")); }
+      const next = this.#noGradContribution(admission => this.#binary(ADD_OPERATION, state, incoming, admission));
+      try { this.#noGradContribution(admission => this.#write(state, next, "gradient", admission)); }
       finally { next.close(); }
       return;
     }
     if (prior !== null) {
       const state = new TensorState(this, prior, (state) => this.#resolveHistory(state));
-      acquired = this.noGrad(() => this.#binary(ADD_OPERATION, state, incoming));
+      acquired = this.#noGradContribution(admission => this.#binary(ADD_OPERATION, state, incoming, admission));
     } else if (share) {
       acquired = this.#detachedAlias(requireTensorState(incoming).identity, true);
     } else {
@@ -2187,7 +2235,8 @@ export class RuntimeSession {
     this.#write(destination, sourceHandle, "copy");
   }
 
-  #write(destination: TensorState, sourceHandle: unknown, kind: "copy" | "scalar-fill" | "gradient"): void {
+  #write(destination: TensorState, sourceHandle: unknown, kind: "copy" | "scalar-fill" | "gradient",
+    admission: CaptureAdmission = "independent"): void {
     assertTensorOpen(destination);
     const source = requireTensorState(sourceHandle);
     assertTensorOpen(source);
@@ -2223,14 +2272,30 @@ export class RuntimeSession {
     const sourceValue = source.value;
     const captured = versionOnly && tensorElementCount(destination.shape) > 1 ? previous : sourceValue;
     const prerequisites = captureWriterOutcomes([previous.outcomes, destination.identity.controls, sourceValue.outcomes]);
-    this.#checkUpdateCapacity(9 + prerequisites.length * 2);
+    const base = this.#familyBase(destination.identity);
+    const previousHistory = base.entry;
+    const tracked = this.#recording && (destination.requiresGrad || source.requiresGrad);
+    // New family and source pins, writer, request, possible failure. A
+    // fresh snapshot also retains its own unresolved controls.
+    const sourceControls = captured.references === 0 && captured.outcomes.length !== 0
+      ? captureWriterOutcomes([captured.outcomes]).length : 0;
+    let owners = 5 + prerequisites.length + sourceControls;
+    if (tracked) {
+      // Copy entry, new writer, prior controls, old destination edge and
+      // source edge with a possible first leaf-owner acquisition.
+      owners += 2 + prerequisites.length + Number(previousHistory !== null) + (source.requiresGrad ? 2 : 0);
+      if (destination.isView) owners += 3; // Rebased entry, base edge and new writer.
+      if (source.isView && source.requiresGrad && source.historyVersion !== source.family.version) {
+        owners += 3 + prerequisites.length; // Resolve the stale source before recording the copy.
+      }
+    }
+    this.#checkUpdateCapacity(Math.max(9 + prerequisites.length * 2, owners), 0,
+      admission === "contribution" ? "contribution" : "effect");
     if (this.#pendingCopies >= this.#updateLimits.pendingCopies || destination.family.version >= Number.MAX_SAFE_INTEGER) {
       throw new TabgradError("RESOURCE_EXHAUSTED", "Persistent copy admission exceeds its pending-count or version capacity.");
     }
     const outcome = this.#writers.create();
-    const base = this.#familyBase(destination.identity);
-    const previousHistory = base.entry;
-    const history = this.#recording && (destination.requiresGrad || source.requiresGrad)
+    const history = tracked
       ? this.#history.record(base.shape, destination.isView ? COPY_SLICES_DERIVATIVE : COPY_DERIVATIVE, [previousHistory, source.history], [previous, captured], [outcome])
       : previousHistory;
     const next = new TensorValue({ ...previous, shape: previous.shape }, null, versionOnly ? previous.storage : captured.storage);
@@ -2281,15 +2346,28 @@ export class RuntimeSession {
       + this.#requestLeases + this.#undeliveredEffects.size + this.#optimizers.size + this.#optimizerCaptures.size;
   }
 
-  #checkUpdateCapacity(additionalOwners: number, additionalBytes = 0): void {
+  #availableUpdateOwners(owners: number, kind: UpdateAdmission = "independent"): number {
+    // FIFO publication installs a sticky mutation barrier on first failure.
+    // All successors then share that error. Successful but undrained work
+    // still owns its lease, but can no longer publish a failure.
+    const failure = kind === "independent" && this.#unpublishedEffects !== 0 && this.#mutationFailure === undefined ? 1 : 0;
+    const remaining = this.#updateLimits.owners - owners - failure;
+    return kind === "contribution" ? remaining : Math.min(remaining, this.#gradientSurplus);
+  }
+
+  #checkUpdateCapacity(additionalOwners: number, additionalBytes = 0, kind: UpdateAdmission = "independent"): void {
     const owners = this.#updateOwnerCount();
-    if (owners + additionalOwners > this.#updateLimits.owners || this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes) {
+    const available = this.#availableUpdateOwners(owners, kind);
+    if (additionalOwners > available || this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes) {
       throw new TabgradError("RESOURCE_EXHAUSTED", "Persistent update captures exceed the session capacity.", {
         capacityDomain: this.#liveBackingBytes + additionalBytes > this.#updateLimits.backingBytes ? "update-backing" : "update-owners",
         phase: "admission",
         owners, additionalOwners, maximumOwners: this.#updateLimits.owners,
         backingBytes: this.#liveBackingBytes, additionalBytes, maximumBackingBytes: this.#updateLimits.backingBytes,
       });
+    }
+    if (kind === "derivative" || (kind !== "contribution" && this.#gradientSurplus !== Infinity)) {
+      this.#gradientSurplus = available - additionalOwners;
     }
   }
 
@@ -2306,12 +2384,12 @@ export class RuntimeSession {
   }
 
   *#copyEffect(source: TensorValue, prerequisites: readonly WriterOutcome[], outcome: WriterOutcome): Generator<ExecutionStep, void, unknown> {
-    const priorFailure = failedWriterOutcome(prerequisites) ?? this.#mutationFailure;
-    if (priorFailure !== undefined) {
-      outcome.state = { kind: "failure", failure: priorFailure };
-      return;
-    }
     try {
+      const priorFailure = failedWriterOutcome(prerequisites) ?? this.#mutationFailure;
+      if (priorFailure !== undefined) {
+        outcome.state = { kind: "failure", failure: priorFailure };
+        return;
+      }
       const formed = this.#formProgram(source);
       const backend = this.#backendFor(source.device, "copy_");
       if (this.#materializations.get(source)?.kind !== "host") {
@@ -2326,6 +2404,8 @@ export class RuntimeSession {
       outcome.state = { kind: "failure", failure };
       this.#undeliveredEffects.add(failure);
       this.#mutationFailure ??= failure;
+    } finally {
+      this.#unpublishedEffects -= 1;
     }
   }
 
@@ -2350,12 +2430,13 @@ export class RuntimeSession {
     throwCleanupFailures(failures.map((failure) => failure.error), "Runtime effects failed.");
   }
 
-  #checkCapturedAdmission(values: readonly TensorValue[], shape?: readonly number[], extraOwners = 0, dtype: TensorDType = "float32"): void {
+  #checkCapturedAdmission(admission: CaptureAdmission, values: readonly TensorValue[], shape?: readonly number[],
+    extraOwners = 0, dtype: TensorDType = "float32"): void {
     if (this.#writers.references === 0) return;
     const outcomes = captureWriterOutcomes(values.map(value => value.outcomes));
     if (outcomes.length !== 0) {
       this.#checkUpdateCapacity(capturedAdmissionOwners(values.length, extraOwners) * (outcomes.length + 1),
-        shape === undefined ? 0 : tensorByteLength(dtype, tensorElementCount(shape)));
+        shape === undefined ? 0 : tensorByteLength(dtype, tensorElementCount(shape)), admission);
     }
   }
 
@@ -2368,7 +2449,7 @@ export class RuntimeSession {
     }
     this.#requireBackendComputation(source.value, definition);
     const admitted = definition.admit(source.value);
-    this.#checkCapturedAdmission(admitted.record.inputs, admitted.outputMetadata.shape);
+    this.#checkCapturedAdmission("independent", admitted.record.inputs, admitted.outputMetadata.shape);
     const history = !this.#recording || !source.requiresGrad || definition.derivative === undefined ? null
       : this.#history.record(admitted.outputMetadata.shape, definition.derivative, [source.history], admitted.record.inputs);
     return this.#recordOperation(admitted, history);
@@ -2386,7 +2467,7 @@ export class RuntimeSession {
     const dtype = this.#requireComputation(inputs, definition);
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, shape);
+    this.#checkCapturedAdmission("independent", inputs, shape);
     return this.#recordOperation({ record: new OperationRecord(definition, inputs, undefined, undefined, reduction), outputMetadata });
   }
 
@@ -2411,7 +2492,7 @@ export class RuntimeSession {
     const dtype = this.#requireComputation(inputs, definition);
     const outputMetadata = { shape, dtype, device: value.device, layout: value.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, shape, 0, dtype);
+    this.#checkCapturedAdmission("independent", inputs, shape, 0, dtype);
     const history = this.#recording && source.requiresGrad
       ? this.#history.record(shape, new IndexSelectionDerivative(axis), [source.history, null], inputs, [], dtype) : null;
     return this.#recordOperation({
@@ -2428,7 +2509,7 @@ export class RuntimeSession {
     const dtype = this.#requireComputation(inputs, definition);
     const outputMetadata = { shape, dtype, device: seed.device, layout: seed.layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, shape, 0, dtype);
+    this.#checkCapturedAdmission("contribution", inputs, shape, 0, dtype);
     return this.#recordOperation({
       record: new OperationRecord(definition, inputs, undefined, undefined, undefined, axis), outputMetadata,
     });
@@ -2438,13 +2519,13 @@ export class RuntimeSession {
     const state = requireTensorState(source);
     const count = tensorElementCount(shape);
     if (count === 1) {
-      const result = this.noGrad(() => source.view(shape));
+      const result = this.#derivativeView(source, shape);
       requireTensorState(result).identity.incomingDense = shape.length === 0;
       requireTensorState(result).identity.incomingZeroStride = shape.length !== 0;
       return result;
     }
     const family = state.identity.acquisitionFamily ?? state.family;
-    this.#checkCapturedAdmission([state.value], shape, 4);
+    this.#checkCapturedAdmission("contribution", [state.value], shape, 4);
     // Metadata-only projection; ordinary execution still consumes dense values.
     const metadata = new TensorValue({ ...state.value, shape }, null, state.value.storage);
     metadata.references = 0;
@@ -2488,7 +2569,7 @@ export class RuntimeSession {
     }
     const inputs = [value];
     const dtype = this.#requireComputation(inputs, EXPAND_OPERATION);
-    this.#checkCapturedAdmission(inputs, shape);
+    this.#checkCapturedAdmission("independent", inputs, shape);
     const result = this.#recordOperation({
       record: new OperationRecord(EXPAND_OPERATION, inputs),
       outputMetadata: { shape, dtype, device: value.device, layout: value.layout },
@@ -2497,7 +2578,8 @@ export class RuntimeSession {
     return result;
   }
 
-  #admitSelection(definition: SelectionOperation, inputs: readonly TensorValue[]): AdmittedOperation & { readonly broadcast: BroadcastGeometry } {
+  #admitSelection(definition: SelectionOperation, inputs: readonly TensorValue[],
+    admission: CaptureAdmission = "independent"): AdmittedOperation & { readonly broadcast: BroadcastGeometry } {
     const { device, layout } = inputs[0]!;
     for (const input of inputs) {
       if (input.device !== device) throw new TabgradError("UNSUPPORTED_DEVICE", "Selection inputs must use the same device.");
@@ -2513,7 +2595,7 @@ export class RuntimeSession {
     }
     const outputMetadata = { shape: broadcast.shape, dtype, device, layout };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission(inputs, broadcast.shape, 0, dtype);
+    this.#checkCapturedAdmission(admission, inputs, broadcast.shape, 0, dtype);
     return { broadcast, record: new OperationRecord(definition, inputs), outputMetadata };
   }
 
@@ -2528,7 +2610,8 @@ export class RuntimeSession {
     }
   }
 
-  #binary(definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown): Tensor {
+  #binary(definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown,
+    admission: CaptureAdmission = "independent"): Tensor {
     this.#assertOpen();
     const admitted = definition.admit(this, left, rightHandle);
     definition = admitted.record.definition;
@@ -2538,7 +2621,7 @@ export class RuntimeSession {
       this.#checkOutputCapacity(definition, admitted.outputMetadata);
     }
     const right = requireTensorState(rightHandle);
-    this.#checkCapturedAdmission(admitted.record.inputs, admitted.outputMetadata.shape);
+    this.#checkCapturedAdmission(admission, admitted.record.inputs, admitted.outputMetadata.shape);
     let history: DerivativeNode<TensorValue> | null = null;
     if (this.#recording && (left.requiresGrad || right.requiresGrad) && definition.derivative !== null) {
       if (definition.derivative === undefined) throw new TabgradError("UNSUPPORTED_GRADIENT", "This tensor signature has no derivative.");
@@ -2565,7 +2648,7 @@ export class RuntimeSession {
     const dtype = this.#requireComputation([input], definition);
     const outputMetadata = { dtype, shape: input.shape, layout: input.layout, device: input.device };
     this.#checkOutputCapacity(definition, outputMetadata);
-    this.#checkCapturedAdmission([input], input.shape, 0, dtype);
+    this.#checkCapturedAdmission("independent", [input], input.shape, 0, dtype);
     return this.#recordOperation({ record: new OperationRecord(definition, [input], undefined, undefined, undefined, undefined, words), outputMetadata });
   }
 
@@ -2579,12 +2662,12 @@ export class RuntimeSession {
     return this.#createHandle(result, history);
   }
 
-  #view(source: TensorState, shape: unknown): Tensor {
+  #view(source: TensorState, shape: unknown, admission: CaptureAdmission = "independent"): Tensor {
     const metadata = VIEW_OPERATION.admit(source, shape);
     const backend = this.#backendFor(source.value.device, "view");
     if (source.requiresGrad) this.#requireGradients(backend, "view", source.value.dtype);
     const captured = source.value;
-    this.#checkCapturedAdmission([captured], undefined, 4);
+    this.#checkCapturedAdmission(admission, [captured], undefined, 4);
     const value = new TensorValue(metadata, null, captured.storage);
     value.references = 0;
     value.versionCounter = source.family.versionCounter;
@@ -2625,7 +2708,7 @@ export class RuntimeSession {
   #observe(state: TensorState, format: ObservationFormat): Promise<TensorObservation> {
     this.#assertOpen();
     const captured = state.value;
-    this.#checkCapturedAdmission([captured]);
+    this.#checkCapturedAdmission("independent", [captured]);
     this.#retainValue(captured);
     return this.#enqueue(this.#observation(captured, format), () => this.#releaseValue(captured)).asPromise();
   }
@@ -2683,7 +2766,7 @@ export class RuntimeSession {
       }
     }
     const captured = state.value;
-    this.#checkCapturedAdmission([captured]);
+    this.#checkCapturedAdmission("independent", [captured]);
     this.#retainValue(captured);
     return this.#enqueue(this.#observation(captured, format), () => this.#releaseValue(captured)).read();
   }
@@ -3094,8 +3177,11 @@ export class RuntimeSession {
       const family = origin.projectionFamily?.deref();
       if (family === undefined || family.projectionIdentities === 0 || origin.projectionSource?.deref() !== family.current
         || family.projectionCache === origin) continue;
-      // Cache ownership is optional and uses the ordinary budget.
-      if (this.#updateOwnerCount() + 1 + captureWriterOutcomes([origin.outcomes]).length > this.#updateLimits.owners) continue;
+      // Charge overlap before releasing the old pin. A saved numerical
+      // dependency need not appear in the selected derivative graph.
+      const cost = 1 + captureWriterOutcomes([origin.outcomes]).length;
+      if (cost > this.#availableUpdateOwners(this.#updateOwnerCount())) continue;
+      this.#gradientSurplus -= cost;
       this.#retainValue(origin);
       const previous = family.projectionCache;
       family.projectionCache = origin;
@@ -3178,6 +3264,7 @@ export class RuntimeSession {
 
   #enqueueEffect(steps: Generator<ExecutionStep, void, unknown>, release: () => void,
     admit?: () => void): void {
+    this.#unpublishedEffects += 1;
     this.#enqueue(steps, release, admit).startAsyncProgress();
   }
 
@@ -3446,9 +3533,10 @@ export function inspectTensorVersionForTesting(handle: Tensor): number {
 }
 
 // Compare descriptors, never getters, after public argument normalization.
-// The eventual execution still uses ordinary public method dispatch.
-const canonicalTensorMethods = ["add", "mul", "view", "close"].map(
-  name => [name, Object.getOwnPropertyDescriptor(Tensor.prototype, name)!] as const);
+const canonicalTensorMethods = {
+  add: Tensor.prototype.add, mul: Tensor.prototype.mul, view: Tensor.prototype.view, close: Tensor.prototype.close,
+};
+const canonicalTensorEntries = Object.entries(canonicalTensorMethods);
 const canonicalSessionMethods = ["noGrad", "tensor"].map(
   name => [name, Object.getOwnPropertyDescriptor(RuntimeSession.prototype, name)!] as const);
 
@@ -3470,10 +3558,9 @@ function hasCanonicalRuntimeDispatch(session: RuntimeSession): boolean {
     if (Object.hasOwn(session, name) || actual === undefined
       || actual.value !== expected.value || actual.get !== expected.get || actual.set !== expected.set) return false;
   }
-  for (const [name, expected] of canonicalTensorMethods) {
+  for (const [name, expected] of canonicalTensorEntries) {
     const actual = Object.getOwnPropertyDescriptor(Tensor.prototype, name);
-    if (actual === undefined || actual.value !== expected.value
-      || actual.get !== expected.get || actual.set !== expected.set) return false;
+    if (actual === undefined || !Object.hasOwn(actual, "value") || actual.value !== expected) return false;
   }
   return true;
 }

@@ -145,7 +145,12 @@ requires an implicit seed, a fully selected graph of eligible operations and
 fresh, distinct leaf destinations. Existing gradients, retained nonleaf
 destinations, queued work or uncertain dispatch keep the full reservation.
 The [history component](../components/derivative-history.md#costs-and-extension-boundary)
-specifies the exact conditions. Byte and pending-effect limits remain independent.
+specifies the exact conditions. Both devices protect the admitted
+owner budget from optional cache pins until construction finishes. Replacing
+a tensor method can require extra capacity for control captures even if the
+replacement forwards to the original method. Checked
+acquisitions also account for [pending publication](memory-capacity.md#logical-reservation-remains-independent).
+Byte and pending-effect limits remain independent.
 
 On GPU, the association is installed when its mandatory effect is admitted;
 `.grad` access does not wait for numerical completion. Ordinary managed Python

@@ -121,9 +121,12 @@ physical obligations until ordinary completion and retirement allow release.
 Keep at most one optional dense expansion per family with retained projected
 identities. The cache is a pin to an ordinary numerical value, charged to the
 existing owner and backing-byte accounting; it is not another store, history
-or independent quota. Admit the optional pin only when the existing owner
-budget permits it. Required captures and their capacity checks still apply
-when that pin is omitted.
+or independent quota. A pin and its unresolved controls must fit the
+[uncommitted owner capacity](cpu-tensor-updates.md#protect-mandatory-ownership-until-publication)
+before releasing a previous pin. This check occurs at materialization,
+including after suspended preparation. A saved operand outside the selected
+derivative graph can demand an expansion here. Omitting the pin leaves
+required output retention and later capture checks intact.
 
 Reuse requires the same current scalar version and logical element count.
 Materializing another size replaces the optional cached value. A scalar write
