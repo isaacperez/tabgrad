@@ -330,6 +330,47 @@ assert torch._runtime_session.diagnostics().liveTensorHandles == 0
   }
 });
 
+test("private forward freezes only pure positional methods and leaves CPU graphs ordinary", async () => {
+  const { attachPython } = await import("../../../dist/python.js");
+  const interpreter = await getInterpreter();
+  const binding = await attachPython(interpreter);
+  try {
+    await binding.runPythonAsync(`
+import torch
+def check_private_forward():
+    assert "_resident_forward" not in torch.__all__
+    for invalid in [[], [(torch.Tensor.add, 0)], [(torch.Tensor.add, True)],
+                    [(torch.Tensor.mul, 2)], [(lambda x, y: x.add(y), 1)]]:
+        try:
+            torch._resident_forward(invalid)
+        except (TypeError, ValueError):
+            pass
+        else:
+            raise AssertionError("invalid forward declaration")
+    step = [torch.Tensor.add, 1]
+    region = torch._resident_forward([step, (torch.Tensor.mul, 1)])
+    step[0] = torch.Tensor.mul
+    x = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
+    y = torch.tensor([3.], dtype=torch.float32)
+    assert region(x, y).tolist() == [15.]
+    region(y, x).sum().backward()
+    assert x.grad.tolist() == [7.]
+    for args in [(x,), (x, y, x), (x, 1)]:
+        try:
+            region(*args)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError("invalid forward arguments")
+check_private_forward()
+`);
+  } finally {
+    await binding.close();
+    interpreter.runPython("[globals().pop(name, None) for name in ('torch', 'check_private_forward')]; None");
+  }
+});
+
+
 test("Python no_grad shares mode with joined asyncio and JavaScript across entries and closure", { timeout: 20_000 }, async () => {
   const { attachPython } = await import("../../../dist/python.js");
   const interpreter = await getInterpreter();

@@ -554,43 +554,46 @@ class Tensor:
             raise
 
 
-_ForwardOp: TypeAlias = Callable[[Tensor, Tensor], Tensor]
-_forward_ops = (Tensor.add, Tensor.mul, Tensor.matmul)
+_BinaryMethod: TypeAlias = Callable[[Tensor, Tensor], Tensor]
+_resident_methods = (Tensor.add, Tensor.mul, Tensor.matmul)
 
 
-# Called by managed scripts through the private module attribute.
+# A private entry point for managed scripts, outside the compatibility surface.
 def _resident_forward(  # pyright: ignore[reportUnusedFunction]
-    steps: Iterable[tuple[_ForwardOp, int]],
+    steps: Iterable[tuple[_BinaryMethod, int]],
 ) -> Callable[..., Tensor]:
-    """Bind a fixed pure chain to positions in each call's live tensor tuple."""
-    chain = tuple((method, role) for method, role in steps)
-    if not chain or any(
-        not any(method is allowed for allowed in _forward_ops)
-        or type(role) is not int
-        or role < 1
-        for method, role in chain
-    ):
-        raise TypeError("Expected fixed tensor methods and positive operand positions.")
-    roles = {role for _, role in chain}
-    if max(roles) != len(roles):
-        raise ValueError("Forward operand positions must be consecutive.")
-    arity = len(roles) + 1
+    """Declare a pure chain with input zero as its initial accumulator."""
+    positions = {0}
+    methods: list[tuple[_BinaryMethod, int]] = []
+    for method, position in steps:
+        if not any(method is known for known in _resident_methods):
+            raise TypeError("Expected a supported unbound tensor method.")
+        if type(position) is not int or position < 1:
+            raise TypeError("Expected a positive operand position.")
+        positions.add(position)
+        # Rebuild each pair so mutating the caller's sequence cannot change a hit.
+        methods.append((method, position))
+    arity = len(positions)
+    if not methods or max(positions) != arity - 1:
+        raise ValueError("A forward chain needs consecutive operand positions.")
+    chain = tuple(methods)
     region = _bridge.forwardRegion()
 
-    def run(*inputs: Tensor) -> Tensor:
-        if len(inputs) != arity or any(type(value) is not Tensor for value in inputs):
-            raise TypeError("Expected one Tensor per forward input.")
-        handles = tuple(value._handle for value in inputs)  # pyright: ignore[reportPrivateUsage]
-        hit = region.tryInvoke(*handles)
-        if hit is not None and not isinstance(hit, JsNull):
-            return Tensor._from_handle(hit)  # pyright: ignore[reportPrivateUsage]
-        result = inputs[0]
-        for method, role in chain:
-            result = method(result, inputs[role])
-        region.capture(result._handle, *handles)  # pyright: ignore[reportPrivateUsage]
-        return result
+    def invoke(*args: Tensor) -> Tensor:
+        if len(args) != arity or any(type(arg) is not Tensor for arg in args):
+            raise TypeError("Expected one Tensor per declared input.")
+        handles = tuple(arg._handle for arg in args)  # pyright: ignore[reportPrivateUsage]
+        direct = region.tryInvoke(*handles)
+        if direct is not None and not isinstance(direct, JsNull):
+            return Tensor._from_handle(direct)  # pyright: ignore[reportPrivateUsage]
 
-    return run
+        value = args[0]
+        for op, role in chain:
+            value = op(value, args[role])
+        region.capture(value._handle, *handles)  # pyright: ignore[reportPrivateUsage]
+        return value
+
+    return invoke
 
 
 def _backward_mode(name: str, value: object, optional: _bool = False) -> None:
