@@ -260,8 +260,6 @@ interface RuntimeOwnership {
 }
 
 interface RuntimeSemanticOwnership {
-  readonly forwardVariantBytes: number;
-  readonly retainedProgramBytes: number;
   readonly identities: number;
   readonly identityReferences: number;
   readonly gradientAssociations: number;
@@ -300,6 +298,7 @@ interface RuntimeSessionAccess {
     right: TensorState | WrappedSelectionOperand) => Tensor;
   readonly ownership: () => RuntimeOwnership;
   readonly semanticOwnership: () => RuntimeSemanticOwnership;
+  readonly programRetention: () => { definitions: number; variants: number };
   readonly copy: (destination: TensorState, source: unknown) => void;
   readonly sum: (source: TensorState) => Tensor;
   readonly argmax: (source: TensorState, dim: number | null, keepDim: boolean) => Tensor;
@@ -1036,6 +1035,10 @@ export class RuntimeSession {
       selectScalars: (condition: TensorState, left: TensorState | WrappedSelectionOperand,
         right: TensorState | WrappedSelectionOperand) => this.#selectScalars(condition, left, right),
       semanticOwnership: () => this.#semanticOwnership(),
+      programRetention: () => ({
+        definitions: this.#programs?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
+        variants: this.#forwardVariants?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
+      }),
       copy: (destination: TensorState, source: unknown) => this.#copy(destination, source),
       sum: (source: TensorState) => this.#sum(source),
       argmax: (source: TensorState, dim: number | null, keepDim: boolean) => this.#argmax(source, dim, keepDim),
@@ -2902,8 +2905,6 @@ export class RuntimeSession {
       throw new TabgradError("BACKEND_STATUS_ERROR", "Semantic ownership and its occurrence accounting disagree.");
     }
     return { identities: identities.length, identityReferences, gradientAssociations, viewBaseReferences,
-      retainedProgramBytes: this.#programs?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
-      forwardVariantBytes: this.#forwardVariants?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
       leafEndpointOwners, nonleafEntryOwners, publicExposures, optimizerOccurrences: this.#optimizerOccurrences,
       optimizerRegistrations: this.#optimizers.size,
       optimizerCaptureOccurrences: this.#optimizerCaptureOccurrences, optimizerCaptureScopes: this.#optimizerCaptures.size,
@@ -3613,6 +3614,11 @@ export function inspectRuntimeOwnershipForTesting(session: RuntimeSession): Runt
 /** @internal Snapshot semantic owning occurrences and cumulative collector work. */
 export function inspectRuntimeSemanticOwnershipForTesting(session: RuntimeSession): RuntimeSemanticOwnership {
   return runtimeSessionAccess(session).semanticOwnership();
+}
+
+/** @internal Retained logical bytes outlive the transient tensor owners. */
+export function inspectProgramRetentionForTesting(session: RuntimeSession): { definitions: number; variants: number } {
+  return runtimeSessionAccess(session).programRetention();
 }
 
 /** @internal Native version-counter diagnostic, outside the supported public API. */

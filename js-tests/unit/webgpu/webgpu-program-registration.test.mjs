@@ -6,8 +6,7 @@ import { GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, WEBGPU_PAYLOAD_PROTOCOL_VERSION,
   from "../../../dist/backends/webgpu/webgpu-connection.js";
 import { ExecutableProgram } from "../../../dist/execution/executable-program.js";
 import { captureTensorData } from "../../../dist/execution/tensor-payload.js";
-import { createConnectedRuntimeSession } from "../../../dist/runtime/runtime.js";
-import { getTestRuntimeSemanticOwnership } from "../../../dist/testing.js";
+import { createConnectedRuntimeSession, inspectProgramRetentionForTesting } from "../../../dist/runtime/runtime.js";
 import { captureForwardVariant } from "../../../dist/runtime/program-formation.js";
 import { programDefinitionBytes, PROGRAM_BYTE_LIMIT } from "../../../dist/execution/program-retention.js";
 import { PythonRuntimeBridge } from "../../../dist/frontends/python/python-runtime-bridge.js";
@@ -287,7 +286,7 @@ test("managed forward binds current resident roles and leaves misses completely 
       const reads = backend.diagnostics().readbackBytes;
       region.capture(output, x, y);
       const first = transport.packets.at(-1);
-      assert.equal(getTestRuntimeSemanticOwnership(session).forwardVariantBytes,
+      assert.equal(inspectProgramRetentionForTesting(session).variants,
         programDefinitionBytes(first.program) + 8 * (6 + 2));
       const a = region.tryInvoke(z, y), b = region.tryInvoke(y, x);
       const [install, hit] = transport.packets.slice(-2);
@@ -310,13 +309,13 @@ test("managed forward binds current resident roles and leaves misses completely 
       session.noGrad(() => assert.equal(region.tryInvoke(x, y), null));
       assert.equal(transport.packets.length, count);
       const deferred = x.add(y);
-      assert.ok(getTestRuntimeSemanticOwnership(session).retainedProgramBytes > 0);
+      assert.ok(inspectProgramRetentionForTesting(session).definitions > 0);
       retireGpuConnection(control);
       assert.equal(region.tryInvoke(x, y), null);
       await assert.rejects(deferred.toArray(), { code: "BACKEND_STATUS_ERROR" });
-      assert.equal(getTestRuntimeSemanticOwnership(session).retainedProgramBytes, 0);
+      assert.equal(inspectProgramRetentionForTesting(session).definitions, 0);
       assert.equal(backend.retirement.aborted, true);
-      assert.equal(getTestRuntimeSemanticOwnership(session).forwardVariantBytes, 0);
+      assert.equal(inspectProgramRetentionForTesting(session).variants, 0);
       assert.equal(transport.packets.length, count);
     });
   } finally { await session.close(); }
@@ -345,7 +344,7 @@ test("forward capture commits only on success and a failed hit never replays", a
         assert.equal(transport.packets.length, before + 1);
       };
       fail(() => region.capture(miss, x, y));
-      assert.equal(getTestRuntimeSemanticOwnership(session).forwardVariantBytes, 0);
+      assert.equal(inspectProgramRetentionForTesting(session).variants, 0);
       assert.equal(region.tryInvoke(x, y), null);
       region.capture(miss, x, y);
       const live = session.diagnostics().liveTensorHandles;
@@ -387,7 +386,7 @@ test("a pending request forces ordinary demand and keeps its pins until close dr
       assert.throws(() => region.tryInvoke(x, y), { code: "CLOSED_SESSION" });
       resume();
       await Promise.all([pending, closing]);
-      assert.equal(getTestRuntimeSemanticOwnership(session).forwardVariantBytes, 0);
+      assert.equal(inspectProgramRetentionForTesting(session).variants, 0);
     });
   } finally { resume(); await session.close(); }
   assert.equal(session.diagnostics().liveRequestLeases, 0);
