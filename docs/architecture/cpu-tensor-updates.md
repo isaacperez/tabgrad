@@ -296,6 +296,51 @@ does not authorize byte reuse: a bounded terminal owner quarantines its lease
 until backend terminal cleanup. Causal provenance is not permission to retain
 numeric graphs indefinitely.
 
+## Protect mandatory ownership until publication
+
+The session combines live owners with obligations in two phases. This rule
+applies to checked update admissions and optional retention on both devices.
+
+1. At derivative admission, subtract the [selected plan's full owner
+   bound](../components/derivative-history.md#costs-and-extension-boundary)
+   from the available capacity. Only the surplus is available for optional
+   pins and independent admissions during construction. A planned capture
+   or gradient write draws on the plan itself. The recipe identifies that
+   work explicitly, independent of queue progress. A nested derivative can
+   use its own admitted bound during publication. Unrelated calls from
+   mutable dispatch and replays of a recipe callback compete for surplus.
+   Charge before releasing replaced owners and never replenish this
+   surplus from intermediate retirements.
+   Nested reservations reduce it too. Returning or throwing from the outer
+   construction discards the unused allowance. Owners that survived are
+   already in the live counts.
+2. Between enqueue and publication, keep space for one undelivered failure.
+   Only the FIFO head can publish. Its first failure installs the mutation
+   barrier and all successors inherit the same cause. The live undelivered
+   owner takes over that space until delivery. If every effect succeeds,
+   the last publication frees the space immediately. Pending-copy and
+   request accounting continue independently until physical retirement.
+
+Write and derivative bounds already include the possible failure. Other
+checked acquisitions, including optimizer registration and gradient
+assignment, leave that slot free. For a copy, count the new family pin,
+source pin, writer control, request and possible failure, plus prerequisite
+and fresh snapshot controls. Recording can add the copy entry, its edges,
+first leaf ownership and its controls. An outdated source view can acquire a
+new history before the copy. A tracked destination view can need a second
+entry, base edge and new writer control before predecessor retirement.
+Keep the ordinary floor of nine plus twice the prerequisite count when it
+is larger.
+
+This needs constant session state. The [pressure experiment](https://github.com/isaacperez/tabgrad/issues/684#issuecomment-7674390816)
+shows why root residency alone is insufficient. A saved operand can demand
+many numerical projections outside the derivative graph. Spending only
+the initial surplus can forgo reuse after early releases, but avoids a
+second traversal and tracking every temporary transfer. Counting one
+possible failure relies on ordered publication and the terminal barrier.
+Independent concurrent publishers or recoverable writes would require a
+different bound.
+
 ## Bound retained state by live obligations
 
 Consider a fixed true-leaf parameter, its existing aliases and a constant. Each

@@ -339,6 +339,104 @@ test("copy capacity limits reject before version, history or request admission",
   } finally { await bytes.close(); }
 });
 
+function liveOwners(session) {
+  const live = getTestRuntimeOwnership(session), semantic = getTestRuntimeSemanticOwnership(session);
+  return semantic.identityReferences + live.valueReferences + live.derivativeReferences
+    + live.controlReferences + session.diagnostics().liveRequestLeases + live.undeliveredEffects
+    + semantic.optimizerRegistrations + semantic.optimizerCaptureScopes;
+}
+
+test("tracked view copy includes both history entries and publication failure before committing", async () => {
+  for (const limit of [17, 18]) {
+    const failure = new Error("tracked publication failed");
+    let atPublication;
+    const session = createTestRuntimeSession({ forceVariant: "scalar", updateLimits: { owners: limit },
+      beforeCopyPublication() {
+        atPublication = liveOwners(session);
+        if (limit === 18) throw failure;
+      } });
+    const base = session.tensor([0]), view = base.view([1]), source = session.tensor([1], { requiresGrad: true });
+    try {
+      if (limit === 17) {
+        const before = getTestRuntimeOwnership(session);
+        assert.throws(() => view.copy_(source), { code: "RESOURCE_EXHAUSTED" });
+        assert.equal(getTestTensorVersion(base), 0);
+        assert.deepEqual(getTestRuntimeOwnership(session), before);
+        assert.equal(atPublication, undefined);
+      } else {
+        view.copy_(source);
+        assert.equal(atPublication, limit - 1);
+        await assert.rejects(completeRuntimeSession(session), error => error === failure);
+        await completeRuntimeSession(session);
+      }
+    } finally { await session.close(); }
+  }
+});
+
+test("pending publications share one failure owner across competing admissions", async context => {
+  const gate = Promise.withResolvers(), started = Promise.withResolvers();
+  const failure = new Error("delayed execution failed");
+  const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+    forceVariant: "scalar", updateLimits: { owners: 64 } });
+  const input = session.tensor([2]), source = input.add(input);
+  const a = session.tensor([0]), b = session.tensor([0]);
+  const parameter = session.tensor([3], { requiresGrad: true });
+  context.mock.method(console, "warn", () => {});
+  const execute = context.mock.method(WebAssemblyCpuBackend.prototype, "execute", () => {
+    started.resolve();
+    return new ExecutionTicket(gate.promise, Promise.resolve());
+  });
+  try {
+    a.copy_(source);
+    b.copy_(source);
+    await started.promise;
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 2);
+    // Leave one slot for both pending effects. A second reservation would reject this exact fit.
+    const registration = session.sgd(Array(64 - liveOwners(session) - 2).fill(parameter));
+    try {
+      let rejection;
+      try { parameter.grad = input; } catch (error) { rejection = error; }
+      const captured = parameter.grad;
+      gate.reject(failure);
+      await assert.rejects(completeRuntimeSession(session), error => error.cause === failure);
+      await completeRuntimeSession(session);
+      assert.equal(rejection?.code, "RESOURCE_EXHAUSTED");
+      assert.equal(captured, null);
+      assert.equal(execute.mock.callCount(), 1);
+      parameter.grad = input;
+      assert.equal(parameter.grad, input);
+    } finally { registration.close(); }
+  } finally {
+    gate.resolve();
+    await session.close();
+  }
+  assert.ok(Object.values(getTestRuntimeOwnership(session)).every(n => n === 0));
+});
+
+test("successful publication releases failure capacity before physical retirement", async context => {
+  const drain = Promise.withResolvers(), published = Promise.withResolvers();
+  const session = createTestRuntimeSession({ manifestUrl: new URL("manifest.json", distributionUrl),
+    forceVariant: "scalar", updateLimits: { owners: 64 }, beforeCopyPublication: published.resolve });
+  const execute = WebAssemblyCpuBackend.prototype.execute;
+  context.mock.method(WebAssemblyCpuBackend.prototype, "execute", function (...args) {
+    return new ExecutionTicket(Promise.resolve(execute.apply(this, args)), drain.promise);
+  });
+  context.mock.method(console, "warn", () => {});
+  const input = session.tensor([2]), parameter = session.tensor([3], { requiresGrad: true });
+  try {
+    session.tensor([0]).copy_(input.add(input));
+    await published.promise;
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 1);
+    const registration = session.sgd(Array(64 - liveOwners(session) - 1).fill(parameter));
+    assert.equal(liveOwners(session), 64);
+    registration.close();
+    drain.resolve();
+    await completeRuntimeSession(session);
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 0);
+  } finally { drain.resolve(); await session.close(); }
+  assert.equal(liveOwners(session), 0);
+});
+
 test("publication faults gate host/self copies without poisoning the source family", async () => {
   const fault = new Error("copy publication failure");
   const session = createTestRuntimeSession({ forceVariant: "scalar", beforeCopyPublication: () => { throw fault; } });

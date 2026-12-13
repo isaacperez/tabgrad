@@ -72,6 +72,14 @@ topology, repeated edges, saved values, prior gradients and effects before
 consuming history or publishing updates. Numerical buffer reuse cannot be
 substituted for those logical obligations.
 
+The owner limit covers live references and room for mandatory work still
+to come. During checked differentiation, optional expansion caching can use
+only the surplus. While writes await publication, checked acquisitions must
+leave room for one possible failure shared by the queue. An acquisition can
+therefore fail even when live counts alone appear to leave space. Successful
+publication releases this allowance independently of physical drain.
+See [update ownership](../architecture/cpu-tensor-updates.md#protect-mandatory-ownership-until-publication).
+
 The proven no-control/no-effect functional-gradient reservation omission
 remains valid. A zero allowance therefore does not ban tensor creation or all
 differentiation. Nor is this allowance a universal cap on host tensor data:
