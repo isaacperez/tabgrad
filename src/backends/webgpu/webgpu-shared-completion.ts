@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../../shared/object-shape.js";
 import { beginGpuPublication, endGpuPublication, type GpuProgressPath } from "./webgpu-progress-notification.js";
 import { TabgradError } from "../../shared/errors.js";
 import { ExecutionTicket, type SynchronousCompletion } from "../../execution/execution-ticket.js";
@@ -163,3 +164,6 @@ function readSharedFailure(buffer: SharedArrayBuffer, length: number): TabgradEr
   if (length <= 0 || length > GPU_DIAGNOSTIC_BYTES) return new TabgradError("BACKEND_STATUS_ERROR", "Invalid shared GPU failure length.");
   return decodeGpuFailure(new Uint8Array(buffer, HEADER_BYTES, length));
 }
+
+export const hasCanonicalCompletionDispatch = capturePrototypeDispatch(SharedGpuCompletion.prototype,
+  ["isDrained", "onDrained", "refresh", "read"]);

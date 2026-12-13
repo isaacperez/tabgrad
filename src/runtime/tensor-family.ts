@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../shared/object-shape.js";
 import type { RuntimeSession, Tensor } from "./runtime.js";
 import type { DerivativeNode } from "./autograd/derivative-history.js";
 import { TensorValue } from "./tensor-value.js";
@@ -110,4 +111,12 @@ export class TensorState {
     this.identity.plainViewAncestors = true;
     return false;
   }
+}
+
+const canonicalFamily = capturePrototypeDispatch(TensorFamily.prototype);
+const canonicalIdentity = capturePrototypeDispatch(TensorIdentity.prototype);
+const canonicalState = capturePrototypeDispatch(TensorState.prototype);
+
+export function hasCanonicalTensorDispatch(): boolean {
+  return canonicalFamily() && canonicalIdentity() && canonicalState();
 }

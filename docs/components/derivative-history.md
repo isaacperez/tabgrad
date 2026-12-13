@@ -196,7 +196,7 @@ Current recipes have at most four local slots per selected contribution;
 pass/view, expansion, binary numerical capture and rebase fit the established
 primitive proof, including its shared transient borrow allowance. Their binary
 topology has `L <= 2(M-1)`, `C <= M-1` and `E <= M`, so `A+4C+8E <= 20M`.
-Thus every current reservation retains exactly its previous value. For a
+The floor therefore covers the current local slot demand. For a
 compound or higher-arity recipe the independently proved local declaration
 and actual topology must cover demand; the twenty-slot floor is a preserved
 policy, never a fallback for an unproved construction.
@@ -219,14 +219,15 @@ consumption; it is not saturated into an accepted estimate.
 
 An owner rejection can instead use `S * (controls - E + 1) + 4E`, where `E`
 is the planned receiver-effect count. Old pending or failed controls still
-multiply the temporary-container bound. Newly created effects need at most
-four references each, including retain-before-release overlap, only for a CPU
-differentiation plan under closed canonical dispatch. A ready CPU backend does
-not qualify a GPU plan. The runtime checks that dispatch by descriptors,
-without invoking user getters, after ordinary argument normalization. It
-requires an empty request queue, no active advancement or reachable formation
-or publication hook, and canonical runtime, CPU and writer-ledger methods.
-The selected recipes must also be the exact source-proven canonical recipes
+multiply the temporary-container bound. The four references per new effect
+include retain-before-release overlap. Each device requires its own isolation
+proof after ordinary argument normalization. Both require an empty request
+queue, no active advancement, no formation or publication hooks, and original
+runtime and writer-ledger dispatch. Descriptor checks avoid calling replaced
+methods and getters.
+
+On CPU the backend dispatch must also be original and all selected nodes
+must be float32. The selected recipes must be the exact source-proven canonical recipes
 or immutable pointwise bindings of those recipes. The adapter's private
 provenance and frozen shared methods establish that binding; copied metadata
 or resource numbers cannot qualify a different callback. The CPU must already
@@ -234,6 +235,41 @@ be prepared, or the selected plan must preserve host
 aliases: a host seed, only current pass/identity/copy recipes, no contribution
 combines and no prior receiver gradients. Qualification never prepares the
 backend or drains requests.
+
+WebGPU uses the smaller bound only for backward with an implicit seed from
+a resident result. All tracked inputs of every selected node must participate.
+Matrix multiplication, total sum and canonical pointwise recipes that compute
+new contributions (multiplication and mask selection) qualify. This excludes
+pass-through, view and copy histories. The same test applies across supported
+dtypes. Receiver reductions and casts still pay their declared owner and
+backing costs. Each destination must be a live true leaf with an empty slot,
+its own current entry and a single incoming edge. Every reachable leaf has
+at least one such edge, so equality of leaf-edge and destination counts
+excludes repeated leaf inputs. Intermediate contributions may still combine.
+
+No older writer references or copies may remain. Each new acquisition first
+captures its numerical source and prerequisites. Only then does it install
+the writer on a separate gradient identity. Neither sharing immutable storage
+nor closing the incoming handle propagates that identity. Leaves have no
+outgoing derivative work, no intermediate is a receiver and backward returns
+no handles. Thus each writer has one identity capture even if all effects
+suspend. The existing four-reference allowance covers it. The ordinary slot
+bound already includes the association, source pin, request lease and failure
+responsibility per effect. A failed prefix can publish fewer acquisitions,
+and later observations and updates have their own admissions.
+
+The runtime checks the original history, tensor, executable program,
+request, ticket and backend methods and accessors. This includes class
+dispatch during eligibility itself, since a custom `Symbol.hasInstance`
+could change a previously checked receiver. Active retirement and readback
+hooks disqualify a call. Local device, queue and command encoding
+must keep their original dispatch, including warm pipelines that can run
+before the first suspension. A published local observation can still hold counted pins until
+its asynchronous drain releases them. Connected availability checks can
+advance shared completions synchronously, so the request leases and transport
+ledger must both be empty and completion and port dispatch must be original.
+These checks assume the ordinary browser and JavaScript intrinsics. No wait,
+queue reordering or change to mandatory failure delivery follows admission.
 
 The smaller bound is considered only when the original owner estimate rejects
 and the new owner and unchanged byte estimates fit. Already-admitted calls do
@@ -270,9 +306,9 @@ declare twelve local slots and two backing copies per contribution without
 retirement credit. This internal representation example does not add a public
 operation or establish its numerical compatibility. Every new declaration
 needs source and conformance evidence, including failure prefixes; it does not
-grant the CPU control-isolation refinement. History traversal, storage pinning
-and backend ownership do
-not depend on the operation's name. A rule requiring another numerical
+grant the control-isolation refinement on either device. History traversal,
+storage pinning and backend ownership do not depend on the operation's name.
+A rule requiring another numerical
 primitive would additionally extend the ordinary admitted vocabulary and its
 backend capability profile; mutation versions use the independent shared counter under the
 [persistent update contract](../reference/tensor-copy.md). The supported specialization is described in the

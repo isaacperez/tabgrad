@@ -6,12 +6,12 @@ import type { ExecutionTicket } from "../../execution/execution-ticket.js";
 import { assertTensorPayload, copyTensorPayload, hostTensorPayload, type HostTensorPayload } from "../../execution/tensor-payload.js";
 import { tensorElementCount } from "../../runtime/tensor-shape.js";
 import { tensorByteLength, type TensorDType } from "../../shared/tensor-dtype.js";
-import { isRecord } from "../../shared/object-shape.js";
-import type { WebGpuDiagnostics, WebGpuExecutionBackend } from "./webgpu-backend.js";
+import { capturePrototypeDispatch, hasCanonicalInstanceCheck, isRecord } from "../../shared/object-shape.js";
+import { captureWebGpuDispatch, type WebGpuDiagnostics, type WebGpuExecutionBackend } from "./webgpu-backend.js";
 import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONSUMED, GPU_CONTROL_LENGTH, GPU_METRIC_LENGTH, GPU_PULSE, assertGpuConnectionActive,
   isWebGpuCapabilities, readGpuMetrics, retireGpuConnection, snapshotWebGpuCapabilities, type WebGpuConnection, type WebGpuConnectionData } from "./webgpu-connection.js";
-import { PendingGpuCompletions } from "./webgpu-pending-completions.js";
-import { SharedGpuCompletion } from "./webgpu-shared-completion.js";
+import { hasCanonicalPendingDispatch, PendingGpuCompletions } from "./webgpu-pending-completions.js";
+import { hasCanonicalCompletionDispatch, SharedGpuCompletion } from "./webgpu-shared-completion.js";
 import { coordinateGeometry, coordinatePayloadBytes, type WhereCoordinates } from "../../execution/where-coordinates.js";
 
 class ConnectedAllocation {
@@ -63,8 +63,13 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
     this.capabilities = snapshotWebGpuCapabilities(connection.capabilities);
     connection.port.addEventListener("message", this.#onProgress);
     connection.supervision.addEventListener("message", this.#onProgress);
-    connection.port.start();
+    const port = connection.port;
+    port.start();
     connection.supervision.start();
+    registerConnectedDispatch(this, () => hasCanonicalInstanceCheck(ConnectedAllocation)
+      && Object.getOwnPropertyDescriptor(connection, "port")?.value === port
+      && canonicalPort?.(port) === true && hasCanonicalCompletionDispatch()
+      && hasCanonicalPendingDispatch(this.#pending) && this.#pending.empty);
   }
 
   get ready(): boolean { return this.#closing === undefined && Atomics.load(this.#control, 0) === 0; }
@@ -221,3 +226,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
     return result;
   }
 }
+
+const registerConnectedDispatch = captureWebGpuDispatch(ConnectedWebGpuBackend.prototype, true);
+const canonicalPort = typeof MessagePort === "undefined" ? undefined
+  : capturePrototypeDispatch(MessagePort.prototype, ["postMessage"]);

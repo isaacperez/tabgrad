@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
+import { hasCanonicalWebGpuDispatch } from "../../../dist/backends/webgpu/webgpu-backend.js";
 import { ConnectedWebGpuBackend } from "../../../dist/backends/webgpu/webgpu-connected-backend.js";
 import { ExecutionRequest } from "../../../dist/runtime/execution-request.js";
 import { TabgradError } from "../../../dist/shared/errors.js";
@@ -8,6 +9,39 @@ import { WEBGPU_PAYLOAD_PROTOCOL_VERSION, GPU_ACCOUNTED, GPU_CONTROL_LENGTH, GPU
 import { publishSharedGpuFailure, publishSharedGpuDrain, publishSharedGpuSuccess } from "../../../dist/backends/webgpu/webgpu-shared-completion.js";
 import { ExecutableProgram } from "../../../dist/execution/executable-program.js";
 import { float32TensorPayload } from "../../../dist/execution/tensor-payload.js";
+
+test("only an idle connected backend with original transport dispatch qualifies", async () => {
+  const physical = new MessageChannel(), supervision = new MessageChannel();
+  const control = new Int32Array(new SharedArrayBuffer(GPU_CONTROL_LENGTH * 4));
+  const connection = {
+    connectionType: "tabgrad-webgpu", protocolVersion: WEBGPU_PAYLOAD_PROTOCOL_VERSION,
+    port: physical.port1, supervision: supervision.port1, control: control.buffer,
+    metrics: new SharedArrayBuffer(GPU_METRIC_LENGTH * 8),
+    capabilities: { device: "webgpu", storageEncodings: ["ieee754-binary32-native"], computations: ["add-f32"], gradients: true, maximumTensorBytes: 1048576 },
+    diagnostics: { state: "ready" },
+  };
+  const backend = new ConnectedWebGpuBackend(connection);
+  try {
+    assert.equal(hasCanonicalWebGpuDispatch(backend), true);
+    Object.defineProperty(physical.port1, "postMessage", { configurable: true, get() { throw Error("replacement"); } });
+    assert.equal(hasCanonicalWebGpuDispatch(backend), false);
+    delete physical.port1.postMessage;
+    const program = new ExecutableProgram([{ slot: 0, storageSlot: 0, shape: [1], dtype: "float32",
+      device: "webgpu", layout: "contiguous", source: "binding", provenance: { operation: "tensor", source: "test" } }], [], 0);
+    const packet = new Promise(resolve => physical.port2.once("message", resolve));
+    const ticket = backend.execute(program, new Map([[0, { hostData: float32TensorPayload(new Float32Array(1)) }]]), [true]);
+    assert.equal(hasCanonicalWebGpuDispatch(backend), false);
+    const { completion } = await packet;
+    publishSharedGpuSuccess(completion, control, new Uint8Array(Float64Array.from([0, 1]).buffer));
+    ticket.synchronous.read();
+    assert.equal(hasCanonicalWebGpuDispatch(backend), true);
+  } finally {
+    Atomics.store(control, GPU_ACCOUNTED, 1);
+    await backend.close();
+    physical.port2.close();
+    supervision.port2.close();
+  }
+});
 
 test("new synchronous backend activity retires previously drained caught failures without yielding", async () => {
   const physical = new MessageChannel();

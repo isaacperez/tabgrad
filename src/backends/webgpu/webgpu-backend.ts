@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch, hasCanonicalInstanceCheck } from "../../shared/object-shape.js";
 import { planKernelDispatch, requestedPipelines, selectPipeline, pipelineSource, type PipelineKey, type PipelineSelection,
   type KernelDispatchPlan } from "./kernel-dispatch.js";
 import { coordinateCountPipeline, coordinateOffsetsPipeline, coordinateScatterPipeline,
@@ -125,6 +126,9 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
       maxComputeWorkgroupsPerDimension: device.limits.maxComputeWorkgroupsPerDimension });
     this.capabilities = Object.freeze({ device: "webgpu", storageEncodings: TENSOR_STORAGE_ENCODINGS, computations: webGpuComputations(device.limits),
       gradients: true, maximumTensorBytes: gpuTensorCapacityBytes(this.#limits) });
+    registerLocalDispatch(this, () => hasCanonicalInstanceCheck(GpuAllocation) && canonicalDevice?.(device) === true
+      && canonicalLimits?.(device.limits) === true && canonicalQueue?.(device.queue) === true
+      && canonicalEncoding?.every(check => check()) === true);
     void device.lost.then((info) => {
       if (!this.#closed) this.#retire(new TabgradError("BACKEND_STATUS_ERROR", "The WebGPU device was lost.", {
         backend: "webgpu", device: "webgpu", phase: "device-loss", reason: info.reason,
@@ -832,3 +836,40 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     }
   }
 }
+
+// The two placements capture their own dispatch when their module loads.
+// A direct session need not import the connected worker transport to check it.
+const dispatchChecks = new WeakMap<WebGpuExecutionBackend, () => boolean>();
+
+/** @internal Bind original methods and immutable capabilities to each real backend. */
+export function captureWebGpuDispatch(prototype: object, synchronous: boolean) {
+  const canonical = capturePrototypeDispatch(prototype, ["assertAvailable", "prepare", "execute", "release",
+    ...(synchronous ? [] : ["owns"])]);
+  return (backend: WebGpuExecutionBackend, platform: () => boolean): void => {
+    const capabilities = backend.capabilities;
+    dispatchChecks.set(backend, () => canonical(backend)
+      && Object.getOwnPropertyDescriptor(backend, "capabilities")?.value === capabilities
+      && Object.getOwnPropertyDescriptor(backend, "synchronousObservation")?.value === synchronous
+      && platform());
+  };
+}
+
+export function hasCanonicalWebGpuDispatch(backend: WebGpuExecutionBackend): boolean {
+  return dispatchChecks.get(backend)?.() === true;
+}
+
+const registerLocalDispatch = captureWebGpuDispatch(WebGpuBackend.prototype, false);
+const canonicalDevice = typeof GPUDevice === "undefined" ? undefined : capturePrototypeDispatch(GPUDevice.prototype,
+  ["queue", "limits", "createShaderModule", "createComputePipelineAsync", "createCommandEncoder", "createBuffer",
+    "createBindGroup", "pushErrorScope", "popErrorScope"]);
+const canonicalLimits = typeof GPUSupportedLimits === "undefined" ? undefined
+  : capturePrototypeDispatch(GPUSupportedLimits.prototype, ["maxStorageBuffersPerShaderStage"]);
+const canonicalQueue = typeof GPUQueue === "undefined" ? undefined : capturePrototypeDispatch(GPUQueue.prototype,
+  ["writeBuffer", "submit", "onSubmittedWorkDone"]);
+
+// A warm pipeline may encode commands before the first suspension. These
+// objects are private to the backend, but their prototypes are shared.
+const canonicalEncoding = typeof GPUCommandEncoder === "undefined" || typeof GPUComputePassEncoder === "undefined"
+  || typeof GPUComputePipeline === "undefined" || typeof GPUBuffer === "undefined" ? undefined
+  : [GPUCommandEncoder, GPUComputePassEncoder, GPUComputePipeline, GPUBuffer]
+    .map(type => capturePrototypeDispatch(type.prototype));

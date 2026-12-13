@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../../shared/object-shape.js";
 import { receivingGeometry, type BroadcastGeometry, type ReceivingGeometry } from "../../execution/broadcast-geometry.js";
 import { TabgradError, throwCleanupFailures } from "../../shared/errors.js";
 import type { DerivativeOperations, DerivativeRecipe, ReceivingRule } from "./derivative-history.js";
@@ -75,6 +76,8 @@ class PointwiseDerivative implements DerivativeRecipe {
 }
 
 Object.freeze(PointwiseDerivative.prototype);
+
+export const hasCanonicalPointwiseDispatch = capturePrototypeDispatch(PointwiseDerivative, ["hasCanonicalControls"]);
 
 /** Factory provenance and exact local recipe identity, not asserted metadata. */
 export function hasCanonicalPointwiseControls(recipe: DerivativeRecipe): boolean {

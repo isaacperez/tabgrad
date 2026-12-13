@@ -1,3 +1,4 @@
+import { capturePrototypeDispatch } from "../shared/object-shape.js";
 import { ExecutionTicket, type ExecutionStep } from "../execution/execution-ticket.js";
 
 /** One finite invocation's progression, distinct from its optional Promise observer. */
@@ -170,3 +171,6 @@ function retireAfterDrain(tickets: readonly ExecutionTicket<unknown>[], retire: 
     else void ticket.drained.then(drained);
   }
 }
+
+export const hasCanonicalRequestDispatch = capturePrototypeDispatch(ExecutionRequest.prototype,
+  ["advance", "startAsyncProgress"]);

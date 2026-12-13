@@ -139,20 +139,21 @@ controls preserve root, seed, traversed history and previous writer failures
 independently of numerical aliasing. Physical write failure terminally prevents
 new writes. Finite capacity is checked before backward consumes history or
 partially admits planned effects; exhaustion reports `RESOURCE_EXHAUSTED`.
-Owner admission can use a smaller conservative reservation for closed CPU
-execution; uncertain or externally modified dispatch retains the original
-reservation. The [history component](../components/derivative-history.md#costs-and-extension-boundary)
-describes that bounded refinement. Byte and pending-effect limits remain
-independent.
+Owner admission can use a smaller reservation for closed CPU execution and
+for some WebGPU backward calls from an already resident result. The GPU case
+requires an implicit seed, a fully selected graph of eligible operations and
+fresh, distinct leaf destinations. Existing gradients, retained nonleaf
+destinations, queued work or uncertain dispatch keep the full reservation.
+The [history component](../components/derivative-history.md#costs-and-extension-boundary)
+specifies the exact conditions. Byte and pending-effect limits remain independent.
 
 On GPU, the association is installed when its mandatory effect is admitted;
 `.grad` access does not wait for numerical completion. Ordinary managed Python
 can immediately observe that slot through shared completion, without JSPI.
 Clearing it cannot cancel accepted work or allow a late completion to reinstall
 it. Observation may finish before physical drain; completion and close join
-the separately retained pins. GPU admission keeps the conservative owner
-reservation: a prepared CPU backend in the same session does not establish the
-closed-CPU refinement for suspended GPU work.
+the separately retained pins. Preparing the CPU backend has no effect on
+WebGPU admission.
 
 Live history strongly owns leaf accumulator identities and weakly refers to
 retained nonleaf destinations. Views strongly own base identities. Unreachable

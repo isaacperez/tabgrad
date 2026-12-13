@@ -1,3 +1,5 @@
+import { capturePrototypeDispatch } from "../shared/object-shape.js";
+
 /**
  * Logical publication and accounted physical completion of one asynchronous step.
  * `drained` fulfills after cleanup or accounted terminal loss; errors belong to
@@ -35,3 +37,5 @@ export class ExecutionTicket<T> {
 }
 
 export type ExecutionStep = Promise<unknown> | ExecutionTicket<unknown>;
+
+export const hasCanonicalTicketDispatch = capturePrototypeDispatch(ExecutionTicket.prototype, ["result", "drained"]);
