@@ -202,8 +202,10 @@ Immutable storage sharing does not grant writable shader bindings or silently
 move derivative data to CPU.
 
 A ready CPU backend cannot qualify GPU work for a smaller owner reservation.
-For backward from a resident result, the runtime can count fresh, isolated
-leaf writers separately under the [device-specific conditions](../components/derivative-history.md#costs-and-extension-boundary).
+Backward can count fresh, isolated leaf writers separately under the
+[device-specific conditions](../components/derivative-history.md#costs-and-extension-boundary).
+The scalar may still be deferred. Successful writes retained by earlier
+steps count toward live ownership without adding new prerequisites.
 A retiring local observation still counts against capacity. Connected
 observation can progress inside an availability check, so its request and
 completion ledgers must be idle. Admission never pumps the queue to qualify

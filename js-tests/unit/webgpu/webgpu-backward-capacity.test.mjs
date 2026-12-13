@@ -46,9 +46,17 @@ function fixture(options, limits) {
   return { session: createConnectedRuntimeSession(backend, limits), driver, device, backend };
 }
 
-function product(session, count = 40, shared = false) {
-  const leaves = Array.from({ length: count }, () =>
+function parameters(session, count) {
+  return Array.from({ length: count }, () =>
     session.tensor([1], { shape: [], device: "webgpu", requiresGrad: true }));
+}
+
+function product(session, count = 40, shared = false) {
+  const leaves = parameters(session, count);
+  return { root: multiply(leaves, shared), leaves };
+}
+
+function multiply(leaves, shared = false) {
   let root = leaves[0];
   for (const leaf of leaves.slice(1)) {
     const next = root.mul(leaf);
@@ -60,7 +68,7 @@ function product(session, count = 40, shared = false) {
     root.close();
     root = next;
   }
-  return { root, leaves };
+  return root;
 }
 
 function refuse(session, root, domain = "update-owners") {
@@ -101,29 +109,86 @@ for (const count of [40, 64]) {
   });
 }
 
-test("owner refusal at the boundary preserves history for an exact-fit retry", async context => {
+test("deferred backward and immediate SGD repeat without reading the loss", async () => {
   const { session } = fixture();
   try {
-    const { root, leaves } = product(session);
-    await root.toArray();
-    await new Promise(resolve => setImmediate(resolve));
-    const { identityReferences } = getTestRuntimeSemanticOwnership(session);
-    const { valueReferences, derivativeReferences } = getTestRuntimeOwnership(session);
-    assert.equal(session.diagnostics().liveRequestLeases, 0);
-    const slots = 20 * (2 * leaves.length - 1) + 10 * leaves.length + 10;
-    const available = 65536 - identityReferences - valueReferences - derivativeReferences - slots - 4 * leaves.length;
-    // Each repeated parameter is one real owner, plus one registration.
-    context.mock.method(console, "warn", () => {});
-    const extra = session.sgd(Array(available).fill(leaves[0]), { lr: 0.1 });
-    refuse(session, root);
-    extra.close();
-    const fit = session.sgd(Array(available - 1).fill(leaves[0]), { lr: 0.1 });
-    root.backward();
+    const leaves = parameters(session, 40);
+    const optimizer = session.sgd(leaves, { lr: 0.1 });
+    const before = session.diagnostics().webgpu.readbackBytes;
+    for (let step = 1; step <= 3; step++) {
+      optimizer.zeroGrad(true);
+      assert.ok(leaves.every(leaf => leaf.grad === null));
+      if (step > 1) assert.ok(getTestRuntimeOwnership(session).controlReferences > 0);
+      const loss = multiply(leaves);
+      loss.backward();
+      loss.close();
+      optimizer.step();
+      await completeRuntimeSession(session);
+      assert.ok(leaves.every(leaf => getTestTensorVersion(leaf) === step && getTestTensorVersion(leaf.grad) === 0));
+      assert.equal(session.diagnostics().webgpu.readbackBytes, before);
+      assert.equal(getTestRuntimeOwnership(session).pendingCopies, 0);
+    }
+    optimizer.close();
+  } finally { await session.close(); }
+  assert.ok(Object.values(getTestRuntimeOwnership(session)).every(n => n === 0));
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});
+
+test("nested backward cannot refine a refusal inside another derivative reservation", async () => {
+  const { session } = fixture();
+  try {
+    const outer = product(session, 2), inner = product(session);
+    await inner.root.toArray();
+    const noGrad = session.noGrad.bind(session);
+    session.noGrad = callback => {
+      delete session.noGrad;
+      refuse(session, inner.root);
+      return noGrad(callback);
+    };
+    outer.root.backward();
+    assert.ok(!Object.hasOwn(session, "noGrad"));
     await completeRuntimeSession(session);
-    assert.ok(leaves.every(leaf => leaf.grad !== null));
-    fit.close();
+    assert.ok(outer.leaves.every(leaf => leaf.grad !== null));
+    inner.root.backward();
+    await completeRuntimeSession(session);
+    assert.ok(inner.leaves.every(leaf => leaf.grad !== null));
   } finally { await session.close(); }
 });
+
+for (const written of [false, true]) {
+  test(`owner refusal preserves history for an exact-fit retry (completed writer ${written})`, async context => {
+    const { session } = fixture();
+    try {
+      const leaves = parameters(session, 40);
+      if (written) {
+        const source = session.tensor([1], { shape: [], device: "webgpu" });
+        session.noGrad(() => leaves[0].copy_(source));
+        await completeRuntimeSession(session);
+        source.close();
+      }
+      const root = multiply(leaves);
+      await root.toArray();
+      await new Promise(resolve => setImmediate(resolve));
+      const { identityReferences } = getTestRuntimeSemanticOwnership(session);
+      const { valueReferences, derivativeReferences, controlReferences } = getTestRuntimeOwnership(session);
+      assert.equal(controlReferences > 0, written);
+      assert.equal(session.diagnostics().liveRequestLeases, 0);
+      const slots = 20 * (2 * leaves.length - 1) + 10 * leaves.length + 10;
+      const live = identityReferences + valueReferences + derivativeReferences + controlReferences;
+      const available = 65536 - live - slots - 4 * leaves.length;
+      // Each repeated parameter is one real owner, plus one registration.
+      context.mock.method(console, "warn", () => {});
+      const extra = session.sgd(Array(available).fill(leaves[0]), { lr: 0.1 });
+      refuse(session, root);
+      extra.close();
+      const fit = session.sgd(Array(available - 1).fill(leaves[0]), { lr: 0.1 });
+      root.backward();
+      await completeRuntimeSession(session);
+      assert.ok(leaves.every(leaf => leaf.grad !== null));
+      fit.close();
+    } finally { await session.close(); }
+  });
+}
 
 test("backing bytes and pending effects reject independently of owner refinement", async () => {
   const { session } = fixture(undefined, { updateBackingBytes: 1024 });
@@ -143,14 +208,13 @@ test("backing bytes and pending effects reject independently of owner refinement
   } finally { await other.close(); }
 });
 
-test("unobserved, shared, retained, seeded and previously assigned receivers stay conservative", async () => {
+test("shared, retained, seeded and previously assigned receivers stay conservative", async () => {
   const { session } = fixture();
   try {
     const shared = product(session, 40, true);
     await shared.root.toArray();
     refuse(session, shared.root);
     const { root, leaves } = product(session);
-    refuse(session, root);
     await root.toArray();
     leaves[0].grad = leaves[1];
     refuse(session, root);
@@ -200,7 +264,9 @@ test("a stale save after an admitted leaf preserves exactly the successful prefi
     assert.equal(getTestRuntimeOwnership(session).pendingCopies, 1);
     await completeRuntimeSession(session);
     last.grad = null;
-    refuse(session, loss); // The open gradient still owns its writer.
+    assert.ok(getTestRuntimeOwnership(session).controlReferences > 0);
+    assert.throws(() => loss.backward(), { code: "CONSUMED_HISTORY" });
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 0);
     gradient.close();
     assert.throws(() => loss.backward(), { code: "CONSUMED_HISTORY" });
   } finally { await session.close(); }

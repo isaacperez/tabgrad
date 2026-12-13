@@ -140,10 +140,12 @@ independently of numerical aliasing. Physical write failure terminally prevents
 new writes. Finite capacity is checked before backward consumes history or
 partially admits planned effects; exhaustion reports `RESOURCE_EXHAUSTED`.
 Owner admission can use a smaller reservation for closed CPU execution and
-for some WebGPU backward calls from an already resident result. The GPU case
-requires an implicit seed, a fully selected graph of eligible operations and
-fresh, distinct leaf destinations. Existing gradients, retained nonleaf
-destinations, queued work or uncertain dispatch keep the full reservation.
+for some WebGPU backward calls. The GPU case requires an implicit seed,
+a fully selected graph of eligible operations and fresh, distinct leaf
+destinations. You can leave the loss unread. References to successful
+updates still count toward the limit and do not by themselves prevent
+the smaller reservation. Existing gradients, retained nonleaf destinations,
+pending writes, queued work or uncertain dispatch keep the full reservation.
 The [history component](../components/derivative-history.md#costs-and-extension-boundary)
 specifies the exact conditions. Both devices protect the admitted
 owner budget from optional cache pins until construction finishes. Replacing

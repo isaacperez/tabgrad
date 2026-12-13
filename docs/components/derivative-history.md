@@ -253,8 +253,11 @@ aliases: a host seed, only current pass/identity/copy recipes, no contribution
 combines and no prior receiver gradients. Qualification never prepares the
 backend or drains requests.
 
-WebGPU uses the smaller bound only for backward with an implicit seed from
-a resident result. All tracked inputs of every selected node must participate.
+WebGPU uses the smaller bound only for backward with an implicit seed and
+no enclosing derivative reservation. A deferred scalar qualifies on the
+same terms as a resident scalar. Materialization of its numerical dependencies
+can start during acquisition, with optional pins limited to the surplus
+described above. All tracked inputs of each selected node must participate.
 Matrix multiplication, total sum and canonical pointwise recipes that compute
 new contributions (multiplication and mask selection) qualify. This excludes
 pass-through, view and copy histories. The same test applies across supported
@@ -264,8 +267,14 @@ its own current entry and a single incoming edge. Every reachable leaf has
 at least one such edge, so equality of leaf-edge and destination counts
 excludes repeated leaf inputs. Intermediate contributions may still combine.
 
-No older writer references or copies may remain. Each new acquisition first
-captures its numerical source and prerequisites. Only then does it install
+Pending copies disqualify the call through physical retirement. A failed
+write already bars backward, and the control bound must contain only the
+planned effects. References to published successes still count in the live
+baseline. Fresh captures omit those successes, so a completed optimizer
+step can leave references on parameters without multiplying the next bound.
+
+Each new acquisition first captures its numerical source and prerequisites.
+Only then does it install
 the writer on a separate gradient identity. Neither sharing immutable storage
 nor closing the incoming handle propagates that identity. Leaves have no
 outgoing derivative work, no intermediate is a receiver and backward returns

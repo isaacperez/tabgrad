@@ -1597,7 +1597,7 @@ export class RuntimeSession {
     const outcomes = captureWriterOutcomes([result.value.outcomes, ...plan.outcomes, explicitSeed?.value.outcomes ?? []]);
     if (outcomes.length !== 0 || effects !== 0) {
       this.#checkGradientCapacity(plan, explicitSeed, requested.length * 4, outcomes.length + effectControls, effects, destinations,
-        result.value, "grad");
+        result.value.device, "grad");
     }
     const seed = this.#gradientSeed(result, explicitSeed, false);
     this.#attachTensorControls(seed, [result.value.outcomes, explicitSeed?.value.outcomes ?? []]);
@@ -1771,7 +1771,7 @@ export class RuntimeSession {
     const effects = this.#reserveGradientEffects(plan.order, destinations);
     const controls = captureWriterOutcomes([result.value.outcomes, explicitSeed?.value.outcomes ?? []]).length
       + this.#gradientControlBound(plan.order, destinations, effects);
-    this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value, "backward");
+    this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device, "backward");
     const seed = this.#gradientSeed(result, explicitSeed, true);
     // PyTorch retains its root seed during backward. A pass-through edge
     // must not acquire it, while a true derivative view owns a new identity.
@@ -1786,7 +1786,7 @@ export class RuntimeSession {
 
   #checkGradientCapacity(plan: DerivativePlan<TensorValue>, explicitSeed: TensorState | undefined,
     requestedOwners: number, controls: number, effects: number, destinations: ReadonlySet<TensorIdentity>,
-    result: TensorValue, mode: "grad" | "backward"): void {
+    device: TensorDevice, mode: "grad" | "backward"): void {
     const demand = planDerivativeResources(plan, effects, DERIVATIVE_CAPTURE_POLICY);
     const output = plan.order.at(-1)!;
     const seedBytes = explicitSeed === undefined ? tensorByteLength(output.dtype, 1)
@@ -1801,29 +1801,32 @@ export class RuntimeSession {
     if (owners + additionalOwners > this.#updateLimits.owners
       && owners + refinedOwners <= this.#updateLimits.owners
       && this.#liveBackingBytes + additionalBytes <= this.#updateLimits.backingBytes
-      && (result.device === "cpu" || (mode === "backward" && explicitSeed === undefined && controls === effects))
+      && (device === "cpu" || (mode === "backward" && explicitSeed === undefined && controls === effects
+        && this.#gradientSurplus === Infinity))
       && this.#requestHead === undefined && !this.#advancing
       && this.#onProgramFormed === undefined && this.#beforeCopyPublication === undefined
       && hasCanonicalRuntimeDispatch(this) && hasCanonicalWriterDispatch(this.#writers)) {
-      const isolated = result.device === "cpu"
+      const isolated = device === "cpu"
         ? hasCanonicalCpuDispatch(this.#backend)
           && plan.order.every(node => node.dtype === "float32")
           && plan.order.every(node => hasCanonicalDerivativeControls(node.recipe)
             || hasCanonicalPointwiseControls(node.recipe!))
           && (isPreparedCanonicalCpuBackend(this.#backend)
             || this.#hostAliasGradientPlan(plan, destinations, explicitSeed))
-        : this.#isolatedGpuGradientPlan(plan, destinations, result, effects);
+        : this.#isolatedGpuGradientPlan(plan, destinations, effects);
       if (isolated) additionalOwners = refinedOwners;
     }
     this.#checkUpdateCapacity(additionalOwners, additionalBytes, "derivative");
   }
 
   #isolatedGpuGradientPlan(plan: DerivativePlan<TensorValue>, destinations: ReadonlySet<TensorIdentity>,
-    result: TensorValue, effects: number): boolean {
+    effects: number): boolean {
+    // Failed writes already bar backward. Without pending copies, older
+    // writers count as live owners but success never enters a new capture.
+    // Deferred materialization can spend only surplus owners on optional pins.
     // A published local read may still own drain pins. Connected progress can
     // retire requests synchronously, so require both ledgers idle there.
-    if (this.#pendingCopies !== 0 || this.#writers.references !== 0 || this.#retiring
-      || this.#beforeReadback !== undefined || this.#materializations.get(result)?.kind !== "resident"
+    if (this.#pendingCopies !== 0 || this.#retiring || this.#beforeReadback !== undefined
       || !hasCanonicalGradientClassDispatch() || !hasCanonicalPointwiseDispatch()
       || !hasCanonicalHistoryDispatch(this.#history) || !hasCanonicalTensorDispatch() || !hasCanonicalValueDispatch()
       || !hasCanonicalProgramDispatch() || !hasCanonicalRequestDispatch() || !hasCanonicalTicketDispatch()
