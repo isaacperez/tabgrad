@@ -260,6 +260,8 @@ interface RuntimeOwnership {
 }
 
 interface RuntimeSemanticOwnership {
+  readonly forwardVariantBytes: number;
+  readonly retainedProgramBytes: number;
   readonly identities: number;
   readonly identityReferences: number;
   readonly gradientAssociations: number;
@@ -941,8 +943,8 @@ export class RuntimeSession {
   #copyCompletion: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
   readonly #updateLimits: UpdateLimits;
   readonly #beforeCopyPublication: (() => void) | undefined;
-  readonly #programs: RetainedProgram[] | undefined;
-  readonly #forwardVariants: ForwardVariant[] | undefined;
+  #programs: RetainedProgram[] | undefined;
+  #forwardVariants: ForwardVariant[] | undefined;
   readonly #materializations = new MaterializationTable();
   readonly #states = new Set<TensorState>();
   readonly #identities = new Set<TensorIdentity>();
@@ -2900,6 +2902,8 @@ export class RuntimeSession {
       throw new TabgradError("BACKEND_STATUS_ERROR", "Semantic ownership and its occurrence accounting disagree.");
     }
     return { identities: identities.length, identityReferences, gradientAssociations, viewBaseReferences,
+      retainedProgramBytes: this.#programs?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
+      forwardVariantBytes: this.#forwardVariants?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
       leafEndpointOwners, nonleafEntryOwners, publicExposures, optimizerOccurrences: this.#optimizerOccurrences,
       optimizerRegistrations: this.#optimizers.size,
       optimizerCaptureOccurrences: this.#optimizerCaptureOccurrences, optimizerCaptureScopes: this.#optimizerCaptures.size,
@@ -2988,8 +2992,10 @@ export class RuntimeSession {
   }
 
   #clearPrograms(): void {
-    if (this.#programs !== undefined) this.#programs.length = 0;
-    if (this.#forwardVariants !== undefined) this.#forwardVariants.length = 0;
+    // A later failed observation can still form a program for error context.
+    // Revoke admission as well as dropping the connection's retained metadata.
+    this.#programs = undefined;
+    this.#forwardVariants = undefined;
   }
 
   #assertOpen(): void {
