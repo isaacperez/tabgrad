@@ -169,3 +169,90 @@ for (const topology of ["chain", "shared"]) {
     }
   });
 }
+
+function gpuSum(length, data, kind = "add-f32") {
+  const x = { ...input(length), device: "webgpu", get storageValue() { return this; } };
+  const root = add(x, x);
+  root.device = "webgpu";
+  root.producer.definition.loweredKind = kind;
+  return { root, x, entries: new Map([[x, data]]) };
+}
+
+test("recurrent managed formation reuses only immutable structure and binds current occurrences", () => {
+  const cache = [];
+  const first = gpuSum(2, float32TensorPayload(Float32Array.of(1, 2)));
+  const second = gpuSum(2, float32TensorPayload(Float32Array.of(3, 4)));
+  const a = formExecutableProgram(first.root, first.entries, cache);
+  const b = formExecutableProgram(second.root, second.entries, cache);
+  assert.equal(b.program, a.program);
+  assert.notEqual(a.bindings, b.bindings);
+  assert.equal(b.bindings.get(0).hostData, second.entries.get(second.x));
+  assert.equal(b.valuesBySlot.get(0), second.x);
+  assert.equal(b.newlyComputed[0], second.root);
+  assert.notEqual(formExecutableProgram(second.root, second.entries).program, a.program);
+  const resident = {};
+  second.entries.set(second.x, { kind: "resident", allocation: resident });
+  const hit = formExecutableProgram(second.root, second.entries, cache);
+  assert.equal(hit.program, a.program);
+  assert.equal(hit.bindings.get(0).resident, resident);
+  second.entries.set(second.root, { kind: "resident", allocation: {} });
+  assert.equal(formExecutableProgram(second.root, second.entries, cache).program.computations.length, 0);
+  assert.equal(cache.length, 1);
+});
+
+test("definition guards distinguish input sharing, metadata, shape, dtype and captured coefficients", () => {
+  const cache = [];
+  function formed(length, alphaBits, mutate) {
+    const { root, x, entries } = gpuSum(length, undefined, "add-alpha-f32");
+    root.producer.alphaBits = alphaBits;
+    mutate?.(root, x);
+    return formExecutableProgram(root, entries, cache).program;
+  }
+  const original = formed(2, 0);
+  assert.equal(formed(2, 0), original);
+  assert.notEqual(formed(3, 0), original);
+  assert.notEqual(formed(2, 0x80000000), original);
+  assert.notEqual(formed(2, 0, root => { root.provenance.source = "different"; }), original);
+  const distinct = formed(2, 0, root => { root.producer.inputs[1] = gpuSum(2).x; });
+  assert.deepEqual(distinct.computations[0].inputs, [0, 1]);
+  const alias = formed(2, 0, (root, x) => {
+    root.producer.inputs[1] = { ...x, storageValue: x };
+  });
+  assert.equal(alias.values[1].storageSlot, 0);
+  assert.notEqual(alias, distinct);
+  assert.equal(formed(2, 0), original);
+  assert.throws(() => formed(2, 0, root => { root.layout = "unsupported"; }), /contiguous/);
+  assert.throws(() => formed(2, 0, root => { root.dtype = "float16"; }), /types/);
+});
+
+test("managed formation bounds both entry count and retained definition bytes", () => {
+  const cache = [];
+  function form(length, source) {
+    const { root, entries } = gpuSum(length);
+    if (source !== undefined) root.provenance.source = source;
+    return formExecutableProgram(root, entries, cache).program;
+  }
+  const first = form(1);
+  for (let i = 2; i < 40; ++i) form(i);
+  assert.ok(cache.length > 0 && cache.length < 39);
+  assert.notEqual(form(1), first);
+  const source = "x".repeat(300_000);
+  const large = form(1, source);
+  assert.equal(form(1, source), large);
+  form(2, source);
+  assert.notEqual(form(1, source), large);
+  const oversized = "x".repeat(2 ** 20);
+  assert.notEqual(form(1, oversized), form(1, oversized));
+});
+
+test("rebound host inputs preserve the original binding and upload order", () => {
+  const left = gpuSum(1).x, right = gpuSum(1).x;
+  const root = add(left, right);
+  root.device = "webgpu";
+  const entries = new Map([left, right].map(x => [x, float32TensorPayload(Float32Array.of(1))]));
+  const cache = [];
+  const first = formExecutableProgram(root, entries, cache);
+  const second = formExecutableProgram(root, entries, cache);
+  assert.equal(first.program, second.program);
+  assert.deepEqual([...second.bindings.keys()], [0, 1]);
+});

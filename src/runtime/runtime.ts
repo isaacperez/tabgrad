@@ -46,6 +46,7 @@ import {
   ExecutableProgram, hasCanonicalProgramDispatch,
   type ProgramProvenance,
 } from "../execution/executable-program.js";
+import type { RetainedProgram } from "../execution/program-retention.js";
 import {
   formExecutableProgram,
   type FormedProgram,
@@ -938,6 +939,7 @@ export class RuntimeSession {
   #copyCompletion: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
   readonly #updateLimits: UpdateLimits;
   readonly #beforeCopyPublication: (() => void) | undefined;
+  readonly #programs: RetainedProgram[] | undefined;
   readonly #materializations = new MaterializationTable();
   readonly #states = new Set<TensorState>();
   readonly #identities = new Set<TensorIdentity>();
@@ -972,6 +974,7 @@ export class RuntimeSession {
   constructor(options: RuntimeSessionOptions = {}) {
     const memoryLimits = resolveRuntimeMemoryLimits(options.memoryLimits);
     this.#gpuBackend = (options as InternalRuntimeSessionOptions)[RUNTIME_SESSION_GPU_BACKEND];
+    this.#programs = this.#gpuBackend?.synchronousObservation ? [] : undefined;
     const testConfiguration = (options as InternalRuntimeSessionOptions)[
       RUNTIME_SESSION_TEST_CONFIGURATION
     ];
@@ -2912,6 +2915,7 @@ export class RuntimeSession {
       }
     }
     this.#materializations.clear();
+    if (this.#programs !== undefined) this.#programs.length = 0;
     try { await this.#backend.close(); }
     catch (error) { failures.push(error); }
     try { await this.#gpuBackend?.close(); }
@@ -3251,7 +3255,7 @@ export class RuntimeSession {
   }
 
   #formProgram(root: TensorValue): FormedProgram<TensorValue> {
-    const formed = formExecutableProgram(root, this.#materializations);
+    const formed = formExecutableProgram(root, this.#materializations, this.#programs);
     this.#onProgramFormed?.(formed.program);
     return formed;
   }
