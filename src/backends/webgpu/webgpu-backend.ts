@@ -43,6 +43,7 @@ export interface WebGpuDiagnostics {
 
 /** Private physical owner contract shared by local and connected placement. */
 export interface WebGpuExecutionBackend extends ExecutionBackend {
+  readonly retirement?: AbortSignal;
   diagnostics(): WebGpuDiagnostics;
 }
 

@@ -194,6 +194,58 @@ def check_recurring_inputs():
     for threshold in (1, 1, 1, 2, 1):
         assert (values > threshold).tolist() == [threshold == 1, True]
 check_recurring_inputs()
+def check_forward_region():
+    import sys
+    def counted(region, *inputs):
+        calls = []
+        def count(frame, event, arg):
+            if event == "call" and frame.f_code in (torch.Tensor.add.__code__, torch.Tensor.matmul.__code__, torch.Tensor.mul.__code__):
+                calls.append(frame.f_code.co_name)
+        previous = sys.getprofile()
+        sys.setprofile(count)
+        try:
+            return region(*inputs), calls
+        finally:
+            sys.setprofile(previous)
+    assert "_resident_forward" not in torch.__all__
+    def resident(data, dtype=torch.float32, tracked=False):
+        result = torch.tensor(data, dtype=dtype, device=gpu, requires_grad=tracked)
+        result.tolist()
+        return result
+    steps = [(torch.Tensor.add, 1), (torch.Tensor.add, 1)]
+    forward = torch._resident_forward(steps)
+    steps.clear()
+    for dtype, high in [(torch.float32, 2**24), (torch.float16, 2048), (torch.bfloat16, 256)]:
+        inc = resident([1., 1., 1.], dtype)
+        for step in (1, 2, 3, 4):
+            x = resident([step, high, high + 2], dtype)
+            before = session.diagnostics().webgpu.readbackBytes
+            result, calls = counted(forward, x, inc)
+            assert calls == (["add", "add"] if step == 1 else []), (dtype, step, calls)
+            assert session.diagnostics().webgpu.readbackBytes == before
+            assert result.dtype == dtype and result.tolist() == [step + 2, high, high + 4]
+    product = torch._resident_forward([(torch.Tensor.matmul, 1), (torch.Tensor.mul, 2)])
+    x, w, scale = resident([[2.]]), resident([[3.]]), resident([4.])
+    assert product(x, w, scale).tolist() == [[24.]]
+    result, calls = counted(product, x, resident([[5.]]), scale)
+    assert result.tolist() == [[40.]] and calls == []
+    result, calls = counted(product, x, x, scale)
+    assert result.tolist() == [[16.]] and calls == ["matmul", "mul"]
+    assert product(x, w, resident([2., 3.])).tolist() == [[12., 18.]]
+    p = resident([[3.]], tracked=True)
+    result, calls = counted(product, x, p, scale)
+    assert calls == ["matmul", "mul"]
+    result.sum().backward()
+    assert p.grad.tolist() == [[8.]]
+    with torch.no_grad():
+        assert product(x, w, scale).tolist() == [[24.]]
+    try:
+        torch._resident_forward([(lambda a, b: a.add(b), 1)])
+        raise AssertionError("arbitrary Python must not be captured")
+    except TypeError:
+        pass
+    assert session.diagnostics().liveRequestLeases == 0
+check_forward_region()
 `],
         ["uninterrupted-observation", `
 def check_uninterrupted_observation():

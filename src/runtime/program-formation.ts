@@ -1,3 +1,4 @@
+import { OperationRecord, type NumericalOperationDefinition, type TensorValue } from "./tensor-value.js";
 import { programDefinitionBytes, retainProgram, type RetainedProgram } from "../execution/program-retention.js";
 import { equalTensorShapes } from "./tensor-shape.js";
 import type { ComparisonWords } from "../execution/comparison.js";
@@ -67,6 +68,69 @@ function sameProvenance(a: ProgramProvenance, b: ProgramProvenance): boolean {
   return a.operation === b.operation && a.source === b.source;
 }
 
+/** A declaration fixes operation order and specialization, never live arguments. */
+export interface ForwardVariant extends RetainedProgram {
+  readonly declaration: symbol;
+  readonly recording: boolean;
+  readonly slots: readonly ProgramSlot[];
+  readonly terminal: NumericalOperationDefinition;
+}
+
+/** One occurrence, with exactly one semantic dependency per live role. */
+export class ProgramCallRecord extends OperationRecord {
+  constructor(readonly variant: ForwardVariant, inputs: readonly TensorValue[]) {
+    super(variant.terminal, inputs, undefined, variant.program.computations.at(-1)!.matrixFlags);
+    Object.freeze(this);
+  }
+
+  bind(allocations: readonly ResidentAllocation[], result: TensorValue): FormedProgram<TensorValue> {
+    const { program, slots } = this.variant;
+    const bindings = new Map(slots.map((slot, role) => [slot, { resident: allocations[role]! }]));
+    const valuesBySlot = new Map(slots.map((slot, role) => [slot, this.inputs[role]!]));
+    valuesBySlot.set(program.result, result);
+    return { program, bindings, valuesBySlot, newlyComputed: [result] };
+  }
+}
+
+export function captureForwardVariant(entries: ForwardVariant[], declaration: symbol, recording: boolean,
+  inputs: readonly TensorValue[], terminal: NumericalOperationDefinition, formed: FormedProgram<TensorValue>): void {
+  const { program, bindings, valuesBySlot } = formed;
+  if (bindings.size !== inputs.length || program.computations.length === 0) return;
+  const roles = new Map<TensorValue, ProgramSlot>();
+  for (const [slot, binding] of bindings) {
+    if (binding.resident === undefined) return;
+    roles.set(valuesBySlot.get(slot)!, slot);
+  }
+  const slots: ProgramSlot[] = [];
+  for (const input of inputs) {
+    const slot = roles.get(input);
+    if (slot === undefined) return;
+    slots.push(slot);
+  }
+  // Include declaration, mode, terminal, vector and retained-program fields.
+  const bytes = programDefinitionBytes(program) + 8 * (6 + slots.length);
+  retainProgram(entries, Object.freeze({ declaration, recording, slots: Object.freeze(slots), program, terminal, bytes }));
+}
+
+export function matchForwardVariant(entries: ForwardVariant[], declaration: symbol, recording: boolean,
+  inputs: readonly TensorValue[]): ForwardVariant | undefined {
+  for (let i = entries.length - 1; i >= 0; --i) {
+    const entry = entries[i]!;
+    if (entry.declaration !== declaration || recording !== entry.recording || inputs.length !== entry.slots.length
+      || !inputs.every((value, role) => sameMetadata(value, entry.program.values[entry.slots[role]!]!))) continue;
+    if (i !== entries.length - 1) {
+      entries.splice(i, 1);
+      entries.push(entry);
+    }
+    return entry;
+  }
+}
+
+function sameMetadata<Value>(value: FormationValue<Value>, expected: ProgramValue): boolean {
+  return value.dtype === expected.dtype && value.device === expected.device && value.layout === expected.layout
+    && equalTensorShapes(value.shape, expected.shape) && sameProvenance(value.provenance, expected.provenance);
+}
+
 function sameProducer<Value>(producer: NonNullable<FormationValue<Value>["producer"]>, expected: LoweredComputation): boolean {
   return producer.definition.loweredKind === expected.kind
     && producer.inputs.length === expected.inputs.length
@@ -102,9 +166,7 @@ function rebind<Value extends FormationValue<Value>>(
   for (let slot = slots.length - 1; slot >= 0; --slot) {
     const value = slots[slot];
     const expected = program.values[slot]!;
-    if (value === undefined || seen.has(value) || value.dtype !== expected.dtype || value.device !== expected.device
-      || value.layout !== expected.layout || !equalTensorShapes(value.shape, expected.shape)
-      || !sameProvenance(value.provenance, expected.provenance)) return;
+    if (value === undefined || seen.has(value) || !sameMetadata(value, expected)) return;
     seen.add(value);
     if (value.storageValue !== value) {
       if (expected.source !== "alias" || !linkSlot(slots, expected.storageSlot, value.storageValue)) return;

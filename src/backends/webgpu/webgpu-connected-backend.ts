@@ -56,6 +56,8 @@ export function retireFailedGpuAttachment(connection: WebGpuConnectionData): voi
 /** Physical transport below the runtime: no semantic tensor calls or numerical policy. */
 export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   readonly synchronousObservation = true;
+  readonly #retirement = new AbortController();
+  get retirement(): AbortSignal { return this.#retirement.signal; }
   readonly capabilities: BackendCapabilities;
   readonly #connection: WebGpuConnectionData;
   readonly #control: Int32Array;
@@ -86,7 +88,17 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
       && hasCanonicalPendingDispatch(this.#pending) && this.#pending.empty);
   }
 
-  get ready(): boolean { return this.#closing === undefined && Atomics.load(this.#control, 0) === 0; }
+  get ready(): boolean {
+    if (this.#closing !== undefined) return false;
+    if (Atomics.load(this.#control, GPU_GENERATION) === 0) return true;
+    this.#retirePrograms();
+    return false;
+  }
+
+  #retirePrograms(): void {
+    this.#programs.length = 0;
+    this.#retirement.abort();
+  }
 
   assertAvailable(): void {
     this.#onProgress();
@@ -212,7 +224,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   }
 
   #close(): void {
-    this.#programs.length = 0;
+    this.#retirePrograms();
     if (Atomics.load(this.#control, GPU_ACCOUNTED) === 0) this.#connection.port.postMessage({ kind: "close" });
     while (Atomics.load(this.#control, GPU_ACCOUNTED) === 0) {
       const pulse = Atomics.load(this.#control, GPU_PULSE);
@@ -228,7 +240,7 @@ export class ConnectedWebGpuBackend implements WebGpuExecutionBackend {
   }
 
   readonly #onProgress = (): void => {
-    if (Atomics.load(this.#control, GPU_GENERATION) !== 0) this.#programs.length = 0;
+    if (Atomics.load(this.#control, GPU_GENERATION) !== 0) this.#retirePrograms();
     this.#pending.advance();
   };
 

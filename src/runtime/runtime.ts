@@ -49,6 +49,7 @@ import {
 import type { RetainedProgram } from "../execution/program-retention.js";
 import {
   formExecutableProgram,
+  captureForwardVariant, matchForwardVariant, ProgramCallRecord, type ForwardVariant,
   type FormedProgram,
   type Materialization,
 } from "./program-formation.js";
@@ -288,6 +289,7 @@ interface RuntimeSessionAccess {
   readonly restoreRecording: (previous: boolean) => void;
   readonly prepare: () => Promise<void>;
   readonly complete: () => Promise<void>;
+  readonly residentForward: (declaration: symbol, states: readonly TensorState[], ordinary?: TensorState) => Tensor | null;
   readonly observeSynchronously: (state: TensorState, format: ObservationFormat) => TensorObservation;
   readonly coordinatesSynchronously: (state: TensorState) => Tensor[];
   readonly binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => Tensor;
@@ -296,6 +298,7 @@ interface RuntimeSessionAccess {
     right: TensorState | WrappedSelectionOperand) => Tensor;
   readonly ownership: () => RuntimeOwnership;
   readonly semanticOwnership: () => RuntimeSemanticOwnership;
+  readonly programRetention: () => { definitions: number; variants: number };
   readonly copy: (destination: TensorState, source: unknown) => void;
   readonly sum: (source: TensorState) => Tensor;
   readonly argmax: (source: TensorState, dim: number | null, keepDim: boolean) => Tensor;
@@ -939,7 +942,8 @@ export class RuntimeSession {
   #copyCompletion: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
   readonly #updateLimits: UpdateLimits;
   readonly #beforeCopyPublication: (() => void) | undefined;
-  readonly #programs: RetainedProgram[] | undefined;
+  #programs: RetainedProgram[] | undefined;
+  #forwardVariants: ForwardVariant[] | undefined;
   readonly #materializations = new MaterializationTable();
   readonly #states = new Set<TensorState>();
   readonly #identities = new Set<TensorIdentity>();
@@ -975,6 +979,10 @@ export class RuntimeSession {
     const memoryLimits = resolveRuntimeMemoryLimits(options.memoryLimits);
     this.#gpuBackend = (options as InternalRuntimeSessionOptions)[RUNTIME_SESSION_GPU_BACKEND];
     this.#programs = this.#gpuBackend?.synchronousObservation ? [] : undefined;
+    if (this.#programs !== undefined) {
+      this.#forwardVariants = [];
+      this.#gpuBackend?.retirement?.addEventListener("abort", () => this.#clearPrograms(), { once: true });
+    }
     const testConfiguration = (options as InternalRuntimeSessionOptions)[
       RUNTIME_SESSION_TEST_CONFIGURATION
     ];
@@ -1014,6 +1022,8 @@ export class RuntimeSession {
       restoreRecording: (previous: boolean) => { this.#recording = previous; },
       prepare: () => this.#prepare(),
       complete: () => this.#complete(),
+      residentForward: (declaration: symbol, states: readonly TensorState[], ordinary?: TensorState) =>
+        this.#residentForward(declaration, states, ordinary),
       observeSynchronously: (state: TensorState, format: ObservationFormat) => this.#observeSynchronously(state, format),
       coordinatesSynchronously: (state: TensorState) => this.#coordinateRequest(state, true).read(),
       binary: (definition: BinaryOperationDefinition, left: TensorState, rightHandle: unknown) => (
@@ -1025,6 +1035,10 @@ export class RuntimeSession {
       selectScalars: (condition: TensorState, left: TensorState | WrappedSelectionOperand,
         right: TensorState | WrappedSelectionOperand) => this.#selectScalars(condition, left, right),
       semanticOwnership: () => this.#semanticOwnership(),
+      programRetention: () => ({
+        definitions: this.#programs?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
+        variants: this.#forwardVariants?.reduce((bytes, entry) => bytes + entry.bytes, 0) ?? 0,
+      }),
       copy: (destination: TensorState, source: unknown) => this.#copy(destination, source),
       sum: (source: TensorState) => this.#sum(source),
       argmax: (source: TensorState, dim: number | null, keepDim: boolean) => this.#argmax(source, dim, keepDim),
@@ -2749,6 +2763,66 @@ export class RuntimeSession {
     throwCleanupFailures(failures, "Gradient dependencies or cleanup failed.");
   }
 
+  #residentForward(declaration: symbol, states: readonly TensorState[], ordinary?: TensorState): Tensor | null {
+    this.#assertOpen();
+    const backend = this.#gpuBackend, entries = this.#forwardVariants;
+    // Leave pending effects and asynchronous predecessors to ordinary demand.
+    if (entries === undefined || backend === undefined || !backend.ready
+      || this.#requestHead !== undefined || this.#advancing || this.#requestLeases !== 0) return null;
+    const inputs: TensorValue[] = [], allocations: ResidentAllocation[] = [];
+    const storage = new Set<StorageState>();
+    for (const state of states) {
+      if (state.session !== this || state.closed || state.requiresGrad || state.isView) return null;
+      const value = state.value, binding = this.#materializations.get(value);
+      if (value.device !== "webgpu" || value.layout !== "contiguous" || value.storageValue !== value
+        || value.outcomes.some(outcome => outcome.state.kind !== "success") || storage.has(value.storage)
+        || binding?.kind !== "resident" || binding.backend !== backend) return null;
+      storage.add(value.storage);
+      inputs.push(value);
+      allocations.push(binding.allocation);
+    }
+    const recording = this.#recording;
+    if (ordinary !== undefined) {
+      if (ordinary.session !== this || ordinary.closed || ordinary.requiresGrad || ordinary.isView) return null;
+      const value = ordinary.value, terminal = value.producer?.definition;
+      if (terminal === undefined || value.device !== "webgpu" || value.outcomes.length !== 0) return null;
+      const formed = this.#formProgram(value);
+      this.#finishForward(value, formed, backend);
+      if (!this.#closed && backend.ready) captureForwardVariant(entries, declaration, recording, inputs, terminal, formed);
+      return null;
+    }
+    const variant = matchForwardVariant(entries, declaration, recording, inputs);
+    if (variant === undefined) return null;
+    const { program } = variant;
+    const outputMetadata = program.values[program.result]!;
+    this.#checkCapturedAdmission("independent", inputs, outputMetadata.shape, 0, outputMetadata.dtype);
+    const record = new ProgramCallRecord(variant, inputs);
+    const handle = this.#recordOperation({ record, outputMetadata });
+    try {
+      const value = requireTensorState(handle).value;
+      this.#finishForward(value, record.bind(allocations, value), backend);
+      return handle;
+    } catch (error) {
+      try { handle.close(); }
+      catch (cleanup) { throw new AggregateError([error, cleanup], "Forward execution and cleanup failed."); }
+      throw error;
+    }
+  }
+
+  #finishForward(value: TensorValue, formed: FormedProgram<TensorValue>, backend: ExecutionBackend): void {
+    this.#retainValue(value);
+    this.#enqueue(this.#executeProgram(value, formed, backend), () => this.#releaseValue(value)).read();
+  }
+
+  *#executeProgram(value: TensorValue, formed: FormedProgram<TensorValue>, backend: ExecutionBackend): Generator<ExecutionStep, void, unknown> {
+    try {
+      yield* this.#prepareBackend(backend, formed.program);
+      yield* this.#materialize(value, formed, backend);
+    } catch (error) {
+      throw retainProgramFailureContext(error, formed.program, "execution");
+    }
+  }
+
   #observeSynchronously(state: TensorState, format: ObservationFormat): TensorObservation {
     this.#assertOpen();
     const host = this.#materializations.get(state.value)?.kind === "host";
@@ -2795,12 +2869,7 @@ export class RuntimeSession {
           throw retainProgramFailureContext(error, formed.program, "readback");
         }
       }
-      try {
-        yield* this.#prepareBackend(backend, formed.program);
-        yield* this.#materialize(value, formed, backend);
-      } catch (error) {
-        throw retainProgramFailureContext(error, formed.program, "execution");
-      }
+      yield* this.#executeProgram(value, formed, backend);
       const materialization = this.#materializations.get(value);
       if (materialization?.kind !== "resident") {
         throw new TabgradError("BACKEND_STATUS_ERROR", "Observation has no resident result.");
@@ -2915,12 +2984,19 @@ export class RuntimeSession {
       }
     }
     this.#materializations.clear();
-    if (this.#programs !== undefined) this.#programs.length = 0;
+    this.#clearPrograms();
     try { await this.#backend.close(); }
     catch (error) { failures.push(error); }
     try { await this.#gpuBackend?.close(); }
     catch (error) { failures.push(error); }
     throwCleanupFailures(failures, "Runtime session cleanup failed.");
+  }
+
+  #clearPrograms(): void {
+    // A later failed observation can still form a program for error context.
+    // Revoke admission as well as dropping the connection's retained metadata.
+    this.#programs = undefined;
+    this.#forwardVariants = undefined;
   }
 
   #assertOpen(): void {
@@ -3415,6 +3491,12 @@ export function finalizeTensorExposure(handle: Tensor): void {
   runtimeSessionAccess(state.session).finalizeHandle(state);
 }
 
+/** @internal Bind current managed inputs or finish an ordinary discovery call. */
+export function residentForward(session: RuntimeSession, declaration: symbol, inputs: readonly Tensor[], ordinary?: Tensor): Tensor | null {
+  return runtimeSessionAccess(session).residentForward(declaration, inputs.map(requireTensorState),
+    ordinary === undefined ? undefined : requireTensorState(ordinary));
+}
+
 /** @internal Attach a library-owned physical connection, not a public backend SPI. */
 export function createConnectedRuntimeSession(backend: WebGpuExecutionBackend, memoryLimits: RuntimeMemoryLimits = {}): RuntimeSession {
   return new RuntimeSession({ memoryLimits, [RUNTIME_SESSION_GPU_BACKEND]: backend } as InternalRuntimeSessionOptions);
@@ -3532,6 +3614,11 @@ export function inspectRuntimeOwnershipForTesting(session: RuntimeSession): Runt
 /** @internal Snapshot semantic owning occurrences and cumulative collector work. */
 export function inspectRuntimeSemanticOwnershipForTesting(session: RuntimeSession): RuntimeSemanticOwnership {
   return runtimeSessionAccess(session).semanticOwnership();
+}
+
+/** @internal Retained logical bytes outlive the transient tensor owners. */
+export function inspectProgramRetentionForTesting(session: RuntimeSession): { definitions: number; variants: number } {
+  return runtimeSessionAccess(session).programRetention();
 }
 
 /** @internal Native version-counter diagnostic, outside the supported public API. */

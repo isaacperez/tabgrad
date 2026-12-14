@@ -101,6 +101,31 @@ Current sequence length or token position can be a guarded dynamic value when
 the program supports it. It must not create a new compiled variant for every
 token merely because the number changes.
 
+### Private managed resident forward
+
+The managed Python package can select a fixed chain of pure tensor methods
+through its private `_resident_forward` adapter. Each call starts with argument
+zero. Each method consumes the preceding result and one declared input role.
+The declaration snapshots unbound `Tensor.add`, `Tensor.mul` or `Tensor.matmul`
+methods and integer positions. A fresh opaque identity fixes that order,
+including repeated roles. The caller owns this immutable Python sequence.
+The runtime retains only an identity and the
+[typed variant](../components/program-formation.md#bind-a-resident-forward).
+There is no tracing of Python callbacks, module state or arbitrary control flow.
+
+An eligible first call runs the ordinary Python sequence and materializes
+its output on the connected GPU. Later hits return a new resident tensor.
+The boundary carries no host readback. The ordinary program after it may
+save the result for a trainable layer, record its own derivatives and apply
+SGD. A tracked input always takes the ordinary path, even inside a no-grad
+scope. Direct JavaScript and ordinary Python expressions retain their original
+demand boundaries. The private adapter adds no public compilation API.
+
+Moving demand earlier can add a submission and shift transient memory peaks.
+It is appropriate only for deliberately selected repeated regions where the
+completed-step saving amortizes that cost. Backend validation, registration,
+physical planning, retention masks and kernel execution still apply on hits.
+
 ## Grad-enabled reuse
 
 A direct or compiled forward can participate in ordinary dynamic automatic
