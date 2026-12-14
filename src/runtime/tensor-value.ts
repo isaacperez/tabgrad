@@ -38,6 +38,7 @@ export class TensorValue {
   projectionFamily: WeakRef<TensorFamily> | undefined;
   projectionSource: WeakRef<TensorValue> | undefined;
   references = 1;
+  savedReferences = 0;
   versionCounter: TensorVersionCounter | null = null;
   detachmentCounter: TensorVersionCounter | null = null;
   detachmentVersion = 0;

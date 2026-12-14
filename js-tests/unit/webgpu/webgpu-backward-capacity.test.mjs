@@ -409,3 +409,211 @@ test("compact leaves keep their own gradient dtypes in one selected plan", async
     for (const leaf of leaves) assert.equal(leaf.grad.dtype, leaf.dtype);
   } finally { await session.close(); }
 });
+
+function squareLoss(session, keep, input = parameters(session, 1)[0]) {
+  const [weight] = parameters(session, 1);
+  const square = input.mul(input);
+  const operand = keep === "view" ? square.view([]) : square;
+  const root = operand.mul(weight);
+  if (keep !== "handle") square.close();
+  if (operand !== square) operand.close();
+  return { input, weight, root, square };
+}
+
+test("a saved square retires after its final forward use and replays from the pinned input", async () => {
+  const { session, driver } = fixture();
+  try {
+    const [x, w] = parameters(session, 2);
+    const square = x.mul(x);
+    const twice = square.add(square);
+    const product = square.mul(w);
+    const root = twice.add(product);
+    square.close();
+    await root.toArray();
+    const [initial, repeated, last, output] = driver.bindingGroups;
+    const original = initial[0].resource.buffer, scratch = initial[2].resource.buffer;
+    assert.equal(repeated[0].resource.buffer, scratch);
+    assert.equal(repeated[1].resource.buffer, scratch);
+    assert.equal(last[0].resource.buffer, scratch);
+    assert.equal(output[2].resource.buffer, scratch);
+    assert.equal(session.diagnostics().liveOperationRecords, 1);
+    root.backward();
+    await completeRuntimeSession(session);
+    const replays = driver.bindingGroups.slice(4).filter(group =>
+      group[0].resource.buffer === original && group[1].resource.buffer === original);
+    assert.equal(replays.length, 1);
+    assert.equal(session.diagnostics().liveOperationRecords, 0);
+  } finally { await session.close(); }
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});
+
+for (const keep of ["closed", "handle", "view", "untracked"]) {
+  test(`square retention accounts for the complete current owner set (${keep})`, async () => {
+    const { session, driver } = fixture();
+    try {
+      const plain = keep === "untracked" ? session.tensor([1], { shape: [], device: "webgpu" }) : undefined;
+      const { root, square } = squareLoss(session, keep, plain);
+      await root.toArray();
+      const [initial] = driver.bindingGroups;
+      assert.equal(initial[2].resource.buffer.destroyed, keep === "closed");
+      if (keep === "handle") {
+        const calls = driver.dispatches.length;
+        await square.toArray();
+        assert.equal(driver.dispatches.length, calls);
+      }
+      root.backward();
+      await completeRuntimeSession(session);
+      const original = initial[0].resource.buffer;
+      assert.equal(driver.bindingGroups.slice(2).filter(group =>
+        group[0].resource.buffer === original && group[1].resource.buffer === original).length, Number(keep === "closed"));
+    } finally { await session.close(); }
+    assert.ok(Object.values(getTestRuntimeOwnership(session)).every(n => n === 0));
+    assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+  });
+}
+
+test("replay preserves the ordinary exact-fit backward admission", async context => {
+  const { session } = fixture();
+  try {
+    const { root, input } = squareLoss(session, "closed");
+    await root.toArray();
+    await new Promise(resolve => setImmediate(resolve));
+    const { identityReferences } = getTestRuntimeSemanticOwnership(session);
+    const { valueReferences, derivativeReferences } = getTestRuntimeOwnership(session);
+    // Three live families, two square input saves and two product saves.
+    assert.equal(valueReferences, 7);
+    const live = identityReferences + valueReferences + derivativeReferences;
+    // Two leaves, square, product. A repeated leaf stays on conservative admission.
+    const slots = 20 * 4 + 10 * 2 + 10;
+    const available = 65536 - live - slots * 3;
+    context.mock.method(console, "warn", () => {});
+    const extra = session.sgd(Array(available).fill(input), { lr: 0.1 });
+    refuse(session, root);
+    extra.close();
+    const fit = session.sgd(Array(available - 1).fill(input), { lr: 0.1 });
+    root.backward();
+    await completeRuntimeSession(session);
+    assert.equal(input.grad.device, "webgpu");
+    fit.close();
+  } finally { await session.close(); }
+});
+
+test("a stale square input stays ordinary until its version check runs", async () => {
+  const { session, driver } = fixture();
+  try {
+    const { input, weight, root } = squareLoss(session, "closed");
+    session.noGrad(() => input.copy_(weight));
+    await completeRuntimeSession(session);
+    await root.toArray();
+    assert.equal(driver.bindingGroups[0][2].resource.buffer.destroyed, false);
+    assert.throws(() => root.backward(), { code: "SAVED_VERSION_MISMATCH" });
+    await completeRuntimeSession(session);
+    assert.equal(input.grad, null);
+    assert.equal(weight.grad.device, "webgpu");
+  } finally { await session.close(); }
+});
+
+test("pruned backward reads the original square input after a later mutation", async () => {
+  const { session, driver } = fixture();
+  try {
+    const { input, weight, root } = squareLoss(session, "closed");
+    await root.toArray();
+    const captured = driver.bindingGroups[0][0].resource.buffer;
+    assert.equal(session.diagnostics().liveOperationRecords, 1);
+    session.noGrad(() => input.copy_(weight));
+    await completeRuntimeSession(session);
+    root.backward(undefined, { inputs: [weight] });
+    root.close();
+    await completeRuntimeSession(session);
+    assert.equal(driver.bindingGroups[2][0].resource.buffer, captured);
+    assert.equal(driver.bindingGroups[2][1].resource.buffer, captured);
+    assert.equal(captured.destroyed, true);
+    assert.equal(input.grad, null);
+    assert.equal(getTestTensorVersion(input), 1);
+  } finally { await session.close(); }
+});
+
+test("two deferred squares share one captured input through separate requests and final release", async () => {
+  const gate = deferred();
+  let hold = false;
+  const { session, driver } = fixture({ completion: () => hold ? gate.promise : Promise.resolve() });
+  try {
+    const first = squareLoss(session, "closed");
+    const second = squareLoss(session, "closed", first.input);
+    await Promise.all([first.root.toArray(), second.root.toArray()]);
+    const captured = driver.bindingGroups[0][0].resource.buffer;
+    assert.equal(session.diagnostics().liveOperationRecords, 2);
+    first.input.close();
+    hold = true;
+    first.root.backward(undefined, { inputs: [first.weight] });
+    second.root.backward(undefined, { inputs: [second.weight] });
+    first.root.close();
+    second.root.close();
+    assert.equal(captured.destroyed, false);
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 2);
+    gate.resolve();
+    await completeRuntimeSession(session);
+    assert.equal(captured.destroyed, true);
+    assert.equal(session.diagnostics().liveOperationRecords, 0);
+    assert.equal(driver.bindingGroups.filter(group =>
+      group[0].resource.buffer === captured && group[1].resource.buffer === captured).length, 4);
+  } finally { gate.resolve(); await session.close(); }
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});
+
+test("a failed square replay drains its dependencies without retrying the effect", async () => {
+  let fail = false;
+  const { session, driver } = fixture({ scopeError: () => fail ? { message: "replay failure" } : null });
+  try {
+    const { root, weight } = squareLoss(session, "closed");
+    await root.toArray();
+    assert.equal(session.diagnostics().liveOperationRecords, 1);
+    fail = true;
+    root.backward(undefined, { inputs: [weight] });
+    await assert.rejects(completeRuntimeSession(session), { code: "BACKEND_STATUS_ERROR" });
+    const dispatches = driver.dispatches.length;
+    await completeRuntimeSession(session);
+    assert.equal(driver.dispatches.length, dispatches);
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 0);
+  } finally { await session.close(); }
+  assert.ok(Object.values(getTestRuntimeOwnership(session)).every(n => n === 0));
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});
+
+test("adjacent squares stop at an independently resident operand and release unused recipes", async () => {
+  const { session, driver } = fixture();
+  try {
+    const [input, weight] = parameters(session, 2);
+    const first = input.mul(input);
+    const second = first.mul(first);
+    const root = second.mul(weight);
+    first.close();
+    second.close();
+    await root.toArray();
+    assert.equal(driver.bindingGroups[0][2].resource.buffer, driver.bindingGroups[2][2].resource.buffer);
+    assert.equal(driver.bindingGroups[1][2].resource.buffer.destroyed, false);
+    assert.equal(session.diagnostics().liveOperationRecords, 1);
+    root.close();
+    input.close();
+    weight.close();
+    await completeRuntimeSession(session);
+    assert.equal(session.diagnostics().liveOperationRecords, 0);
+    assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+    assert.equal(driver.dispatches.length, 3);
+  } finally { await session.close(); }
+});
+
+test("queued backward that consumes the saves before execution keeps the ordinary residency proof", async () => {
+  const { session, driver } = fixture();
+  try {
+    const { root } = squareLoss(session, "closed");
+    const observed = root.toArray();
+    root.backward();
+    await observed;
+    await completeRuntimeSession(session);
+    const input = driver.bindingGroups[0][0].resource.buffer;
+    assert.equal(driver.bindingGroups.filter(group =>
+      group[0].resource.buffer === input && group[1].resource.buffer === input).length, 1);
+  } finally { await session.close(); }
+  assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+});

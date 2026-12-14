@@ -81,6 +81,16 @@ change storage obligations; closed intermediates must not accumulate payload
 merely because the chain is deeper. Correctness qualification uses the separate
 exact numerical corpus; the measurement's sampled values do not replace it.
 
+When measuring [saved activation recomputation](../components/semantic-value-lifetimes.md#recomputing-a-saved-webgpu-square),
+record owned bytes and high water after resident setup, at forward observation
+and through completed backward and optimizer work. Read final gradients and
+parameters for validation after recording the training peak. The forward
+difference measures the change in saved payloads. A later peak can include
+replayed outputs, gradient storage and updates, so the complete step may
+save less memory or use more. Compare completed-step time, dispatch counts,
+transfers and drained owners on the same workload. Separate first use from
+repeated steps and avoid adding loss observations to a deferred workload.
+
 ## Preserve results and limits
 
 Timestamped `test-results/webgpu-{pilot,measure}-*.json` reports are ignored
