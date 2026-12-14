@@ -1,3 +1,6 @@
+import { alignedByteLength, tensorByteLength } from "../../shared/tensor-dtype.js";
+import { WEBGPU_COEFFICIENT_UNIFORM_BYTES } from "./kernels/coefficient-addition.js";
+import { WEBGPU_MATRIX_UNIFORM_BYTES } from "./kernels/matrix-product.js";
 import { TabgradError } from "../../shared/errors.js";
 import type { ExecutableProgram, LoweredComputation } from "../../execution/executable-program.js";
 import { tensorElementCount } from "../../runtime/tensor-shape.js";
@@ -205,4 +208,32 @@ export function requestedPipelines(plan: KernelDispatchPlan): readonly PipelineS
   }
   if (plan.path === "ordered-receiving") return [plan.parts.pipeline, plan.finish.pipeline];
   return plan.path === "index-selection" && plan.dispatch.workgroups === 0 ? [] : [plan.pipeline];
+}
+
+/** One dispatch would run alone anyway. Bound the additional simultaneous allocations. */
+export function independentSubmissionLength(program: ExecutableProgram, limits: BroadcastDispatchLimits, spareBytes: number): number {
+  let total = 0, largest = 0, count = 0;
+  for (const computation of program.computations) {
+    const output = program.values[computation.output]!;
+    const elements = program.elementCount(output.slot);
+    if (elements === 0) break;
+    let plan: KernelDispatchPlan;
+    try { plan = planKernelDispatch(computation, program, limits); }
+    catch (error) {
+      // A later inadmissible dispatch must report at its own FIFO position.
+      if (error instanceof TabgradError) break;
+      throw error;
+    }
+    let bytes = alignedByteLength(tensorByteLength(output.dtype, elements), 4);
+    if (plan.path === "dense") {
+      if (plan.uniform === "coefficient") bytes += WEBGPU_COEFFICIENT_UNIFORM_BYTES;
+      if (plan.uniform === "matrix") bytes += WEBGPU_MATRIX_UNIFORM_BYTES;
+    } else if (plan.path === "pointwise") bytes += plan.words.byteLength;
+    else break; // Scratch, staged execution and device-side validation require separate proofs.
+    total += bytes;
+    largest = Math.max(bytes, largest);
+    if (total - largest > spareBytes) break;
+    count++;
+  }
+  return count;
 }

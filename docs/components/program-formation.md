@@ -163,6 +163,44 @@ releases the table. The bound limits how many candidate walks a miss can
 require. Each walk can visit the whole candidate and needs temporary slot
 associations proportional to its size.
 
+## Form an independent prefix of pending writes
+
+A producer can identify a synchronous run of admitted writes with the same
+boundary token. It flushes the queue before returning or propagating an
+admission error. Only the FIFO head can select work. The
+[selection rule](../../src/runtime/independent-writes.ts) looks at up to
+eight adjacent requests with that token. An intervening observation, another
+producer or an ordinary request ends the run. There is no timer or wait for
+future calls.
+
+Each source must be a fresh result with all operands resident on this
+backend and its prerequisites successfully published. Check both captured
+whole-storage identity and version counter. Different families can share
+one allocation, and repeated writes to one family can replace its storage.
+Multiple reads may share a value. A write conflicting with another member's
+reads or writes ends the prefix.
+
+Formation visits these roots in order using one slot map. Each computation
+has its own output. The first root remains the primary result and the other
+outputs have independent owners. Grouped definitions bypass single-root
+rebinding. Ordinary immutable program and transport limits still apply.
+
+The [physical planner](../../src/backends/webgpu/kernel-dispatch.ts)
+charges each aligned output and its dispatch packet. Only dense and pointwise
+plans with known costs qualify. Plans with scratch or separate validation
+stay individual. The sum of costs less the largest member must fit both
+1 MiB and the remaining update backing allowance. The largest operation
+would have to run even in isolation. For eight 64 KiB outputs with 16-byte
+packets, overlap costs at most 458,864 additional bytes. This budget limits
+additional allocations in one invocation. It does not measure total device
+memory. Pending submissions or uncertain completion prevent grouping.
+
+The count bound limits the cost of checking hazards and rebuilding a
+shortened prefix. With bounded operation metadata, planning a run takes
+linear work and bounded temporary space. A singleton uses ordinary formation.
+See [write publication](../architecture/cpu-tensor-updates.md#shared-physical-completion)
+for the lifetime of the resulting allocations.
+
 ## Follow dependencies without using the call stack
 
 Formation walks inputs before emitting their consumer. This dependency-first

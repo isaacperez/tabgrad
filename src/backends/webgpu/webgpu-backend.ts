@@ -127,6 +127,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
   readonly #features: readonly string[];
   readonly #limits: WebGpuDiagnostics["limits"];
   #failure: TabgradError | undefined;
+  #cleanupFailure: { error: unknown } | undefined;
   #closed = false;
   readonly #pipelines = new Map<PipelineKey, GPUComputePipeline>();
   readonly #preparations = new Map<PipelineKey, Promise<void>>();
@@ -624,7 +625,13 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     // preserves unknown-byte accounting. Neither is interpreted as successful work.
     await Promise.allSettled([result, storage.drained, storage.indexValidation]);
     const retained = storage.success ? new Set(storage.allocations.values()) : new Set<GpuAllocation>();
-    for (const allocation of storage.created) if (!retained.has(allocation)) this.release(allocation);
+    // Drain must fulfill for every logical owner, even if a sibling's
+    // destruction failed. Preserve the first cleanup error for session close.
+    for (const allocation of storage.created) {
+      if (retained.has(allocation)) continue;
+      try { this.release(allocation); }
+      catch (error) { this.#cleanupFailure ??= { error }; }
+    }
   }
 
   whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): ExecutionTicket<WhereCoordinates> {
@@ -816,6 +823,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     this.#pipelines.clear();
     this.#preparations.clear();
     this.#device.destroy();
+    if (this.#cleanupFailure !== undefined) throw this.#cleanupFailure.error;
   }
 
   #retire(error: TabgradError): void {

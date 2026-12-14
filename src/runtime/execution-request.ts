@@ -1,9 +1,25 @@
 import { capturePrototypeDispatch } from "../shared/object-shape.js";
 import { ExecutionTicket, type ExecutionStep } from "../execution/execution-ticket.js";
+import type { ExecutableProgram } from "../execution/executable-program.js";
+import type { TensorValue } from "./tensor-value.js";
+import type { WriterOutcome } from "./writer-outcome.js";
+
+export interface PendingWrite {
+  readonly boundary: symbol;
+  shared?: {
+    readonly program: ExecutableProgram;
+    readonly slot: number;
+    readonly drains: ExecutionTicket<unknown>[];
+  };
+  readonly previous: TensorValue;
+  readonly source: TensorValue;
+  readonly prerequisites: readonly WriterOutcome[];
+}
 
 /** One finite invocation's progression, distinct from its optional Promise observer. */
 export interface QueuedExecutionRequest {
   next: QueuedExecutionRequest | undefined;
+  readonly write: PendingWrite | undefined;
   advance(): void;
   advanceSynchronously(): boolean;
 }
@@ -49,6 +65,7 @@ export class ExecutionRequest<T> implements QueuedExecutionRequest {
     advanceQueue: () => void,
     publish: () => void,
     retire: () => void,
+    readonly write: PendingWrite | undefined = undefined,
   ) {
     this.#steps = steps;
     this.#advanceQueue = advanceQueue;
@@ -70,7 +87,7 @@ export class ExecutionRequest<T> implements QueuedExecutionRequest {
         const pending = { step: step.value, observed: false };
         this.#waiting = pending;
         if (pending.step instanceof ExecutionTicket) {
-          this.#drains ??= [];
+          this.#drains ??= this.write?.shared?.drains ?? [];
           this.#drains.push(pending.step);
         }
         if (!(pending.step instanceof ExecutionTicket) || pending.step.synchronous === undefined || this.#completion !== undefined || this.#asyncProgress) {
@@ -105,7 +122,9 @@ export class ExecutionRequest<T> implements QueuedExecutionRequest {
     this.#outcome = outcome;
     this.#steps = undefined;
     this.#publish();
-    const drains = this.#drains?.filter((ticket) => ticket.synchronous?.isDrained() !== true);
+    // A follower also owns physical drain when it inherits a failure and
+    // publishes without ever yielding a ticket itself.
+    const drains = (this.#drains ?? this.write?.shared?.drains)?.filter((ticket) => ticket.synchronous?.isDrained() !== true);
     if (drains === undefined || drains.length === 0) this.#retire();
     else retireAfterDrain(drains, this.#retire);
     this.#drains = undefined;

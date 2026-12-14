@@ -266,3 +266,218 @@ test("resident coefficient packet writes require independent drain after encodin
   await backend.close();
   assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
 });
+
+async function residentUpdates(acquired, sizes, limits) {
+  const backend = new WebGpuBackend(acquired);
+  const session = createConnectedRuntimeSession(backend, limits);
+  const parameters = [];
+  for (const size of sizes) {
+    const p = session.tensor(new Float32Array(size).fill(2), { device: "webgpu" });
+    const g = session.tensor(new Float32Array(size).fill(3), { device: "webgpu" });
+    p.grad = g;
+    await p.toArray(); await g.toArray();
+    parameters.push(p);
+  }
+  const submissions = [];
+  const submit = acquired.queue.submit;
+  let previous = acquired.dispatches.length;
+  acquired.queue.submit = commands => {
+    submissions.push(acquired.dispatches.length - previous);
+    previous = acquired.dispatches.length;
+    submit(commands);
+  };
+  return { session, parameters, submissions, backend };
+}
+
+test("resident updates share bounded submissions and keep every result and version", async () => {
+  const acquired = executionDevice();
+  const { session, parameters, submissions } = await residentUpdates(acquired, Array(19).fill(1));
+  try {
+    const optimizer = session.sgd(parameters);
+    for (let step = 1; step <= 3; step++) {
+      optimizer.step();
+      await completeRuntimeSession(session);
+      assert.deepEqual(submissions.splice(0), [8, 8, 3]);
+      assert.ok(parameters.every(p => getTestTensorVersion(p) === step));
+      assert.equal(session.diagnostics().liveRequestLeases, 0);
+      assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 19 * 8);
+    }
+    assert.equal(new Set(acquired.bindingGroups.map(group => group[2].resource.buffer)).size, 57);
+    optimizer.close();
+  } finally { await session.close(); }
+  assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+});
+
+test("a later encoding failure keeps every submitted member pinned through queued packet drain", async () => {
+  const acquired = executionDevice(), gate = deferred();
+  const { session, parameters, submissions } = await residentUpdates(acquired, [1, 1, 1]);
+  const failure = new Error("second binding");
+  const bind = acquired.createBindGroup;
+  acquired.createBindGroup = descriptor => {
+    if (acquired.bindingGroups.length === 1) throw failure;
+    return bind(descriptor);
+  };
+  acquired.queue.onSubmittedWorkDone = () => gate.promise;
+  const optimizer = session.sgd(parameters);
+  optimizer.step();
+  const completion = completeRuntimeSession(session);
+  const rejected = assert.rejects(completion, error => error.cause === failure && error.details.programValueSlot === 5);
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(submissions, []);
+    assert.equal(session.diagnostics().liveRequestLeases, 3);
+    assert.equal(session.diagnostics().webgpu.pendingSubmissions, 1);
+    assert.throws(() => optimizer.step(), { code: "MUTATION_FAILED" });
+  } finally {
+    gate.resolve();
+    await rejected;
+    await completeRuntimeSession(session);
+    optimizer.close();
+    await session.close();
+  }
+  assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+});
+
+test("the physical prefix charges packed words and per-dispatch metadata against available headroom", async () => {
+  const { independentSubmissionLength } = await import("../../../dist/backends/webgpu/kernel-dispatch.js");
+  const values = [], computations = [];
+  const provenance = { operation: "add", source: "Tensor.add" };
+  for (const [dtype, kind, size] of [["float32", "add-f32", 10], ["float16", "add-f16", 1], ["bfloat16", "mul-bf16", 3]]) {
+    const start = values.length;
+    for (const source of ["binding", "binding", "computed"]) {
+      values.push({ slot: values.length, storageSlot: values.length, shape: [size], dtype, device: "webgpu",
+        layout: "contiguous", source, provenance });
+    }
+    computations.push({ kind, inputs: [start, start + 1], output: start + 2, provenance });
+  }
+  const program = new ExecutableProgram(values, computations, 2), { limits } = executionDevice();
+  // Largest dispatch needs 40 bytes. Packed outputs use 4 and 8, each with a three-word packet.
+  assert.equal(independentSubmissionLength(program, limits, 36), 3);
+  assert.equal(independentSubmissionLength(program, limits, 35), 2);
+  assert.equal(independentSubmissionLength(program, limits, 15), 1);
+});
+
+test("byte pressure splits resident writes before submission without changing admission", async () => {
+  for (const [spare, expected] of [[19, [1, 1]], [20, [2]]]) {
+    const { session, parameters, submissions } = await residentUpdates(executionDevice(), [1, 1],
+      { updateBackingBytes: 24 + spare });
+    try {
+      const optimizer = session.sgd(parameters);
+      optimizer.step();
+      await completeRuntimeSession(session);
+      assert.deepEqual(submissions, expected);
+      optimizer.close();
+    } finally { await session.close(); }
+  }
+});
+
+test("packet cleanup failure preserves the execution error and drains the other members", async () => {
+  const acquired = executionDevice(), backend = new WebGpuBackend(acquired);
+  const original = new Error("failed submit"), cleanup = new Error("first packet cleanup");
+  acquired.queue.submit = () => { throw original; };
+  const write = acquired.queue.writeBuffer;
+  let first = true;
+  acquired.queue.writeBuffer = (buffer, offset, data) => {
+    write(buffer, offset, data);
+    if (data.byteLength === 16 && first) {
+      first = false;
+      buffer.destroy = () => { buffer.destroyed = true; throw cleanup; };
+    }
+  };
+  const program = coefficientProgram(1);
+  await backend.prepare(program);
+  const ticket = backend.execute(program, hostBindings(1), [true, true, true, true]);
+  await assert.rejects(ticket.result, error => error.cause === original);
+  await ticket.drained;
+  assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+  await assert.rejects(backend.close(), error => error === cleanup);
+  assert.equal(acquired.destroyed, 1);
+});
+
+test("a second writer retirement error preserves its predecessor and fails successors in order", async () => {
+  const acquired = executionDevice();
+  const { session, parameters, submissions } = await residentUpdates(acquired, [1, 1, 1]);
+  const failure = new Error("second previous allocation");
+  // Each pair is primed with one data and one readback buffer per tensor.
+  const second = acquired.buffers[4], destroy = second.destroy;
+  second.destroy = () => { destroy.call(second); throw failure; };
+  const optimizer = session.sgd(parameters);
+  try {
+    optimizer.step();
+    await assert.rejects(completeRuntimeSession(session), error =>
+      error.cause === failure && inspectExecutionFailureContext(error).programValueSlot === 5);
+    assert.deepEqual(submissions, [3]);
+    assert.deepEqual(parameters.map(getTestTensorVersion), [1, 1, 1]);
+    await parameters[0].toArray();
+    for (const p of parameters.slice(1)) await assert.rejects(p.toArray(), error => error.cause === failure);
+    assert.throws(() => optimizer.step(), { code: "MUTATION_FAILED" });
+    optimizer.close();
+  } finally { await session.close(); }
+});
+
+test("group and dependency boundaries keep every occurrence in FIFO order", async () => {
+  const { session, parameters: [p, q, r, s], submissions } = await residentUpdates(executionDevice(), [1, 1, 1, 1]);
+  try {
+    const groups = session.sgd([{ params: [p, q] }, { params: [r, s] }]);
+    groups.step();
+    await completeRuntimeSession(session);
+    assert.deepEqual(submissions.splice(0), [2, 2]);
+    groups.close();
+    p.grad = q; q.grad = p;
+    const crossed = session.sgd([p, q, r, s]);
+    crossed.step();
+    await completeRuntimeSession(session);
+    assert.deepEqual(submissions.splice(0), [1, 3]);
+    crossed.close();
+    p.grad = null;
+    const alias = q.view([1]);
+    r.grad = alias;
+    const views = session.sgd([p, q, r, s]);
+    views.step();
+    await completeRuntimeSession(session);
+    assert.deepEqual(submissions.splice(0), [1, 1, 1]);
+    assert.deepEqual([p, q, r, s].map(getTestTensorVersion), [2, 3, 3, 3]);
+    views.close(); alias.close();
+  } finally { await session.close(); }
+});
+
+test("admission failure flushes the accepted prefix under the original backing limit", async () => {
+  const { session, parameters, submissions } = await residentUpdates(executionDevice(), [1, 1, 1], { updateBackingBytes: 32 });
+  try {
+    const optimizer = session.sgd(parameters);
+    assert.throws(() => optimizer.step(), { code: "RESOURCE_EXHAUSTED" });
+    await completeRuntimeSession(session);
+    assert.deepEqual(parameters.map(getTestTensorVersion), [1, 1, 0]);
+    assert.deepEqual(submissions, [1, 1]);
+    assert.equal(session.diagnostics().liveRequestLeases, 0);
+    optimizer.close();
+  } finally { await session.close(); }
+});
+
+test("a dropped grouped submission keeps all pins until completion or terminal loss", async () => {
+  for (const lose of [false, true]) {
+    const acquired = executionDevice();
+    const { session, parameters, submissions } = await residentUpdates(acquired, [1, 1, 1]);
+    const gate = deferred(), submitted = deferred();
+    acquired.queue.onSubmittedWorkDone = () => { submitted.resolve(); return gate.promise; };
+    const optimizer = session.sgd(parameters);
+    optimizer.step();
+    optimizer.zeroGrad(); optimizer.close();
+    for (const p of parameters) p.close();
+    await submitted.promise;
+    assert.deepEqual(submissions, [3]);
+    assert.equal(session.diagnostics().liveRequestLeases, 3);
+    const closing = session.close();
+    if (lose) {
+      acquired.lose();
+      await assert.rejects(closing, { code: "BACKEND_STATUS_ERROR" });
+      assert.ok(session.diagnostics().webgpu.unknownCompletionBytes > 0);
+      gate.resolve();
+    } else {
+      gate.resolve();
+      await closing;
+    }
+    assert.equal(session.diagnostics().liveRequestLeases, 0);
+    assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+  }
+});

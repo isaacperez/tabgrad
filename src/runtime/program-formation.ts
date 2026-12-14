@@ -212,8 +212,9 @@ export function formExecutableProgram<Value extends FormationValue<Value>>(
   root: Value,
   materializations: { get(value: Value): Materialization | undefined },
   cache?: RetainedProgram[],
+  additionalRoots?: readonly Value[],
 ): FormedProgram<Value> {
-  const candidate = cache !== undefined && root.device === "webgpu" && root.storageValue === root
+  const candidate = additionalRoots === undefined && cache !== undefined && root.device === "webgpu" && root.storageValue === root
     && root.producer !== null && materializations.get(root)?.kind !== "resident";
   if (candidate) {
     for (let i = cache.length - 1; i >= 0; i--) {
@@ -231,7 +232,14 @@ export function formExecutableProgram<Value extends FormationValue<Value>>(
   const bindings = new Map<ProgramSlot, ProgramBinding>();
   const valuesBySlot = new Map<ProgramSlot, Value>();
   const newlyComputed: Value[] = [];
-  const frames = [formationFrame(root, materializations.get(root))];
+  const frames: FormationFrame<Value>[] = [];
+  if (additionalRoots !== undefined) {
+    for (let i = additionalRoots.length - 1; i >= 0; i--) {
+      const value = additionalRoots[i]!;
+      frames.push(formationFrame(value, materializations.get(value)));
+    }
+  }
+  frames.push(formationFrame(root, materializations.get(root)));
 
   while (frames.length !== 0) {
     const frame = frames[frames.length - 1]!;

@@ -176,6 +176,30 @@ decision establishes no latency, RSS or physical VRAM winner. Reconsider it on
 supported workload evidence of a concrete limit or qualified write benefit.
 Changes to the physical arrangement must preserve the same observable contract.
 
+## Shared physical completion
+
+A bounded [independent prefix](../components/program-formation.md#form-an-independent-prefix-of-pending-writes)
+can share a WebGPU invocation. Each committed occurrence still owns its
+version, writer outcome, prerequisites, source pin, request and retirement.
+Admission failure flushes the accepted prefix. No additional write is
+admitted by virtue of sharing a submission.
+
+Install the shared drain obligation on every participant before preparation.
+Only the head drives physical execution. A successful invocation installs
+the distinct allocations, then each request retires its own producer inputs
+and publishes at its FIFO position. A later publication error preserves
+earlier success. A failed physical invocation supplies no successful result
+map. Its error retains the causal program slot where available and reaches
+unpublished successors through the existing mutation barrier. Never retry
+accepted work to reconstruct a prefix.
+
+An error can arrive after a queued packet write and before physical drain.
+Even a successor that immediately inherits the error must join that drain.
+Managed synchronous progress and asynchronous completion use the same
+tickets. Cleanup attempts continue across sibling allocations and report
+the first invocation cleanup error at close. Terminal loss keeps unknown
+completion accounting.
+
 ## Account for numeric ownership exactly once
 
 A semantic pin is an obligation to keep a captured backing usable. The backend

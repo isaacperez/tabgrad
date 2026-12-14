@@ -17,7 +17,8 @@ import {
   retainExecutionFailureContext,
   throwCleanupFailures,
 } from "../shared/errors.js";
-import { ExecutionRequest, hasCanonicalRequestDispatch, type QueuedExecutionRequest } from "./execution-request.js";
+import { ExecutionRequest, hasCanonicalRequestDispatch, type QueuedExecutionRequest, type PendingWrite } from "./execution-request.js";
+import { formIndependentWrites } from "./independent-writes.js";
 import { ExecutionTicket, hasCanonicalTicketDispatch, type ExecutionStep } from "../execution/execution-ticket.js";
 import { acquireWebGpuDevice, assertWebGpuSetupActive } from "../backends/webgpu/webgpu-device.js";
 import { assertBackendStorage, supportsBackendComputation, type ExecutionBackend, type ResidentAllocation, type TensorDevice } from "../execution/backend.js";
@@ -119,6 +120,7 @@ function retainProgramFailureContext(
   error: unknown,
   program: ExecutableProgram,
   fallbackPhase: string,
+  fallbackSlot = program.result,
 ): TabgradError {
   const recordedPhase = error instanceof TabgradError
     ? error.details.phase
@@ -146,7 +148,7 @@ function retainProgramFailureContext(
     && Number.isSafeInteger(recordedProgramValueSlot)
     && program.values.some((value) => value.slot === recordedProgramValueSlot)
     ? recordedProgramValueSlot
-    : program.result;
+    : fallbackSlot;
   const causalValue = program.values.find(
     (candidate) => candidate.slot === programValueSlot,
   );
@@ -1182,12 +1184,15 @@ export class RuntimeSession {
         // Native setup collects identities, while each arithmetic operation
         // captures the current numerical values in sequential parameter order.
         const gradients = parameters.map((state) => state.identity.gradient);
-        for (let occurrence = 0; occurrence < parameters.length; occurrence += 1) {
-          const gradient = gradients[occurrence];
-          if (gradient !== null && gradient !== undefined) {
-            this.#optimizerUpdate(parameters[occurrence]!, gradient, alphaBits);
+        const boundary = parameters.length > 1 ? Symbol() : undefined;
+        try {
+          for (let occurrence = 0; occurrence < parameters.length; occurrence += 1) {
+            const gradient = gradients[occurrence];
+            if (gradient !== null && gradient !== undefined) {
+              this.#optimizerUpdate(parameters[occurrence]!, gradient, alphaBits, boundary);
+            }
           }
-        }
+        } finally { this.#advanceRequests(); }
       },
       withGroup: <Result>(index: number, callback: (capture: OptimizerCapture) => Result) => (
         this.#withOptimizerGroup(registration, index, callback)
@@ -1261,11 +1266,14 @@ export class RuntimeSession {
     // All registered handles are checked at group update admission. Capturing
     // each occurrence checks its own handle rather than rescanning every group.
     this.#assertOptimizerOpen(scope.registration);
-    for (const { parameter, gradient } of scope.occurrences) {
-      this.#assertCaptureOpen(scope);
-      assertTensorOpen(parameter);
-      this.#optimizerUpdate(parameter, gradient, alphaBits);
-    }
+    const boundary = scope.occurrences.length > 1 ? Symbol() : undefined;
+    try {
+      for (const { parameter, gradient } of scope.occurrences) {
+        this.#assertCaptureOpen(scope);
+        assertTensorOpen(parameter);
+        this.#optimizerUpdate(parameter, gradient, alphaBits, boundary);
+      }
+    } finally { this.#advanceRequests(); }
   }
 
   #withOptimizerGroup<Result>(registration: OptimizerRegistration, index: number,
@@ -1328,7 +1336,7 @@ export class RuntimeSession {
     throwCleanupFailures(failures, "Optimizer occurrence retirement failed.");
   }
 
-  #optimizerUpdate(parameter: TensorState, gradient: TensorIdentity, alphaBits: number): void {
+  #optimizerUpdate(parameter: TensorState, gradient: TensorIdentity, alphaBits: number, boundary: symbol | undefined): void {
     const inputs = [parameter.value, gradient.value];
     const dtype = this.#requireComputation(inputs, COEFFICIENT_ADD_OPERATION);
     this.#checkCapturedAdmission("independent", inputs, parameter.shape);
@@ -1337,7 +1345,10 @@ export class RuntimeSession {
       outputMetadata: { shape: inputs[0]!.shape, dtype, device: inputs[0]!.device, layout: inputs[0]!.layout },
     });
     let failures: unknown[] | undefined;
-    try { this.#copy(parameter, result); }
+    const eligible = boundary !== undefined && inputs[0]!.device === "webgpu" && !parameter.isView && !gradient.isView
+      && parameter.identity.projectScalar === undefined && gradient.projectScalar === undefined
+      && parameter.family.identities === 1 && !this.#recording;
+    try { this.#write(parameter, result, "copy", "independent", eligible ? boundary : undefined); }
     catch (error) { (failures ??= []).push(error); }
     try { result.close(); }
     catch (error) { (failures ??= []).push(error); }
@@ -2313,7 +2324,7 @@ export class RuntimeSession {
   }
 
   #write(destination: TensorState, sourceHandle: unknown, kind: "copy" | "scalar-fill" | "gradient",
-    admission: CaptureAdmission = "independent"): void {
+    admission: CaptureAdmission = "independent", boundary?: symbol): void {
     assertTensorOpen(destination);
     const source = requireTensorState(sourceHandle);
     assertTensorOpen(source);
@@ -2407,7 +2418,8 @@ export class RuntimeSession {
       catch (error) { (failures ??= []).push(error); }
     }
     this.#enqueueEffect(this.#copyEffect(captured, prerequisites, outcome),
-      () => this.#retireCopyEffect(captured, prerequisites, "Copy effect retirement failed."));
+      () => this.#retireCopyEffect(captured, prerequisites, "Copy effect retirement failed."), undefined,
+      boundary === undefined ? undefined : { boundary, source: captured, previous, prerequisites });
     if (history !== previousHistory && previousHistory !== null) {
       try { this.#history.release(previousHistory); } catch (error) { (failures ??= []).push(error); }
     }
@@ -2467,11 +2479,29 @@ export class RuntimeSession {
         outcome.state = { kind: "failure", failure: priorFailure };
         return;
       }
-      const formed = this.#formProgram(source);
+      const head = this.#requestHead!;
+      const grouped = head.write !== undefined && head.write.shared === undefined && this.#gpuBackend !== undefined
+        ? formIndependentWrites(head, this.#materializations, this.#gpuBackend,
+          this.#updateLimits.backingBytes - this.#liveBackingBytes) : undefined;
+      const formed = grouped ?? (head.write?.shared === undefined ? this.#formProgram(source) : undefined);
+      if (grouped !== undefined) this.#onProgramFormed?.(grouped.program);
       const backend = this.#backendFor(source.device, "copy_");
-      if (this.#materializations.get(source)?.kind !== "host") {
+      if (formed !== undefined && this.#materializations.get(source)?.kind !== "host") {
         yield* this.#prepareBackend(backend, formed.program);
-        yield* this.#materialize(source, formed, backend);
+        yield* this.#materialize(source, formed, backend, grouped !== undefined);
+      }
+      const shared = head.write?.shared;
+      if (shared !== undefined) {
+        // Retiring a predecessor may itself fail. Each write owns that failure
+        // at its FIFO position, even though its allocation arrived earlier.
+        try {
+          if (this.#materializations.get(source)?.kind !== "resident") {
+            throw new TabgradError("BACKEND_STATUS_ERROR", "A shared submission omitted a required result.");
+          }
+          this.#releaseDependencies(source);
+        } catch (error) {
+          throw retainProgramFailureContext(error, shared.program, "execution", shared.slot);
+        }
       }
       backend.assertAvailable();
       this.#beforeCopyPublication?.();
@@ -3329,7 +3359,7 @@ export class RuntimeSession {
     }
   }
 
-  *#materialize(value: TensorValue, formed: FormedProgram<TensorValue>, backend: ExecutionBackend): Generator<ExecutionStep, void, unknown> {
+  *#materialize(value: TensorValue, formed: FormedProgram<TensorValue>, backend: ExecutionBackend, shared = false): Generator<ExecutionStep, void, unknown> {
     try {
       this.#cacheProjectionInputs(formed);
       const existing = this.#materializations.get(value);
@@ -3346,7 +3376,7 @@ export class RuntimeSession {
           retainedSlots[slot] = canCaptureProjection || selectedValue.storage.references > formed.program.storageUseCounts[slot]!;
         }
       }
-      const replays = backend === this.#gpuBackend && formed.newlyComputed.length > 1
+      const replays = !shared && backend === this.#gpuBackend && formed.newlyComputed.length > 1
         ? selectActivationReplays(formed, retainedSlots) : undefined;
       const allocations = yield* awaitBackendResult(backend.execute(formed.program, formed.bindings, retainedSlots));
       for (const [slot, allocation] of allocations) {
@@ -3375,7 +3405,7 @@ export class RuntimeSession {
         }
         this.#materializations.setResident(boundValue, allocation, backend);
       }
-      this.#releaseCompletedDependencies(formed.newlyComputed, replays);
+      if (!shared) this.#releaseCompletedDependencies(formed.newlyComputed, replays);
       const result = this.#materializations.get(value);
       if (result?.kind !== "resident") {
         throw new TabgradError(
@@ -3405,13 +3435,13 @@ export class RuntimeSession {
   }
 
   #enqueueEffect(steps: Generator<ExecutionStep, void, unknown>, release: () => void,
-    admit?: () => void): void {
+    admit?: () => void, write?: PendingWrite): void {
     this.#unpublishedEffects += 1;
-    this.#enqueue(steps, release, admit).startAsyncProgress();
+    this.#enqueue(steps, release, admit, write).startAsyncProgress();
   }
 
   #enqueue<T>(steps: Generator<ExecutionStep, T, unknown>, release?: () => void,
-    admit?: () => void): ExecutionRequest<T> {
+    admit?: () => void, write?: PendingWrite): ExecutionRequest<T> {
     const request = new ExecutionRequest(
       steps,
       () => this.#advanceRequests(),
@@ -3427,6 +3457,7 @@ export class RuntimeSession {
           this.#drainCompletion = undefined;
         }
       },
+      write,
     );
     this.#requestLeases += 1;
     if (this.#requestTail === undefined) this.#requestHead = request;
@@ -3435,7 +3466,9 @@ export class RuntimeSession {
     // Register mandatory work before logical publication can retire an old
     // owner. Its physical cleanup may fail, but cannot cancel accepted work.
     try { admit?.(); }
-    finally { this.#advanceRequests(); }
+    // Only the synchronous producer of a run can defer its first advance.
+    // Its finally block flushes even a partially admitted prefix.
+    finally { if (write === undefined) this.#advanceRequests(); }
     return request;
   }
 
