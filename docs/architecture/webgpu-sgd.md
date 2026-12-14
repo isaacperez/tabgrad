@@ -123,6 +123,21 @@ and program-slot failure provenance, once-delivered causal responsibility and
 the terminal mutation barrier. Unknown completion remains distinct from
 confirmed reclamation; physical failure does not create a whole-step rollback.
 
+## Independent submissions
+
+Ordinary SGD can offer adjacent writes within one captured parameter group
+to [common formation](../components/program-formation.md#form-an-independent-prefix-of-pending-writes).
+The optimizer still selects gradients, validates options and captures
+coefficients in order. A closure or dictionary callback cannot extend one
+run into another. Views, scalar projections and changes of device keep
+their ordinary write boundaries.
+
+Each selected update still uses its own coefficient computation, packet,
+dispatch and result. Sharing submission reduces queue round trips at
+the cost of overlapping outputs. The [publication contract](cpu-tensor-updates.md#shared-physical-completion)
+preserves partial progress and individual versions. This internal choice
+does not extend the public optimizer modes or change rounding.
+
 ## Shared semantics and device-local reset
 
 CPU and GPU parameters may coexist in an enabled session's optimizer groups.

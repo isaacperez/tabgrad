@@ -127,6 +127,7 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
   readonly #features: readonly string[];
   readonly #limits: WebGpuDiagnostics["limits"];
   #failure: TabgradError | undefined;
+  #cleanupFailure: { error: unknown } | undefined;
   #closed = false;
   readonly #pipelines = new Map<PipelineKey, GPUComputePipeline>();
   readonly #preparations = new Map<PipelineKey, Promise<void>>();
@@ -330,8 +331,15 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
         const value = program.values[computation.output]!;
         const format = tensorDType(value.dtype);
         const byteLength = checkedElementBytes(program.elementCount(value.slot), format.bytesPerElement);
-        const output = spare.get(byteLength)?.pop() ?? this.#allocate(byteLength,
-          GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+        let output: GpuAllocation;
+        try {
+          output = spare.get(byteLength)?.pop() ?? this.#allocate(byteLength,
+            GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+        } catch (cause) {
+          throw new TabgradError("BACKEND_STATUS_ERROR", "WebGPU output allocation failed.", {
+            backend: "webgpu", phase: "execution", programValueSlot: computation.output,
+          }, cause);
+        }
         // Only retired, invocation-owned buffers enter the spare pool. A new
         // tensor may use the same physical bytes with a different format.
         output.format = format;
@@ -624,7 +632,13 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     // preserves unknown-byte accounting. Neither is interpreted as successful work.
     await Promise.allSettled([result, storage.drained, storage.indexValidation]);
     const retained = storage.success ? new Set(storage.allocations.values()) : new Set<GpuAllocation>();
-    for (const allocation of storage.created) if (!retained.has(allocation)) this.release(allocation);
+    // Drain must fulfill for every logical owner, even if a sibling's
+    // destruction failed. Preserve the first cleanup error for session close.
+    for (const allocation of storage.created) {
+      if (retained.has(allocation)) continue;
+      try { this.release(allocation); }
+      catch (error) { this.#cleanupFailure ??= { error }; }
+    }
   }
 
   whereCoordinates(input: ResidentAllocation, dtype: TensorDType, shape: readonly number[]): ExecutionTicket<WhereCoordinates> {
@@ -816,6 +830,11 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     this.#pipelines.clear();
     this.#preparations.clear();
     this.#device.destroy();
+    // A throwing buffer.destroy() leaves its bytes charged until terminal
+    // device destruction. Never retry that allocation or erase loss evidence.
+    this.#owned.clear();
+    this.#ownedBytes = 0;
+    if (this.#cleanupFailure !== undefined) throw this.#cleanupFailure.error;
   }
 
   #retire(error: TabgradError): void {

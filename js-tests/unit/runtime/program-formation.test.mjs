@@ -275,3 +275,53 @@ test("square operands keep captured matrix orientation in the reuse guard", () =
   }
   assert.equal(matrix(0), ordinary);
 });
+
+test("independent selection bounds traversal across mixed resident operations and stops at barriers", async () => {
+  const { TensorValue, OperationRecord } = await import("../../../dist/runtime/tensor-value.js");
+  const { formIndependentWrites } = await import("../../../dist/runtime/independent-writes.js");
+  const limits = { maxBufferSize: 2 ** 28, maxStorageBufferBindingSize: 2 ** 27, maxComputeWorkgroupsPerDimension: 65535 };
+  const state = { state: "ready", limits, pendingSubmissions: 0, unknownCompletionBytes: 0 };
+  const backend = { diagnostics: () => state };
+  const resident = new Map(), boundary = Symbol(), requests = [];
+  const variants = [["float32", "add-f32", 10], ["float16", "add-f16", 1], ["bfloat16", "mul-bf16", 3]];
+  const shared = [];
+  for (let i = 0; i < 4096; i++) {
+    const [dtype, loweredKind, length] = variants[i % variants.length];
+    const meta = { dtype, shape: [length], device: "webgpu", layout: "contiguous" };
+    const previous = new TensorValue(meta, null);
+    previous.versionCounter = { value: 1 };
+    const rhs = shared[i % variants.length] ??= new TensorValue(meta, null);
+    for (const value of [previous, rhs]) resident.set(value, { kind: "resident", backend, allocation: {} });
+    const definition = loweredKind === "mul-bf16"
+      ? { loweredKind, name: "mul", provenanceSource: "Tensor.mul", pure: true }
+      : { loweredKind, name: "add", provenanceSource: "Tensor.add", pure: true };
+    const source = new TensorValue(meta, new OperationRecord(definition, [previous, rhs]));
+    const request = { write: { boundary, source, previous, prerequisites: [] } };
+    if (i > 0) requests[i - 1].next = request;
+    requests.push(request);
+  }
+  let reads = 0;
+  const lookup = { get(value) { reads++; return resident.get(value); } };
+  const head = requests[0];
+  const pending = { state: { kind: "pending" } };
+  requests[1].write.prerequisites = [pending];
+  assert.equal(formIndependentWrites(head, lookup, backend, 1024), undefined);
+  pending.state = { kind: "success" };
+  state.pendingSubmissions = 1;
+  assert.equal(formIndependentWrites(head, lookup, backend, 1024), undefined);
+  state.pendingSubmissions = 0;
+  const second = requests[1].write.previous;
+  const original = second.versionCounter;
+  second.versionCounter = head.write.previous.versionCounter;
+  assert.equal(formIndependentWrites(head, lookup, backend, 1024), undefined);
+  second.versionCounter = original;
+  reads = 0;
+  for (let i = 0; i < requests.length; i += 8) {
+    const before = reads;
+    const run = formIndependentWrites(requests[i], lookup, backend, 1024);
+    assert.deepEqual(run.newlyComputed, requests.slice(i, i + 8).map(request => request.write.source));
+    assert.deepEqual(run.program.computations.map(c => c.kind), Array.from({ length: 8 }, (_, j) => variants[(i + j) % 3][1]));
+    assert.ok(reads - before <= 8 * 8);
+    assert.equal(requests[i + 8]?.write.shared, undefined);
+  }
+});

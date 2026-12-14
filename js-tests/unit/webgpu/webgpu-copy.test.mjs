@@ -208,3 +208,44 @@ for (const unknown of [false, true]) {
     assert.equal(session.diagnostics().webgpu.unknownCompletionBytes > 0, unknown);
   });
 }
+
+test("parked observation drives one grouped submission and joins every failed writer to shared drain", async () => {
+  for (const fail of [true, false]) {
+    const backend = new CopyBackend();
+    backend.capabilities.computations.push("add-alpha-f32");
+    const { limits } = executionDevice();
+    backend.diagnostics = () => ({ state: "ready", limits, pendingSubmissions: 0, unknownCompletionBytes: 0 });
+    const session = createConnectedRuntimeSession(backend);
+    const p = gpu(session, [2]), q = gpu(session, [3]);
+    const g = gpu(session, [1]);
+    p.grad = g; q.grad = g;
+    for (const handle of [p, q, g]) {
+      const reading = handle.toArray();
+      backend.publish(backend.executes - 1);
+      await reading;
+    }
+    const optimizer = session.sgd([p, q]);
+    const index = backend.executes;
+    optimizer.step();
+    assert.equal(backend.executes, index + 1);
+    if (fail) {
+      backend.publish(index, new TabgradError("BACKEND_STATUS_ERROR", "group failed",
+        { phase: "execution", programValueSlot: 4 }), false);
+      assert.throws(() => observeTensorSynchronously(session, q), { message: "group failed" });
+      assert.equal(getTestRuntimeOwnership(session).pendingCopies, 2);
+      assert.equal(getTestRuntimeOwnership(session).undeliveredEffects, 0);
+      assert.equal(session.diagnostics().liveRequestLeases, 2);
+      backend.drain(index);
+    } else {
+      backend.publish(index);
+      assert.equal(observeTensorSynchronously(session, q).length, 1);
+    }
+    assert.equal(getTestRuntimeOwnership(session).pendingCopies, 0);
+    await flush();
+    await completeRuntimeSession(session);
+    assert.equal(backend.executes, index + 1);
+    assert.equal(session.diagnostics().liveRequestLeases, 0);
+    optimizer.close(); p.close(); q.close(); g.close();
+    await session.close();
+  }
+});
