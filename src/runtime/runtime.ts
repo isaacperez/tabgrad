@@ -165,8 +165,40 @@ function retainProgramFailureContext(
   });
 }
 
+function savedValueError(value: TensorValue): "SAVED_DETACHED" | "SAVED_VERSION_MISMATCH" | undefined {
+  if (value.detachmentCounter !== null && value.detachmentCounter.value !== value.detachmentVersion) return "SAVED_DETACHED";
+  if (value.versionCounter !== null && value.versionCounter.value !== value.version) return "SAVED_VERSION_MISMATCH";
+}
+
+/** Decide from invocation owners after preparation. Forward edges are counted
+ * by occurrence, so any other live owner or alias requires normal residency. */
+function selectActivationReplays(formed: FormedProgram<TensorValue>, retained: boolean[]): Map<TensorValue, TensorValue> | undefined {
+  const { program, valuesBySlot } = formed;
+  let replays: Map<TensorValue, TensorValue> | undefined;
+  for (const { kind, inputs, output } of program.computations) {
+    if (kind !== "mul-f32" || inputs[0] !== inputs[1] || !retained[output] || output === program.result) continue;
+    const value = valuesBySlot.get(output)!;
+    const uses = program.storageUseCounts[output]!;
+    if (uses === 0 || value.savedReferences === 0 || value.references !== uses + value.savedReferences
+      || value.storage.references !== value.references || value.outcomes.length !== 0) continue;
+    // Topological order makes an earlier omission visible here. A replay
+    // must stop at an independently saved input, never another recipe.
+    const slot = inputs[0]!;
+    const input = valuesBySlot.get(slot)!;
+    if (!retained[slot] || input.savedReferences === 0 || input.projectionFamily !== undefined
+      || input.outcomes.length !== 0 || input.storageValue !== input) continue;
+    // A stale save disqualifies reuse. Only an executing VJP may report it.
+    if (savedValueError(input) !== undefined || savedValueError(value) !== undefined) continue;
+    retained[output] = false;
+    (replays ??= new Map()).set(value, input);
+  }
+  return replays;
+}
+
 class MaterializationTable {
   readonly #entries = new Map<StorageState, Materialization>();
+  readonly #replays = new Map<StorageState, StorageState>();
+  readonly #replayPins = new Map<StorageState, number>();
 
   get(value: TensorValue): Materialization | undefined {
     return this.#entries.get(value.storage);
@@ -184,10 +216,31 @@ class MaterializationTable {
     this.#entries.set(value.storage, { kind: "resident", allocation, backend });
   }
 
-  delete(value: TensorValue): Materialization | undefined {
-    const entry = this.#entries.get(value.storage);
-    this.#entries.delete(value.storage);
-    return entry;
+  // A replay needs only the captured allocation. The two ordinary numerical
+  // edges still retire together, leaving logical admission unchanged.
+  defer(value: TensorValue, input: TensorValue): void {
+    this.#replays.set(value.storage, input.storage);
+    this.#replayPins.set(input.storage, (this.#replayPins.get(input.storage) ?? 0) + 1);
+  }
+
+  releaseReplay(storage: StorageState): boolean {
+    const input = this.#replays.get(storage);
+    if (input === undefined) return false;
+    this.#replays.delete(storage);
+    const remaining = this.#replayPins.get(input)! - 1;
+    if (remaining > 0) this.#replayPins.set(input, remaining);
+    else {
+      this.#replayPins.delete(input);
+      if (input.references === 0) this.release(input);
+    }
+    return true;
+  }
+
+  release(storage: StorageState): void {
+    if (this.#replayPins.has(storage)) return;
+    const entry = this.#entries.get(storage);
+    this.#entries.delete(storage);
+    if (entry?.kind === "resident") entry.backend.release(entry.allocation);
   }
 
   values(): IterableIterator<Materialization> {
@@ -213,6 +266,8 @@ class MaterializationTable {
 
   clear(): void {
     this.#entries.clear();
+    this.#replays.clear();
+    this.#replayPins.clear();
   }
 }
 
@@ -924,7 +979,8 @@ export class RuntimeSession {
   #backend: WebAssemblyCpuBackend;
   readonly #gpuBackend: WebGpuExecutionBackend | undefined;
   readonly #history = new DerivativeHistory<TensorValue>(
-    (value) => this.#retainValue(value), (value) => this.#releaseValue(value),
+    (value) => { this.#retainValue(value); value.savedReferences += 1; },
+    (value) => { value.savedReferences -= 1; this.#releaseValue(value); },
     (value) => this.#validateSavedValue(value),
     (value) => value.outcomes,
     (owner) => this.#retainIdentity(owner as TensorIdentity),
@@ -2231,11 +2287,12 @@ export class RuntimeSession {
   }
 
   #validateSavedValue(value: TensorValue): void {
-    if (value.detachmentCounter !== null && value.detachmentCounter.value !== value.detachmentVersion) {
-      throw new TabgradError("SAVED_DETACHED", "A saved tensor was detached in place.");
+    const error = savedValueError(value);
+    if (error === "SAVED_DETACHED") {
+      throw new TabgradError(error, "A saved tensor was detached in place.");
     }
-    if (value.versionCounter !== null && value.versionCounter.value !== value.version) {
-      throw new TabgradError("SAVED_VERSION_MISMATCH", "A tensor saved for differentiation was modified in place.", {
+    if (error === "SAVED_VERSION_MISMATCH") {
+      throw new TabgradError(error, "A tensor saved for differentiation was modified in place.", {
         expectedVersion: value.version, actualVersion: value.versionCounter!.value,
       });
     }
@@ -3212,12 +3269,11 @@ export class RuntimeSession {
       if (current.references === 0) { this.#values.delete(current); releaseWriterOutcomes(current.outcomes); }
       if (current.storage.references > 0) continue;
       this.#liveBackingBytes -= tensorByteLength(current.storage.value.dtype, tensorElementCount(current.storage.value.shape));
-      const materialization = this.#materializations.delete(current);
-      if (materialization?.kind === "resident") {
-        try { materialization.backend.release(materialization.allocation); }
-        catch (error) { (failures ??= []).push(error); }
-      }
-      const producer = this.#detachProducer(current);
+      try { this.#materializations.release(current.storage); }
+      catch (error) { (failures ??= []).push(error); }
+      let producer: OperationRecord | null;
+      try { producer = this.#detachProducer(current); }
+      catch (error) { (failures ??= []).push(error); continue; }
       if (producer !== null) {
         // Reverse insertion preserves depth-first, left-to-right release.
         for (let index = producer.inputs.length - 1; index >= 0; index -= 1) {
@@ -3237,11 +3293,12 @@ export class RuntimeSession {
     // released record attached would retain its entire upstream object graph.
     value.storage.producer = null;
     this.#operationRecords -= 1;
-    return producer;
+    return this.#materializations.releaseReplay(value.storage) ? null : producer;
   }
 
-  #releaseDependencies(value: TensorValue): void {
-    const producer = this.#detachProducer(value);
+  #releaseDependencies(value: TensorValue, replayInput?: TensorValue): void {
+    const producer = replayInput === undefined ? this.#detachProducer(value) : value.producer;
+    if (replayInput !== undefined) this.#materializations.defer(value, replayInput);
     if (producer === null) return;
     let failures: unknown[] | undefined;
     for (const input of producer.inputs) {
@@ -3289,6 +3346,8 @@ export class RuntimeSession {
           retainedSlots[slot] = canCaptureProjection || selectedValue.storage.references > formed.program.storageUseCounts[slot]!;
         }
       }
+      const replays = backend === this.#gpuBackend && formed.newlyComputed.length > 1
+        ? selectActivationReplays(formed, retainedSlots) : undefined;
       const allocations = yield* awaitBackendResult(backend.execute(formed.program, formed.bindings, retainedSlots));
       for (const [slot, allocation] of allocations) {
         const boundValue = formed.valuesBySlot.get(slot);
@@ -3316,7 +3375,7 @@ export class RuntimeSession {
         }
         this.#materializations.setResident(boundValue, allocation, backend);
       }
-      this.#releaseCompletedDependencies(formed.newlyComputed);
+      this.#releaseCompletedDependencies(formed.newlyComputed, replays);
       const result = this.#materializations.get(value);
       if (result?.kind !== "resident") {
         throw new TabgradError(
@@ -3336,10 +3395,10 @@ export class RuntimeSession {
     return formed;
   }
 
-  #releaseCompletedDependencies(values: readonly TensorValue[]): void {
+  #releaseCompletedDependencies(values: readonly TensorValue[], replays?: ReadonlyMap<TensorValue, TensorValue>): void {
     let failures: unknown[] | undefined;
     for (const value of values) {
-      try { this.#releaseDependencies(value); }
+      try { this.#releaseDependencies(value, replays?.get(value)); }
       catch (error) { (failures ??= []).push(error); }
     }
     throwCleanupFailures(failures, "Completed program dependency cleanup failed.");

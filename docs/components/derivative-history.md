@@ -44,6 +44,11 @@ If only `x` tracks, the node saves only `y`, including when `y` is nontracking.
 Addition, sum and views save no numerical operands. Thus an edge can survive
 forward completion while its old payload is correctly reclaimed.
 
+The session counts saved occurrences separately within those logical pins.
+For a [replayable WebGPU square](semantic-value-lifetimes.md#recomputing-a-saved-webgpu-square)
+it can preserve the captured input allocation instead of the square's output.
+History keeps the same descriptors, version checks and consumption order.
+
 The following relationships are ownership references, not numerical copies:
 
 ```mermaid

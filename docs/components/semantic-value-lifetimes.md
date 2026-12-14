@@ -62,6 +62,48 @@ materialization it has; execution can also reclaim private scratch before
 publishing survivors, as described in [CPU invocation storage](cpu-invocation-storage.md).
 The final result does not retain the completed upstream chain.
 
+## Recomputing a saved WebGPU square
+
+A saved logical operand must remain available to its derivative. Its forward
+allocation need not survive when the runtime can reconstruct the exact value
+from an independently saved allocation. This choice belongs to the individual
+invocation, after asynchronous preparation and before execution. Cached programs
+and worker registrations contain no replay decision or captured allocation.
+
+The runtime counts each [saved operand](derivative-history.md#edges-and-saved-values-have-different-lifetimes)
+on its captured value. It considers a computed, contiguous WebGPU float32
+multiplication with the same input slot twice. The output must be an
+intermediate with at least one forward use and one save. Its value and storage
+reference counts must both equal the sum of forward storage uses and saved
+occurrences. An exposed result, view, additional request or other consumer
+prevents this proof. The input must be its own storage origin, independently
+saved, and retained by the invocation. Both captures must be current and
+free of writer controls. Scalar projections keep their own lifetime policy.
+
+The selection visits computations once in dependency order. Clearing an
+output's retention bit also excludes it as the source for another replay.
+The backend counts every storage use and can reuse the allocation only after
+encoding the last one. Any other operation, dtype, device or failed ownership
+proof keeps the ordinary retention decision. If backward has already consumed
+the saves before admission, the resulting numerical owners count normally.
+
+On successful execution the session keeps the square's immutable producer
+and one physical pin on its captured input. Both forward operand references
+retire normally. A pin keeps the original resident allocation available after
+the last logical input reference retires, even if a derivative request is
+still queued. Several squares can share that allocation. There is at most
+one recipe and one pin per omitted storage. Neither increases the logical
+owner allowance or changes the charged backing size.
+
+A derivative that needs the value uses ordinary program formation and the
+same float32 multiplication kernel. Saved-version errors still belong to
+the derivative that executes. A pruned branch can therefore use a previously
+captured operand after its family has moved to a newer version. Successful
+replay or final release detaches the producer and drops its physical pin,
+without releasing either forward operand a second time. A failed submission
+does not install a new recipe or automatically retry an effect. The ordinary
+request retains its dependencies through failure delivery and drain.
+
 ## Scalar-derived gradient projections
 
 The runtime's incoming expansion owner creates a logical `TensorIdentity`

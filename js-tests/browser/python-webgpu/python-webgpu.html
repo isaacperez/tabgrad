@@ -33,6 +33,26 @@ await eval_code_async(str(_test_view.source), globals=globals())
         ["copy-and-backward", `
 import _test_copy
 await eval_code_async(str(_test_copy.source), globals=globals())
+def check_saved_square():
+    from struct import pack, unpack
+    data = unpack("<5f", pack("<5I", 0x3f800001, 0x3f7fffff, 0x3f801001, 0xbf800003, 0x3eaaaaab))
+    expected = pack("<5f", *(x * x for x in data))
+    for expose in (False, True, False):
+        x = torch.tensor(list(data), dtype=torch.float32, device=gpu, requires_grad=True)
+        w = torch.tensor([1.] * len(data), dtype=torch.float32, device=gpu, requires_grad=True)
+        square = x * x
+        loss = (square * w).sum()
+        if not expose:
+            del square
+        loss.tolist()
+        assert session.diagnostics().liveOperationRecords == int(not expose)
+        if expose:
+            assert pack("<5f", *square.tolist()) == expected
+        loss.backward()
+        assert pack("<5f", *w.grad.tolist()) == expected
+        assert session.diagnostics().liveOperationRecords == 0
+check_saved_square()
+gc.collect()
 def check_gradient_device_errors():
     p = torch.tensor([2., 3.], dtype=torch.float32, device='webgpu', requires_grad=True)
     old = torch.tensor([10., 20.], dtype=torch.float32, device='webgpu')

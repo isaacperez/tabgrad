@@ -160,7 +160,34 @@ async function readOracles() {
   return response.json();
 }
 
+async function checkSavedSquare(session) {
+  const words = Uint32Array.of(0x3f800001, 0x3f7fffff, 0x3f801001, 0xbf800003, 0x3eaaaaab);
+  const options = { device: "webgpu", requiresGrad: true };
+  const x = session.tensor(new Float32Array(words.buffer), options);
+  const w = session.tensor(new Float32Array(words.length).fill(1), options);
+  const square = x.mul(x);
+  const product = square.mul(w);
+  const loss = product.sum();
+  square.close();
+  product.close();
+  try {
+    await loss.toArray();
+    check(session.diagnostics().liveOperationRecords === 1, "Only the saved square should be replayable");
+    session.noGrad(() => x.copy_(w));
+    loss.backward(undefined, { inputs: [w] });
+    const gradient = w.grad;
+    try {
+      const actual = new Uint32Array((await gradient.toArray()).buffer);
+      check(actual.length === words.length && words.every((word, i) => actual[i] === exactMultiplication(word, word)),
+        "Replay must square the captured float32 input with one rounding");
+      check(x.grad === null && getTestTensorVersion(x) === 1, "Pruned replay changed the source");
+      check(session.diagnostics().liveOperationRecords === 0, "Replay retained its producer");
+    } finally { gradient.close(); }
+  } finally { loss.close(); x.close(); w.close(); }
+}
+
 async function exerciseAutograd(session) {
+  await checkSavedSquare(session);
   const oracle = await readOracles();
   const broadcast = await checkBroadcastCases(session, oracle.broadcastCases, "webgpu", oracle.broadcastCompositions);
   await checkFunctionalGradients(session, oracle, "webgpu");
