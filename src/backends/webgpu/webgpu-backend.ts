@@ -331,8 +331,15 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
         const value = program.values[computation.output]!;
         const format = tensorDType(value.dtype);
         const byteLength = checkedElementBytes(program.elementCount(value.slot), format.bytesPerElement);
-        const output = spare.get(byteLength)?.pop() ?? this.#allocate(byteLength,
-          GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+        let output: GpuAllocation;
+        try {
+          output = spare.get(byteLength)?.pop() ?? this.#allocate(byteLength,
+            GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+        } catch (cause) {
+          throw new TabgradError("BACKEND_STATUS_ERROR", "WebGPU output allocation failed.", {
+            backend: "webgpu", phase: "execution", programValueSlot: computation.output,
+          }, cause);
+        }
         // Only retired, invocation-owned buffers enter the spare pool. A new
         // tensor may use the same physical bytes with a different format.
         output.format = format;
@@ -823,6 +830,10 @@ export class WebGpuBackend implements WebGpuExecutionBackend {
     this.#pipelines.clear();
     this.#preparations.clear();
     this.#device.destroy();
+    // A throwing buffer.destroy() leaves its bytes charged until terminal
+    // device destruction. Never retry that allocation or erase loss evidence.
+    this.#owned.clear();
+    this.#ownedBytes = 0;
     if (this.#cleanupFailure !== undefined) throw this.#cleanupFailure.error;
   }
 

@@ -391,6 +391,7 @@ test("packet cleanup failure preserves the execution error and drains the other 
   await ticket.drained;
   assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
   await assert.rejects(backend.close(), error => error === cleanup);
+  assert.equal(backend.diagnostics().ownedBufferBytes, 0);
   assert.equal(acquired.destroyed, 1);
 });
 
@@ -409,7 +410,10 @@ test("a second writer retirement error preserves its predecessor and fails succe
     assert.deepEqual(submissions, [3]);
     assert.deepEqual(parameters.map(getTestTensorVersion), [1, 1, 1]);
     await parameters[0].toArray();
-    for (const p of parameters.slice(1)) await assert.rejects(p.toArray(), error => error.cause === failure);
+    for (const p of parameters.slice(1)) await assert.rejects(p.toArray(), error => {
+      const context = inspectExecutionFailureContext(error);
+      return error.cause === failure && context.programValueSlot === 5 && context.provenance.source === "SGD.step";
+    });
     assert.throws(() => optimizer.step(), { code: "MUTATION_FAILED" });
     optimizer.close();
   } finally { await session.close(); }
@@ -479,5 +483,66 @@ test("a dropped grouped submission keeps all pins until completion or terminal l
     }
     assert.equal(session.diagnostics().liveRequestLeases, 0);
     assert.equal(session.diagnostics().webgpu.ownedBufferBytes, 0);
+  }
+});
+
+test("failed output allocation retains the responsible member and earlier packet drain", async () => {
+  const acquired = executionDevice(), gate = deferred();
+  const { session, parameters, submissions } = await residentUpdates(acquired, [1, 2, 3]);
+  const failure = new Error("second output allocation");
+  const allocate = acquired.createBuffer;
+  acquired.createBuffer = descriptor => {
+    if (descriptor.size === 8) throw failure;
+    return allocate(descriptor);
+  };
+  acquired.queue.onSubmittedWorkDone = () => gate.promise;
+  const optimizer = session.sgd(parameters);
+  optimizer.step();
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(submissions, []);
+    assert.equal(session.diagnostics().liveRequestLeases, 3);
+    assert.equal(session.diagnostics().webgpu.pendingSubmissions, 1);
+    gate.resolve();
+    await assert.rejects(completeRuntimeSession(session), error =>
+      error.cause === failure && inspectExecutionFailureContext(error).programValueSlot === 5);
+    await completeRuntimeSession(session);
+    optimizer.close();
+  } finally { gate.resolve(); await session.close(); }
+  assert.ok(acquired.buffers.every(buffer => buffer.destroyed));
+});
+
+test("immediate follower observation reports the shared program and the original failing slot", async () => {
+  for (const phase of ["preparation", "encoding", "submission"]) {
+    const acquired = executionDevice();
+    const { session, parameters, submissions } = await residentUpdates(acquired, [1, 1, 1]);
+    const original = new Error(phase);
+    if (phase === "preparation") acquired.createComputePipelineAsync = async () => { throw original; };
+    if (phase === "submission") acquired.queue.submit = () => { throw original; };
+    if (phase === "encoding") {
+      const bind = acquired.createBindGroup;
+      acquired.createBindGroup = descriptor => {
+        if (acquired.bindingGroups.length === 1) throw original;
+        return bind(descriptor);
+      };
+    }
+    const optimizer = session.sgd(parameters);
+    optimizer.step();
+    try {
+      for (const p of [parameters[2], parameters[0]]) {
+        await assert.rejects(p.toArray(), error => {
+          const context = inspectExecutionFailureContext(error);
+          assert.equal(error.cause, original);
+          assert.equal(context.provenance.source, "SGD.step");
+          assert.equal(context.program.computations.length, 3);
+          assert.equal(context.programValueSlot, phase === "encoding" ? 5 : 2);
+          return true;
+        });
+      }
+      await completeRuntimeSession(session);
+      assert.equal(session.diagnostics().liveRequestLeases, 0);
+      assert.deepEqual(submissions, []);
+      optimizer.close();
+    } finally { await session.close(); }
   }
 });

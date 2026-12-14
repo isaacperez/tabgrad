@@ -14,6 +14,7 @@ import {
 } from "../backends/cpu/cpu-backend.js";
 import {
   TabgradError,
+  inspectExecutionFailureContext,
   retainExecutionFailureContext,
   throwCleanupFailures,
 } from "../shared/errors.js";
@@ -2494,20 +2495,19 @@ export class RuntimeSession {
       if (shared !== undefined) {
         // Retiring a predecessor may itself fail. Each write owns that failure
         // at its FIFO position, even though its allocation arrived earlier.
-        try {
-          if (this.#materializations.get(source)?.kind !== "resident") {
-            throw new TabgradError("BACKEND_STATUS_ERROR", "A shared submission omitted a required result.");
-          }
-          this.#releaseDependencies(source);
-        } catch (error) {
-          throw retainProgramFailureContext(error, shared.program, "execution", shared.slot);
+        if (this.#materializations.get(source)?.kind !== "resident") {
+          throw new TabgradError("BACKEND_STATUS_ERROR", "A shared submission omitted a required result.");
         }
+        this.#releaseDependencies(source);
       }
       backend.assertAvailable();
       this.#beforeCopyPublication?.();
       outcome.state = { kind: "success" };
     } catch (error) {
-      const failure: EffectFailure = { error, delivered: false };
+      const shared = this.#requestHead!.write?.shared;
+      const cause = shared !== undefined && inspectExecutionFailureContext(error) === undefined
+        ? retainProgramFailureContext(error, shared.program, "execution", shared.slot) : error;
+      const failure: EffectFailure = { error: cause, delivered: false };
       outcome.state = { kind: "failure", failure };
       this.#undeliveredEffects.add(failure);
       this.#mutationFailure ??= failure;
@@ -2940,12 +2940,15 @@ export class RuntimeSession {
 
   *#observation(value: TensorValue, format: ObservationFormat): Generator<ExecutionStep, TensorObservation, unknown> {
     const formed = this.#formProgram(value);
+    const writerFailure = failedWriterOutcome(value.outcomes);
+    if (writerFailure !== undefined) {
+      this.#deliverFailure(writerFailure);
+      // A follower's own graph cannot identify the slot of a failed sibling.
+      const error = writerFailure.error;
+      throw inspectExecutionFailureContext(error) === undefined
+        ? retainProgramFailureContext(error, formed.program, "execution") : error;
+    }
     try {
-      const writerFailure = failedWriterOutcome(value.outcomes);
-      if (writerFailure !== undefined) {
-        this.#deliverFailure(writerFailure);
-        throw writerFailure.error;
-      }
       const backend = this.#backendFor(value.device, "observe");
       const host = this.#materializations.get(value);
       if (host?.kind === "host" && value.device === "cpu") {
