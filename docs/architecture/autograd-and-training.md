@@ -137,11 +137,13 @@ alias mutates shared storage in between, the expected version detects the
 change. It is incorrect to read whatever bytes happen to occupy the current
 physical allocation.
 
-History owns the semantic pin and release obligation for a saved value. The
-`MaterializationTable` associates that logical version with an opaque backend
-reference. The backend owns the physical saved-tensor lease and may reuse its
-bytes only after the history releases the pin and the last physical request
-drains.
+History owns the semantic pin and release obligation for a saved value. For a
+resident save, the `MaterializationTable` associates that logical version with
+an opaque backend reference. The backend can reuse its bytes once all pins
+are released and the last physical request drains. For a
+[replayable WebGPU square](../components/semantic-value-lifetimes.md#recomputing-a-saved-webgpu-square),
+the session pins the captured input allocation instead. The backend may then
+reuse the square's temporary storage after its last forward use.
 
 This separation allows a completed forward to release ordinary records while
 retaining exactly the saved logical state that backward still needs.

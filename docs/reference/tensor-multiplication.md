@@ -97,9 +97,11 @@ from both inputs before retiring them. Failure rollback preserves unrelated
 resident values and records multiplication provenance; a trap quarantines the
 CPU context. The [CPU storage contract](../components/cpu-invocation-storage.md)
 and [GPU physical owner](../components/webgpu-backend.md) define their respective
-reuse, failure and drain rules. GPU multiplication keeps intermediate values
-resident. Dense forward multiplication needs only its distinct output;
-broadcast forward also owns rank-sized parameters, and receiving reduction
+reuse, failure and drain rules. GPU multiplication executes on device. A
+[saved WebGPU square](../components/semantic-value-lifetimes.md#recomputing-a-saved-webgpu-square)
+can be recomputed on device from its captured input after the forward output
+has been released. Dense forward multiplication needs only its distinct output.
+Broadcast forward also owns rank-sized parameters, and receiving reduction
 can require staged partials. No expanded input or gather tensor is required.
 
 ## Numerical behavior

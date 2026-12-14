@@ -90,9 +90,10 @@ cooperative group returns uniformly before barriers when it is padding. The
 [dispatch decision](../architecture/webgpu-dispatch.md) owns this separation.
 
 Derivative programs use the same storage-use accounting and physical completion
-as forward programs. Saved pins retain resident operands until common history
-transfers them to derivative work. No backend derivative graph or persistent
-gradient slot is introduced.
+as forward programs. Saved pins retain the allocations needed for derivative
+work. For a [replayable square](semantic-value-lifetimes.md#recomputing-a-saved-webgpu-square),
+only the input needs continued residency. The backend receives ordinary
+programs and their per-invocation retention decisions.
 
 Binary addition and multiplication own their three storage bindings and
 unsigned binary32 arithmetic. Another computation may own different geometry; this

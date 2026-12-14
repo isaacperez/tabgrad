@@ -53,11 +53,12 @@ edge, not a permanent historical archive. The session removes the link when the
 producer is no longer needed for execution. Neither removing that edge nor
 releasing a handle changes the logical value's metadata or numerical meaning.
 
-For example, consider a chain whose intermediate handles are closed while its
-final result is still pending. Before execution, producer edges keep the chain
-usable. After successful execution has installed the resident materializations,
-those edges are released. An intermediate with another open handle retains its
-own stored result. An intermediate with no remaining owner releases any
+For example, consider a chain with no saved operands. Its intermediate
+handles are closed while the final result is still pending. Before execution,
+producer edges keep the chain usable. After successful execution has installed
+the resident materializations, those edges are released. An intermediate with
+another open handle retains its own stored result.
+An intermediate with no remaining owner releases any
 materialization it has; execution can also reclaim private scratch before
 publishing survivors, as described in [CPU invocation storage](cpu-invocation-storage.md).
 The final result does not retain the completed upstream chain.
@@ -130,12 +131,15 @@ explains the observable relationships and accepted last-size retention cost.
 
 ## Releasing an owner must release its references
 
-Dependency release first detaches the producer and then releases each input
-reference. This makes repeated release a no-op and keeps operation-record
-accounting aligned with the records still owned by values. The immutable record
-itself is not rewritten. When the final value reference disappears, the session
-removes that value from its live set. Only the final shared-storage reference
-releases its materialization and pending producer inputs.
+Ordinary dependency release detaches the producer before releasing each input
+reference. A [replayable square](#recomputing-a-saved-webgpu-square) keeps
+its immutable record for later execution but retires the same input references
+at forward completion. Detaching that record later releases only its physical
+pin. Operation-record accounting tracks the records still attached.
+
+The session removes a value from its live set when its final logical reference
+disappears. A resident allocation can be released once both the shared-storage
+reference count and the physical replay pin count reach zero.
 
 This ordering matters even if an application retains a closed tensor handle.
 The handle can still reach its value object, but that object must not keep a
@@ -145,10 +149,10 @@ would not remove references held by other JavaScript objects.
 A pending graph can be much deeper than the JavaScript call stack. The session
 therefore follows final-owner release with an explicit worklist rather than
 recursive calls. Each entry means "release one owning reference", not "visit
-this value once". When another owner remains, traversal stops at that value;
-when the shared count reaches zero, the session releases any
-resident allocation, detaches its producer and schedules that producer's input
-references. Inputs are inserted in reverse order so that processing remains
+this value once". When another owner remains, traversal stops at that value.
+When the shared count reaches zero, the session releases any unpinned
+allocation, detaches its producer and schedules any remaining owning inputs.
+Inputs are inserted in reverse order so that processing remains
 depth-first and left-to-right.
 
 This distinction is essential for shared graphs. Two input positions may refer
@@ -157,9 +161,9 @@ would incorrectly suppress the second decrement. Conversely, an independently
 retained ancestor must remain usable: releasing a dependant is not permission
 to detach that ancestor's producer while its other owners still need it.
 
-Successful materialization uses the same producer-detachment responsibility
-without dropping the computed value's remaining owners. All returned resident
-materializations are installed before completed input edges are released.
+Successful materialization preserves the computed value's remaining owners.
+All returned resident materializations are installed before completed input
+edges are released.
 Final-handle release, session close and observation retirement use final-owner
 release; none needs a separate traversal policy or a graph-depth limit.
 
@@ -167,9 +171,8 @@ Physical release is fallible, but an exception must not abandon independent
 logical responsibilities. Each retirement walk records release failures while
 finishing the remaining input occurrences. A handle also retires its ordinary
 value even if releasing its derivative history fails. Completed-program cleanup
-detaches every completed producer and attempts its input releases before
-reporting failures; it does not leave later completed edges attached merely
-because an earlier allocation release failed. Saved history pins follow the
+attempts every completed input release before reporting failures. An earlier
+allocation release failure cannot skip later edges. Saved history pins follow the
 same rule in their [own owner](derivative-history.md).
 
 The association is removed before its backend release attempt. Logical
@@ -247,7 +250,7 @@ operation's shape and provenance during formation, even when that original
 value has no owners. This is one descriptor per live storage, not a retained
 history. The live-value diagnostic counts values with semantic owners.
 
-Shared producer dependencies detach once after successful publication, even
+Shared producer input references retire once after successful publication, even
 when several aliases remain. No alias scan is needed to publish materialization
 or determine whether the last storage owner has disappeared. Saved derivative
 operands add references at these same semantic owners; physical allocation and
@@ -257,7 +260,7 @@ pins retain immutable backing. Publication releases no second F pin. The
 
 For a release that reaches `V` newly unowned values and `E` input references,
 semantic bookkeeping takes `O(V + E)` work. Each producer detaches once, and
-each owning input position is processed once when that producer detaches.
+each owning input position is processed once when its reference retires.
 The temporary worklist takes at most `O(E + 1)` reference slots and the host
 call stack is constant with graph depth. A retained owner forms a boundary:
 the traversal does not descend into its still-owned producer. The worklist is
