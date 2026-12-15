@@ -76,6 +76,13 @@ applies native detach/disable-tracking metadata, then writes positive zero.
 Tracked views can reject before writing. Views created in `no_grad` retain
 caller-mode-sensitive guards. Earlier reset progress survives later failure;
 aliases retain their own tracking and history.
+
+After a reset disables a leaf, a recorded copy from a source with active
+derivative history connects the destination to that history. If backward
+through an older graph reaches the former leaf
+accumulator while the destination is a nonleaf, it raises `RuntimeError`
+(JavaScript `INVALID_GRADIENT`). Contributions already applied remain visible.
+
 For a sum gradient that shares its incoming scalar, reset also zeros that seed;
 an empty gradient preserves its seed's value while advancing the shared version.
 Independent-source `copy_` into a larger overlapping gradient still rejects.

@@ -841,6 +841,13 @@ and sum paths. Special no-grad views distinguish advertised tracking from a
 true accumulator. Setup controls distinguish global seed/root rejection from
 incremental input retention before a later malformed target.
 
+The [numeric reset and copy controls](../js-tests/browser/helpers/backward-lifetime.mjs)
+also check the transition from a disabled leaf to a nonleaf. The new history
+retains the copy source through collection. An older accumulator reached by
+default backward raises at execution, so reversing the operand order can
+change which contributions have already been applied. See the
+[reset contract](reference/sgd.md).
+
 Direct scalar/SIMD and browser consumers explicitly select semantically
 applicable rows; Python-only normalization rows run through real Pyodide and
 managed browser Python. Consumers compare public values, shape, tracking,

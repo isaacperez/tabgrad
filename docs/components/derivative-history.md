@@ -27,6 +27,18 @@ derivative identity and shape, even after its public handle closes. It does
 not preserve the numerical input. Repeated operands own repeated references;
 release decrements every occurrence through an iterative worklist.
 
+A numeric SGD reset can disable a leaf while older graphs still reference
+its accumulator. New inputs, including rebased views, use only active history.
+If a recorded copy promotes the tensor, its identity owns the copy recipe.
+The former accumulator releases its strong link and shares only the state
+needed to distinguish a moved leaf from a disabled one. A strong link here
+could form a cycle through the copy's own source without any gradient slot
+to detach. Default backward visits the endpoints bound by its graph and
+checks this state when the endpoint runs, preserving earlier contributions.
+A rebased view with no active input still ends a valid path. Backward must
+run its upstream saved-value checks and retention hooks even when no leaf
+receives a gradient. Explicit inputs continue to select their current entries.
+
 Advertised tracking and a derivative entry are distinct. A no-grad-created
 tracked view has no normal entry; runtime admission reports that view as an
 invalid derivative output or unused input. An active operation involving it

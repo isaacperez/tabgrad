@@ -25,6 +25,8 @@ export class DerivativeNode<Value> {
   references = 1;
   consumed = false;
   leafOwner: object | undefined;
+  /** Allocated only for a promoted leaf still reachable from earlier graphs. */
+  declare formerAccumulator: { moved: boolean } | undefined;
   constructor(
     readonly shape: readonly number[],
     readonly recipe: DerivativeRecipe | null,
@@ -153,6 +155,16 @@ export class DerivativeHistory<Value> {
       this.#nodes.delete(node);
     }
     return node;
+  }
+
+  /** A former leaf can itself depend on this node. Keep the error state without a cycle. */
+  moveLeaf(node: DerivativeNode<Value>): DerivativeNode<Value>["formerAccumulator"] {
+    const owner = node.leafOwner;
+    if (owner === undefined || node.references === 0) return undefined;
+    node.leafOwner = undefined;
+    node.formerAccumulator = { moved: true };
+    this.releaseLeafOwner(owner);
+    return node.formerAccumulator;
   }
 
   record(
