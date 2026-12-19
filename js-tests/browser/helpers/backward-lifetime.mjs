@@ -4,6 +4,7 @@ function equal(actual, expected, label) {
 }
 
 export async function checkBackwardLifetime(session, semanticOwnership, device = "cpu", complete) {
+  await checkPromotedGradient(session, device);
   await checkTrackingEpochTransitions(session, device);
   const x = session.tensor([2, 3], { requiresGrad: true, device });
   const assigned = session.tensor([10, 20], { device }); x.grad = assigned;
@@ -53,6 +54,29 @@ export async function checkBackwardLifetime(session, semanticOwnership, device =
   equal([diagnostics.liveTensorHandles, diagnostics.liveTensorValues, diagnostics.liveDerivativeNodes, diagnostics.liveSavedValues, diagnostics.liveAllocationBytes], [0, 0, 0, 0, 0], 'semantic lifetime teardown');
 }
 
+async function checkPromotedGradient(session, device) {
+  const options = { requiresGrad: true, device };
+  const parameter = session.tensor([3], options);
+  const gradient = session.tensor([2], options);
+  const source = session.tensor([5], options);
+  const assigned = session.tensor([7], { device });
+  const optimizer = session.sgd([parameter]);
+  try {
+    parameter.grad = gradient;
+    optimizer.zeroGrad(false);
+    gradient.copy_(source);
+    source.grad = assigned;
+    source.close();
+    session.diagnostics();
+    gradient.backward();
+    equal(parameter.grad === gradient, true, "reset preserves the assigned gradient");
+    equal([...await assigned.toArray()], [8], "promoted gradient retains its source through collection");
+  } finally {
+    optimizer.close();
+    for (const handle of [assigned, source, gradient, parameter]) handle.close();
+  }
+}
+
 /** Existing aliases observe base promotion, lazy resolution and special provenance. */
 export async function checkTrackingEpochTransitions(session, device = "cpu") {
   for (const throughView of [false, true]) {
@@ -80,6 +104,33 @@ export async function checkTrackingEpochTransitions(session, device = "cpu") {
 
 export const pythonBackwardLifetimeChecks = `
 import torch, gc, weakref
+
+def check_promoted_gradient(reverse):
+    p = torch.tensor([3.], dtype=torch.float32, requires_grad=True)
+    g = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
+    h = torch.tensor([5.], dtype=torch.float32, requires_grad=True)
+    k = torch.tensor([7.], dtype=torch.float32)
+    old = h + g if reverse else g + h
+    p.grad = g
+    torch.optim.SGD([p]).zero_grad(False)
+    assert p.grad is g and not g.requires_grad
+    g.copy_(h)
+    h.grad = k
+    del h
+    gc.collect()
+    torch._runtime_session.diagnostics()
+    try:
+        old.backward()
+    except RuntimeError as error:
+        assert "leaf variable has been moved into the graph interior" in str(error)
+    else:
+        raise AssertionError("former accumulator accepted a contribution after promotion")
+    assert k.tolist() == ([8.] if reverse else [7.])
+    g.backward()
+    assert k.tolist() == ([9.] if reverse else [8.])
+
+check_promoted_gradient(False)
+check_promoted_gradient(True)
 
 def backward_lifetime_controls():
     for through_view in (False, True):

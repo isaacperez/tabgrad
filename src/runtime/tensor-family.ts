@@ -47,10 +47,10 @@ export class TensorIdentity {
   plainViewAncestors = false;
   historyVersion: number;
   #snapshot: TensorValue;
+  formerAccumulator: DerivativeNode<TensorValue>["formerAccumulator"];
   constructor(readonly family: TensorFamily, value: TensorValue,
     public entry: DerivativeNode<TensorValue> | null, public requiresGrad: boolean,
-    readonly base: TensorIdentity | null, readonly specialView: boolean,
-    readonly trueLeaf: boolean = entry?.recipe === null) {
+    readonly base: TensorIdentity | null, readonly specialView: boolean) {
     this.shape = value.shape;
     this.familyBase = base?.familyBase ?? this;
     this.historyVersion = family.version;
@@ -58,6 +58,9 @@ export class TensorIdentity {
     this.incomingIdentity = { owners: 0 };
   }
   get isView(): boolean { return this.base !== null; }
+  get trueLeaf(): boolean { return this.entry?.recipe === null; }
+  /** A disabled leaf can still have an accumulator bound by older graphs. */
+  get activeEntry(): DerivativeNode<TensorValue> | null { return this.requiresGrad ? this.entry : null; }
   get value(): TensorValue {
     const current = this.projectScalar?.(this) ?? this.family.current;
     if (!this.isView && this.controls.length === 0

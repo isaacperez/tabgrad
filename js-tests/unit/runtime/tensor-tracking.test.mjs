@@ -68,6 +68,145 @@ function assertRetired(session) {
 }
 
 for (const forceVariant of ["scalar", "simd128"]) {
+  for (const checkpoint of ["open", "synchronous", "queued", "diagnostics"]) {
+    test(`reset leaf promotion survives source release (${forceVariant}, ${checkpoint})`, async () => {
+      const session = createSession(forceVariant);
+      try {
+        const p = session.tensor([3], { requiresGrad: true });
+        const g = session.tensor([2], { requiresGrad: true });
+        const h = session.tensor([5], { requiresGrad: true });
+        const k = session.tensor([7]);
+        const optimizer = session.sgd([p]);
+        p.grad = g;
+        optimizer.zeroGrad(false);
+        await completeRuntimeSession(session);
+        assert.equal(g.requiresGrad, false);
+        assert.equal(g.copy_(h), g);
+        await completeRuntimeSession(session);
+        h.grad = k;
+        if (checkpoint !== "open") h.close();
+        if (checkpoint === "queued") await Promise.resolve();
+        if (checkpoint === "diagnostics") session.diagnostics();
+        g.backward();
+        await completeRuntimeSession(session);
+        assert.equal(p.grad, g);
+        assert.deepEqual([...await k.toArray()], [8]);
+        assert.equal(testing.getTestTensorVersion(k), 1);
+        assert.equal(testing.getTestTensorVersion(g), 2);
+        optimizer.close();
+        for (const tensor of [p, g, h, k]) tensor.close();
+        assertRetired(session);
+      } finally { await session.close(); }
+      assertRetired(session);
+    });
+  }
+
+  test(`reset leaf promotion rejects before publishing a new endpoint (${forceVariant})`, async () => {
+    const session = createSession(forceVariant, { updateLimits: { pendingCopies: 1 } });
+    try {
+      const p = session.tensor([3], { requiresGrad: true });
+      const g = session.tensor([2], { requiresGrad: true });
+      const h = session.tensor([5], { requiresGrad: true });
+      const old = g.add(g);
+      const optimizer = session.sgd([p]);
+      p.grad = g;
+      optimizer.zeroGrad(false);
+      const before = getTestRuntimeOwnership(session);
+      assert.throws(() => g.copy_(h), { code: "RESOURCE_EXHAUSTED" });
+      assert.deepEqual(getTestRuntimeOwnership(session), before);
+      assert.equal(testing.getTestTensorVersion(g), 1);
+      assert.equal(g.requiresGrad, false);
+      await completeRuntimeSession(session);
+      old.backward();
+      assert.equal(g.grad, null);
+      g.copy_(h);
+      p.grad = null;
+      g.close();
+      h.close();
+      await completeRuntimeSession(session);
+      assert.throws(() => old.backward(), { code: "INVALID_GRADIENT" });
+    } finally { await session.close(); }
+    assertRetired(session);
+  });
+
+  for (const retained of [false, true]) {
+    test(`reset leaf view checks saved values without a leaf target (${forceVariant}, retained=${retained})`, async () => {
+      const session = createSession(forceVariant);
+      try {
+        const p = session.tensor([3], { requiresGrad: true });
+        const g = session.tensor([2], { requiresGrad: true });
+        const h = session.tensor([5], { requiresGrad: true });
+        const view = g.view([1]);
+        p.grad = g;
+        session.sgd([p]).zeroGrad(false);
+        assert.throws(() => view.copy_(h), { code: "INPLACE_GRADIENT" });
+        assert.equal(testing.getTestTensorVersion(g), 1);
+        const square = view.mul(view);
+        if (retained) square.backward(undefined, { inputs: [square] });
+        g.copy_(h);
+        assert.throws(() => square.backward(), { code: retained ? "CONSUMED_HISTORY" : "SAVED_VERSION_MISMATCH" });
+        if (retained) assert.deepEqual([...await square.grad.toArray()], [2]);
+        assert.equal(h.grad, null);
+      } finally { await session.close(); }
+      assertRetired(session);
+    });
+  }
+
+  for (const mode of ["old", "reverse", "disabled", "again", "self", "view", "selected", "no-grad"]) {
+    test(`reset leaf preserves previously bound endpoints (${forceVariant}, ${mode})`, async () => {
+      const session = createSession(forceVariant);
+      try {
+        const p = session.tensor([3], { requiresGrad: true });
+        const g = session.tensor([2], { requiresGrad: true });
+        const h = session.tensor([5], { requiresGrad: true });
+        const k = session.tensor([7]);
+        const optimizer = session.sgd([p]);
+        const view = g.view([1]);
+        const old = mode === "reverse" ? h.add(g) : g.add(h);
+        p.grad = g;
+        optimizer.zeroGrad(false);
+        const interval = view.add(h);
+        if (mode === "self") {
+          p.grad = null;
+          optimizer.close();
+          g.copy_(old);
+        } else if (mode === "no-grad") session.noGrad(() => g.copy_(h));
+        else g.copy_(h);
+        h.grad = k;
+        if (mode === "disabled" || mode === "again") optimizer.zeroGrad(false);
+        if (mode === "again") g.copy_(h);
+        if (mode === "selected") {
+          const [cutoff] = session.grad(old, [h]);
+          assert.deepEqual([...await cutoff.toArray()], [1]);
+          old.backward(undefined, { inputs: [h] });
+          g.backward(undefined, { inputs: [g] });
+          assert.notEqual(g.grad, null);
+          assert.deepEqual([...await g.grad.toArray()], [1]);
+          g.grad.close();
+          cutoff.close();
+        } else if (mode === "view") {
+          interval.backward();
+          const rebound = view.sum();
+          rebound.backward();
+          rebound.close();
+        } else if (mode === "disabled" || mode === "no-grad") old.backward();
+        else {
+          const output = mode === "self" ? g : old;
+          assert.throws(() => output.backward(), {
+            code: "INVALID_GRADIENT", message: "leaf variable has been moved into the graph interior",
+          });
+        }
+        const expected = { old: 7, reverse: 8, disabled: 8, again: 7, self: 7, view: 9, selected: 8, "no-grad": 8 };
+        assert.deepEqual([...await k.toArray()], [expected[mode]]);
+        optimizer.close();
+        for (const tensor of [p, g, h, k, old, view, interval]) tensor.close();
+        await completeRuntimeSession(session);
+        assertRetired(session);
+      } finally { await session.close(); }
+      assertRetired(session);
+    });
+  }
+
   for (const length of [1, 8]) for (const tracked of [false, true]) {
     for (const noGrad of [false, true]) for (const promoted of [false, true]) {
       test(`reset-view copy eligibility (${forceVariant}, length=${length}, source=${tracked}, no-grad=${noGrad}, promoted=${promoted})`, async () => {

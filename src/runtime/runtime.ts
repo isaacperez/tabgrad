@@ -1369,8 +1369,9 @@ export class RuntimeSession {
       this.#moveRetention(identity, history, null);
       identity.entry = null;
       identity.requiresGrad = false;
+      if (identity.formerAccumulator !== undefined) identity.formerAccumulator.moved = false;
       this.#history.release(history);
-    } else if (!identity.trueLeaf) identity.entry = null;
+    }
     identity.requiresGrad = false;
     const scalarFill = identity.projectScalar !== undefined && tensorElementCount(identity.shape) > 1;
     const scalar = this.tensor([0], { device: identity.family.current.device,
@@ -1818,9 +1819,9 @@ export class RuntimeSession {
     }
     const output = result.history;
     if (output === null) throw new TabgradError("GRADIENT_NOT_TRACKED", "Output must require gradients and have derivative history.");
-    const requested: TensorIdentity[] = [];
+    const destinations = new Set<TensorIdentity>();
+    const targets: DerivativeNode<TensorValue>[] = [];
     if (selected?.inputs !== undefined) {
-      const seen = new Set<TensorIdentity>();
       for (const handle of selected.inputs) {
         const state = this.#gradientInput(handle);
         this.#requireGradientState(state.value, "grad");
@@ -1830,10 +1831,7 @@ export class RuntimeSession {
           state.identity.retained = true;
           this.#retainedEntries.set(entry, new WeakRef(state.identity));
         }
-        if (!seen.has(state.identity)) {
-          seen.add(state.identity);
-          requested.push(state.identity);
-        }
+        destinations.add(state.identity);
       }
     }
     if (selected?.inputs === undefined) {
@@ -1843,20 +1841,28 @@ export class RuntimeSession {
         const node = pending.pop()!;
         if (seen.has(node)) continue;
         seen.add(node);
-        if (node.leafOwner instanceof TensorIdentity) requested.push(node.leafOwner);
-        for (const input of node.inputs) if (input !== null) pending.push(input);
+        if (node.leafOwner instanceof TensorIdentity) destinations.add(node.leafOwner);
+        // A path ending at a former accumulator or disconnected view still
+        // executes saved-value checks and retention hooks.
+        let terminal = true;
+        for (const input of node.inputs) if (input !== null) {
+          terminal = false;
+          pending.push(input);
+        }
+        if (terminal && node.leafOwner === undefined) targets.push(node);
       }
     }
-    const plan = this.#history.plan(output, requested.map(identity => identity.entry).filter(entry => entry !== null), true);
+    const requestedCount = destinations.size + targets.length;
+    for (const identity of destinations) if (identity.entry !== null) targets.push(identity.entry);
+    const plan = this.#history.plan(output, targets, true);
     if (plan.order.length === 0) return;
     if (this.#mutationFailure !== undefined) {
       throw new TabgradError("MUTATION_FAILED", "A failed write prevents further updates in this session.", {}, this.#mutationFailure.error);
     }
-    const destinations = new Set(requested);
     const effects = this.#reserveGradientEffects(plan.order, destinations);
     const controls = captureWriterOutcomes([result.value.outcomes, explicitSeed?.value.outcomes ?? []]).length
       + this.#gradientControlBound(plan.order, destinations, effects);
-    this.#checkGradientCapacity(plan, explicitSeed, requested.length * 10, controls, effects, destinations, result.value.device, "backward");
+    this.#checkGradientCapacity(plan, explicitSeed, requestedCount * 10, controls, effects, destinations, result.value.device, "backward");
     const seed = this.#gradientSeed(result, explicitSeed, true);
     // PyTorch retains its root seed during backward. A pass-through edge
     // must not acquire it, while a true derivative view owns a new identity.
@@ -1982,6 +1988,10 @@ export class RuntimeSession {
 
   #receiveGradient(node: DerivativeNode<TensorValue>, incoming: Tensor, traversed: boolean,
     destinations: ReadonlySet<TensorIdentity>, borrowedSeed?: TensorIdentity["incomingIdentity"]): void {
+    // Earlier ready leaves may already have published their contributions.
+    if (node.formerAccumulator?.moved) {
+      throw new TabgradError("INVALID_GRADIENT", "leaf variable has been moved into the graph interior");
+    }
     if (traversed) this.#attachTensorControls(incoming, [node.outcomes]);
     const owner = this.#gradientReceiver(node, destinations);
     if (owner !== undefined && !owner.retired) this.#accumulateGradient(owner, incoming,
@@ -1998,7 +2008,7 @@ export class RuntimeSession {
     family.identities += 1;
     const base = preserveView ? source.base : null;
     if (base !== null) this.#retainIdentity(base);
-    const identity = new TensorIdentity(family, source.value, null, false, base, preserveView && source.specialView, false);
+    const identity = new TensorIdentity(family, source.value, null, false, base, preserveView && source.specialView);
     identity.projectScalar = acquire ? source.acquisitionProjection ?? source.projectScalar : source.projectScalar;
     identity.acquisitionProjection = source.acquisitionProjection;
     identity.incomingDense = source.incomingDense;
@@ -2280,7 +2290,7 @@ export class RuntimeSession {
   }
 
   #resolveHistory(state: TensorState): DerivativeNode<TensorValue> | null {
-    if (!state.isView) return state.identity.requiresGrad ? state.identity.entry : null;
+    if (!state.isView) return state.identity.activeEntry;
     if (state.specialView && state.requiresGrad && state.historyVersion !== state.family.version) {
       throw new TabgradError("INPLACE_VIEW", "A view created in no_grad was modified in place, or its base was modified while recording.");
     }
@@ -2290,7 +2300,7 @@ export class RuntimeSession {
     if (state.historyVersion === state.family.version) return state.viewHistory;
     const previous = state.viewHistory;
     state.viewHistory = state.requiresGrad
-      ? this.#history.record(state.shape, REBASED_VIEW_DERIVATIVE, [this.#familyBase(state.identity).entry], [state.value], [], state.value.dtype)
+      ? this.#history.record(state.shape, REBASED_VIEW_DERIVATIVE, [this.#familyBase(state.identity).activeEntry], [state.value], [], state.value.dtype)
       : null;
     state.historyVersion = state.family.version;
     this.#moveRetention(state.identity, previous, state.viewHistory);
@@ -2363,6 +2373,7 @@ export class RuntimeSession {
     const prerequisites = captureWriterOutcomes([previous.outcomes, destination.identity.controls, sourceValue.outcomes]);
     const base = this.#familyBase(destination.identity);
     const previousHistory = base.entry;
+    const previousInput = base.activeEntry;
     const tracked = this.#recording && (destination.requiresGrad || source.requiresGrad);
     // New family and source pins, writer, request, possible failure. A
     // fresh snapshot also retains its own unresolved controls.
@@ -2372,7 +2383,7 @@ export class RuntimeSession {
     if (tracked) {
       // Copy entry, new writer, prior controls, old destination edge and
       // source edge with a possible first leaf-owner acquisition.
-      owners += 2 + prerequisites.length + Number(previousHistory !== null) + (source.requiresGrad ? 2 : 0);
+      owners += 2 + prerequisites.length + Number(previousInput !== null) + (source.requiresGrad ? 2 : 0);
       if (destination.isView) owners += 3; // Rebased entry, base edge and new writer.
       if (source.isView && source.requiresGrad && source.historyVersion !== source.family.version) {
         owners += 3 + prerequisites.length; // Resolve the stale source before recording the copy.
@@ -2385,7 +2396,7 @@ export class RuntimeSession {
     }
     const outcome = this.#writers.create();
     const history = tracked
-      ? this.#history.record(base.shape, destination.isView ? COPY_SLICES_DERIVATIVE : COPY_DERIVATIVE, [previousHistory, source.history], [previous, captured], [outcome])
+      ? this.#history.record(base.shape, destination.isView ? COPY_SLICES_DERIVATIVE : COPY_DERIVATIVE, [previousInput, source.history], [previous, captured], [outcome])
       : previousHistory;
     const next = new TensorValue({ ...previous, shape: previous.shape }, null, versionOnly ? previous.storage : captured.storage);
     next.storage.references += 1;
@@ -2401,6 +2412,8 @@ export class RuntimeSession {
     this.#valueReferences += 1;
     this.#pendingCopies += 1;
     if (history !== previousHistory) {
+      if (previousHistory?.recipe === null) base.formerAccumulator = this.#history.moveLeaf(previousHistory);
+      else if (base.formerAccumulator !== undefined) base.formerAccumulator.moved = true;
       base.entry = history;
       base.requiresGrad = destination.requiresGrad || source.requiresGrad;
       this.#moveRetention(base, previousHistory, history);
@@ -2421,7 +2434,7 @@ export class RuntimeSession {
     this.#enqueueEffect(this.#copyEffect(captured, prerequisites, outcome),
       () => this.#retireCopyEffect(captured, prerequisites, "Copy effect retirement failed."), undefined,
       boundary === undefined ? undefined : { boundary, source: captured, previous, prerequisites });
-    if (history !== previousHistory && previousHistory !== null) {
+    if (history !== previousHistory && previousHistory !== null && previousHistory.recipe !== null) {
       try { this.#history.release(previousHistory); } catch (error) { (failures ??= []).push(error); }
     }
     if (oldProjectionCache !== undefined) {
@@ -2638,7 +2651,7 @@ export class RuntimeSession {
     metadata.references = 0;
     family.identities += 1;
     this.#retainIdentity(state.identity);
-    const identity = new TensorIdentity(family, metadata, null, false, state.identity, true, false);
+    const identity = new TensorIdentity(family, metadata, null, false, state.identity, true);
     identity.incomingDense = false;
     identity.incomingZeroStride = true;
     identity.projectScalar = owner => this.#scalarProjection(owner);
@@ -2786,7 +2799,7 @@ export class RuntimeSession {
     source.family.identities += 1;
     this.#retainIdentity(source.identity);
     const identity = new TensorIdentity(source.family, value, history, requiresGrad,
-      source.identity, !this.#recording || source.specialView, false);
+      source.identity, !this.#recording || source.specialView);
     this.#setIdentityControls(identity, source.identity.controls);
     identity.projectScalar = source.identity.projectScalar;
     identity.incomingZeroStride = source.identity.incomingZeroStride
@@ -3105,7 +3118,7 @@ export class RuntimeSession {
   #createHandle(value: TensorValue, history: DerivativeNode<TensorValue> | null = null,
     requiresGrad: boolean = history !== null): Tensor {
     const identity = new TensorIdentity(new TensorFamily(value), value, history, requiresGrad,
-      null, false, requiresGrad && history === null);
+      null, false);
     value.detachmentCounter = identity.detachmentCounter;
     this.#identities.add(identity);
     return this.#expose(identity);
