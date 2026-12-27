@@ -1090,6 +1090,18 @@ async function checkBusyChooserFocus(frame) {
   await until(() => frame.contentWindow.getComputedStyle(summary).display === 'none' ? chooser.open : !chooser.open, 'busy focus check restores initial layout');
 }
 
+async function checkLogoDimensions(document) {
+  for (const logo of document.querySelectorAll('.tabgrad-brand img, .footer-brand img')) {
+    const image = new Image();
+    image.src = logo.src;
+    await image.decode();
+    const width = Number(logo.getAttribute('width'));
+    const height = Number(logo.getAttribute('height'));
+    assert(width > 0 && height > 0 && width * image.naturalHeight === height * image.naturalWidth,
+      `the reserved logo aspect ratio matches the loaded image in ${logo.parentElement.className}`);
+  }
+}
+
 async function checkInitialChooser() {
   // Hold back deferred modules to observe the built layout before the editor starts.
   const html = await (await fetch('/playground/')).text();
@@ -1132,6 +1144,7 @@ async function checkInteractive() {
   frame.src = '/playground/';
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");
+  await checkLogoDimensions(frame.contentDocument);
   await checkThemeAppearance(frame);
   await checkCompactExampleChooser(frame);
   await checkBusyChooserFocus(frame);
