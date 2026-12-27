@@ -319,6 +319,9 @@ Home puts the complete editable catalogue example immediately below the
 actions on narrow screens. Its compact toolbar keeps the first lines of
 code in view at 320 × 640. Copy feedback replaces the editing hint directly
 under the toolbar, keeping it visible beside the action on narrow screens.
+Editor tools keep their labels at every width and add icons when the toolbar
+has room. When the device and action groups stack, both rows use the full
+available width.
 A hidden copy of the initial source measures its
 wrapped height at the current width and text spacing. Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
@@ -326,9 +329,15 @@ controls in place. Playground continues to grow with the edited source.
 A decorative mesh is drawn at build time. The illustrated feature row follows the idle
 editor. Starting a run moves that row below the results so actual output and
 measurements follow the run controls. Reset restores the initial layout.
-The full-width result panel retains the explanation of the original calculation.
+The full-width Home result panel follows the page theme while idle. At 48rem
+of available panel width the waiting console and the original calculation
+share a row. Starting a run gives the console the full width and the editor's
+high-contrast colors for output and diagnostics. The original calculation
+remains separate from the actual output.
+Both editors keep a focusable line for the console even when a program prints
+nothing. The empty-state label is presentation only and leaves stdout intact.
 Result and measurement controls stay available when resizing or moving focus.
-Summary rows become columns
+The device and its state share one reading. Summary rows become columns
 only when the summary itself has enough width; the viewport alone cannot
 establish that space. Playground keeps its full-width measurement summary.
 The Home FAQ uses the stacked section and native disclosures; its short answers
@@ -358,8 +367,8 @@ confirmation and allow longer notices to wrap.
 
 Home's illustrated use cases have a full-width section boundary and heading
 before the card grid. The three cards share a row from 48rem and stack below
-that width. Equal canvas proportions and shared card painting keep the original
-drawings together visually. Subgrid aligns the artwork, headings, descriptions
+that width. Each illustration sits on a dotted canvas that echoes the opening
+mesh and uses the card's text insets. Subgrid aligns the artwork, headings, descriptions
 and actions within each row while text keeps its natural height. The quadratic drawing shares
 the family's optical width while keeping its curve, points and tangent coherent.
 

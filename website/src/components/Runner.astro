@@ -44,8 +44,8 @@ const source = exampleSource(initial, "python", "cpu");
       <p data-example-hint><InlineText text={initial.hint} /></p>
     </div>
   </>}
-  <div class="runner-workspace ink-surface">
-    <div class="runner-toolbar">
+  <div class:list={["runner-workspace", { "ink-surface": !compact }]}>
+    <div class:list={["runner-toolbar", { "ink-surface": compact }]}>
       <div class="code-top">
         <div class="code-tabs" role="tablist" aria-label="Execution language">
           {(["python", "javascript"] as const).map((language) => <button
@@ -67,8 +67,19 @@ const source = exampleSource(initial, "python", "cpu");
             aria-label="Reset example code"
             title="Restore the original example"
             data-restore
-          >Reset</button>
-          <button class="copy-editor" type="button" data-copy-editor>Copy</button>
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
+              <path d="M3 4v5h5M3 9a7 7 0 1 1 1.1 5" />
+            </svg>
+            Reset
+          </button>
+          <button class="copy-editor" type="button" data-copy-editor>
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
+              <rect x="7" y="7" width="10" height="11" rx="2" />
+              <path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2" />
+            </svg>
+            Copy
+          </button>
         </div>
       </div>
       <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
@@ -80,7 +91,12 @@ const source = exampleSource(initial, "python", "cpu");
     <div class="runner-body">
       <div class="runner-result">
         <div class="panel-header output-header">
-          <strong>Output</strong>
+          <strong>
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18">
+              <path d="m3 5 5 5-5 5m7 0h7" />
+            </svg>
+            Output
+          </strong>
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
@@ -93,7 +109,7 @@ const source = exampleSource(initial, "python", "cpu");
           </div>
         </div>
         {compact && <>
-          <p class="demo-context"><strong>Original example:</strong> <InlineText text={initial.description} /></p>
+          <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
           <RunSummary />
         </>}
       </div>
@@ -121,7 +137,7 @@ const source = exampleSource(initial, "python", "cpu");
       </div>
     </div>
   </div>
-  <p class="runner-note">Runs on your device. Only run code you trust. <a href="/docs/concepts/python-in-the-browser/">How browser Python works →</a></p>
+  <p class="runner-note"><span>Runs on your device. Only run code you trust.</span> <a href="/docs/concepts/python-in-the-browser/">How browser Python works →</a></p>
 </section>
 <script>
   import "../playground/runner";

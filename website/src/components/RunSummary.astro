@@ -5,7 +5,10 @@ import { idleMeasurementNote } from "../playground/run-summary";
   <dl class="resource-strip" aria-label="Run information">
     <div>
       <dt>Device</dt>
-      <dd data-resource-device>CPU</dd>
+      <dd class="device-reading">
+        <span data-resource-device>CPU</span>
+        <span class="resource-state" data-resource-state>Selected</span>
+      </dd>
     </div>
     <div>
       <dt>Elapsed time</dt>
@@ -16,7 +19,6 @@ import { idleMeasurementNote } from "../playground/run-summary";
       <dd data-resource-memory>No run yet</dd>
     </div>
   </dl>
-  <p class="resource-state" data-resource-state>Selected</p>
   <details class="resource-details disclosure">
     <summary>Run details</summary>
     <p data-resource-note>{idleMeasurementNote}</p>

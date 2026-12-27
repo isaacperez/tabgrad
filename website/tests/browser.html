@@ -123,6 +123,10 @@ function checkResourceStrip(document, context) {
   const scale = document.defaultView.devicePixelRatio;
   const cells = [...document.querySelectorAll('.resource-strip > div')];
   assert(cells.length === 3, `the summary retains its three labelled observations: ${context}`);
+  const device = document.querySelector('[data-resource-device]');
+  const state = document.querySelector('[data-resource-state]');
+  assert(device.closest('dd').contains(state) && state.getBoundingClientRect().height > 0,
+    `the device and its visible state form a single reading: ${context}`);
   const boxes = cells.map(cell => cell.getBoundingClientRect());
   const columns = boxes.every(box => paintedPixel(scale, box.top) === paintedPixel(scale, boxes[0].top));
   const owner = document.querySelector('[data-run-summary]');
@@ -275,6 +279,13 @@ function checkRunControls(document, context) {
     if (runner.classList.contains('compact-runner')) {
       const status = runner.querySelector('.run-status').getBoundingClientRect();
       assert(status.top >= Math.max(settings.bottom, actions.bottom), `Home status has its own line below the controls: ${context}`);
+      if (actions.top >= settings.bottom) {
+        const choice = runner.querySelector('.device-choice').getBoundingClientRect();
+        const scale = document.defaultView.devicePixelRatio;
+        assert(paintedPixel(scale, choice.left) === paintedPixel(scale, actions.left)
+          && paintedPixel(scale, choice.right) === paintedPixel(scale, actions.right),
+          `stacked Home control rows share both edges: ${context}`);
+      }
     }
     assert(runner.querySelector('.editor-tools [data-restore]'), `Reset belongs to the editor tools: ${context}`);
   }
@@ -287,6 +298,8 @@ function checkResultPlacement(document, context) {
     const input = runner.querySelector('.runner-input').getBoundingClientRect();
     const summary = runner.querySelector('[data-run-summary]').getBoundingClientRect();
     const scale = document.defaultView.devicePixelRatio;
+    assert(runner.querySelector('.run-console').getBoundingClientRect().height > 0,
+      `the focusable console retains a visible line even without output: ${context}`);
     assert(paintedPixel(scale, result.top) === paintedPixel(scale, body.top), `output starts at the top of the results area: ${context}`);
     // Firefox rounds positions and dimensions separately. Compare visible
     // device pixels, as the other layout controls do, not float identities.
@@ -301,6 +314,19 @@ function checkResultPlacement(document, context) {
       assert(paintedPixel(scale, result.width) === paintedPixel(scale, document.querySelector('.hero').getBoundingClientRect().width), `the demo gives results the full page measure: ${context}`);
       if (runner.dataset.state === 'idle') {
         assert(paintedPixel(scale, toolbar.bottom) <= paintedPixel(scale, features.top) && paintedPixel(scale, features.bottom) <= paintedPixel(scale, body.top), `the feature row follows the opening example: ${context}`);
+        const explanation = runner.querySelector('.demo-context').getBoundingClientRect();
+        const console = runner.querySelector('.run-console').getBoundingClientRect();
+        const rem = parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize);
+        assert(body.width >= 48 * rem
+          ? paintedPixel(scale, explanation.left) >= paintedPixel(scale, console.right)
+          : paintedPixel(scale, explanation.top) >= paintedPixel(scale, console.bottom),
+          `the original explanation uses a separate column or row from the waiting console: ${context}`);
+        if (summary.width >= 50 * rem) {
+          const time = runner.querySelector('[data-resource-time]').getBoundingClientRect();
+          const title = runner.querySelector('.demo-context strong').getBoundingClientRect();
+          assert(paintedPixel(scale, time.left) === paintedPixel(scale, title.left),
+            `the explanation lines up with the second measurement: ${context}`);
+        }
       } else {
         assert(paintedPixel(scale, toolbar.bottom) === paintedPixel(scale, body.top) && features.top >= result.bottom, `running brings the output directly below its controls: ${context}`);
       }
@@ -457,6 +483,14 @@ async function checkCompactRunStates(frame, preset) {
     assert(runner.dataset.state === 'idle', 'Reset restores the unexecuted compact example');
     checkResultPlacement(document, `compact reset after ${scenario.state}`);
   }
+  input.value = 'const silent = 1;';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  run.click();
+  await until(() => runner.dataset.state === 'complete', 'silent program completion');
+  assert(output.textContent === '' && document.defaultView.getComputedStyle(output, '::before').content.includes('No output'),
+    'a silent program has a visible explanation without fabricated output');
+  checkResultPlacement(document, 'silent completion');
+  runner.querySelector('[data-restore]').click();
   frame.style.width = '1280px';
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const console = runner.querySelector('.run-console');
@@ -1306,6 +1340,8 @@ async function checkInteractive() {
         theme.dispatchEvent(new Event('change', { bubbles: true }));
         await until(() => document.documentElement.dataset.theme === selection, 'diagnostic theme');
         const background = frame.contentWindow.getComputedStyle(document.querySelector('.run-output')).backgroundColor;
+        assert(background === frame.contentWindow.getComputedStyle(document.querySelector('.runner-result')).backgroundColor,
+          'errors outside the output pre share the tested console background');
         for (const selector of ['.output-warning', '.output-error']) {
           const message = document.querySelector(selector);
           assert(message && message.textContent.includes('visible'), 'home retains diagnostic text');
