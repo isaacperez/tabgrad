@@ -168,7 +168,7 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .example-gallery > a { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: var(--tg-space-4); }
 .example-gallery h3 { font-size: var(--sl-text-lg); margin: 0; }
 .example-gallery p { font-size: var(--sl-text-base); margin: 0; }
-.example-gallery strong { align-self: end; color: var(--accent-text); font-size: var(--sl-text-base); }
+.example-gallery strong { color: var(--accent-text); font-size: var(--sl-text-base); }
 .example-card-art { width: 100%; max-width: var(--tg-art-support-size); justify-self: center; align-self: start; }
 .text-link { font-size: var(--sl-text-base); font-weight: 600; }
 .next-section { padding: var(--tg-space-8) 0; border-top: 1px solid var(--line); }
