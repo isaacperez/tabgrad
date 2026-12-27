@@ -286,7 +286,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .panel-header > span { color: var(--muted); }
 .runner-workspace .syntax-editor :is(.run-editor, .syntax-layer) { padding: 0; border: 0; border-radius: 0; }
 .runner-workspace .syntax-editor :is(.run-editor.syntax-ready, .syntax-layer) { padding-inline-start: calc(var(--line-digits) + var(--tg-space-6)); }
-.syntax-layer .line-number { position: absolute; inset-inline-start: 0; width: var(--line-digits); color: var(--tg-code-comment); text-align: end; }
+.syntax-layer .line-number { position: absolute; inset-inline-start: 0; min-width: var(--line-digits); white-space: nowrap; color: var(--tg-code-comment); text-align: end; }
 .syntax-layer .line-number::before { content: attr(data-line); }
 .run-console { max-block-size: 50svh; overflow: auto; scrollbar-gutter: stable; scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .marketing .run-output { margin: 0; background: var(--tg-code-panel-bg); color: var(--ink); padding: 0; font: var(--sl-text-lg)/var(--sl-line-height) var(--tg-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

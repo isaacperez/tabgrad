@@ -746,7 +746,8 @@ function checkUnillustratedIntro(document, context) {
   for (const link of intro.querySelectorAll('.page-intro-copy a')) {
     const action = link.getBoundingClientRect();
     assert(action.top >= description.bottom && Math.round(action.left * scale) === Math.round(title.left * scale), `intro action follows the explanation on the shared left edge: ${context}`);
-    assert(action.right <= bounds.right && action.bottom <= bounds.bottom, `intro action stays inside the complete introduction: ${context}`);
+    // Fractional display type can put a shared edge at different DOMRect precisions in Firefox.
+    assert(paintedPixel(scale, action.right) <= paintedPixel(scale, bounds.right) && paintedPixel(scale, action.bottom) <= paintedPixel(scale, bounds.bottom), `intro action stays inside the complete introduction: ${context}`);
   }
   const choices = document.querySelector('.example-chooser');
   if (choices) assert(choices.getBoundingClientRect().top >= bounds.bottom, `example choices remain below the complete introduction: ${context}`);
@@ -1546,6 +1547,14 @@ async function checkInteractive() {
           const paint = document.querySelector('[data-syntax-layer]');
           assert(editor.scrollHeight <= editor.clientHeight, 'source remains visible with increased text spacing');
           assert(editor.getBoundingClientRect().height === paint.getBoundingClientRect().height, 'paint follows increased text spacing');
+          const style = frame.contentWindow.getComputedStyle(editor);
+          const left = paint.getBoundingClientRect().left;
+          const numbers = [...paint.querySelectorAll('.line-number')];
+          assert(numbers.length >= 10 && numbers.every(number => {
+            const box = number.getBoundingClientRect();
+            return box.height === parseFloat(style.lineHeight) && number.scrollWidth <= number.clientWidth
+              && box.left >= left && box.right <= left + parseFloat(style.paddingLeft);
+          }), `multi-digit line numbers fit the gutter on one row with increased text spacing: ${path} at ${width}px`);
         }
         for (const [element, style] of saved) {
           if (style === null) element.removeAttribute('style'); else element.setAttribute('style', style);
