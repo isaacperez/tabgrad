@@ -45,9 +45,11 @@ try {
   await checkGradients(frame.contentDocument);
   const widths = [];
   for (const width of [1280, 390]) {
+    const previousDocument = frame.contentDocument;
     frame.style.width = `${width}px`;
     frame.src = '/docs/0.3.0/javascript-api/';
-    await until(() => frame.contentWindow.location.pathname === '/docs/0.3.0/javascript-api/' && frame.contentDocument?.readyState === 'complete', 'Canonical version did not load');
+    await until(() => frame.contentDocument !== previousDocument && frame.contentWindow.location.pathname === '/docs/0.3.0/javascript-api/'
+      && frame.contentDocument?.readyState === 'complete', 'Canonical version did not load');
     const doc = frame.contentDocument;
     assert(doc.querySelector('meta[name="tabgrad-documentation-version"]').content === '0.3.0', 'Page lost its selected version');
     assert(doc.querySelector('link[rel="canonical"]').href.endsWith('/docs/0.3.0/javascript-api/'), 'Canonical version differs');
