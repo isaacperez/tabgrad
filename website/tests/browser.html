@@ -327,6 +327,8 @@ async function checkCompactDrafts(frame) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     view.scrollTo(0, 0);
     const height = input.clientHeight;
+    const controls = doc.querySelector('.run-controls');
+    const controlHeight = controls.clientHeight;
     const heading = doc.querySelector('.hero-copy');
     const top = heading.getBoundingClientRect().top;
     input.value = long;
@@ -346,6 +348,8 @@ async function checkCompactDrafts(frame) {
       button.click();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const box = button.getBoundingClientRect();
+      assert(controls.clientHeight === controlHeight,
+        `changing devices preserves the height of the resized Home controls at ${width}px`);
       assert(doc.activeElement === button && button.getAttribute('aria-pressed') === 'true'
         && box.top >= doc.querySelector('.header').getBoundingClientRect().bottom && box.bottom <= view.innerHeight
         && paintedPixel(view.devicePixelRatio, box.top) === paintedPixel(view.devicePixelRatio, before),

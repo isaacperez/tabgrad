@@ -315,12 +315,12 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .compact-runner .run-controls { container: run-controls / inline-size; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--tg-space-2); padding-block: var(--tg-space-3); border-top: 1px solid var(--line); }
 .compact-runner .execution-label { display: none; }
 .compact-runner .run-actions .button { padding-inline: var(--tg-space-3); }
-.compact-runner .run-status { flex-basis: 100%; line-height: 1.5; overflow-wrap: anywhere; }
-.compact-runner .run-status::before { content: ""; display: inline-block; width: var(--tg-space-2); aspect-ratio: 1; margin-inline-end: var(--tg-space-2); border-radius: 50%; background: var(--violet); }
+.compact-runner .run-status { flex-basis: 100%; display: flex; align-items: center; gap: var(--tg-space-2); line-height: 1.5; overflow-wrap: anywhere; }
+.compact-runner .run-status::before { content: ""; flex: none; width: var(--tg-space-2); aspect-ratio: 1; border-radius: 50%; background: var(--violet); }
 .compact-runner[data-state="error"] .run-status::before { background: var(--error); }
 /* Allow for the longer Stop confirmation before it wraps onto a second line. */
 @container run-controls (width < 24rem) {
-  .compact-runner .run-status { min-block-size: 2lh; align-content: center; }
+  .compact-runner .run-status { min-block-size: 2lh; }
 }
 .compact-runner .runner-body { grid-column: 1 / -1; grid-template-areas: "result"; }
 .compact-runner .runner-result { border: 0; border-radius: var(--tg-radius-lg) var(--tg-radius-lg) 0 0; }
