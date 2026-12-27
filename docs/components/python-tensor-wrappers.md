@@ -176,6 +176,20 @@ errors retain the original `JsException` and its JavaScript error code. The
 exact distinction is documented in the reference; this component does not
 define the separate contract for backend failures delivered at tensor observation.
 
+An exception points to its traceback, including the frame that handles it.
+Python clears the exception target at the end of an `except` block. An extra
+local reference in that frame can keep the exception and its tensors alive
+until cyclic collection. Read the scalar error code directly. In the supported
+Pyodide build, saving `error.js_error` can save the exception itself. When the
+gradient translator explicitly rethrows an unmapped failure, it releases its
+argument on exit so the original traceback can include the translator frame.
+
+Conversion rollback and SGD can deliver both an operation failure and cleanup
+failures. Rollback drops the local reference to the delivered list. The SGD
+callback shares a list with its caller, so delivery removes a single failure
+or gives the group its own list before emptying the shared one. The group
+retains the original errors in order in both `args` and `exceptions`.
+
 The private [bridge declarations](../../python/_tabgrad_runtime_bridge.pyi)
 describe only the methods and metadata consumed by maintained Python source.
 They are type-checker input, not another implementation and not distributed

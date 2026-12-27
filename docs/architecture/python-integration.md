@@ -249,11 +249,14 @@ to retain any exact values still needed by other results or requests. Closing
 the binding provides the deterministic session-resource boundary. Finalizers
 that run afterward must be harmless and idempotent.
 
-Python collection of cycles is not deterministic. A user-held object or
-exception traceback can legitimately retain a tensor. Tests and diagnostics
-must distinguish that ownership from an accidental bridge reference; clearing
-user exceptions or forcing collection after every operation would conceal the
-problem rather than establish an ordinary-use lifetime guarantee.
+Python collects cycles at unpredictable times. Saving an exception, its cause
+or its traceback can keep a tensor in a Python frame alive. A discarded
+exception must not acquire that same lifetime through the binding's own
+handler. The [Python wrapper](../components/python-tensor-wrappers.md#keep-python-errors-and-runtime-failures-distinguishable)
+releases temporary exception references when delivering the failure. It
+preserves user tracebacks and leaves the runtime responsible for completing
+accepted work. Check ordinary release before cyclic collection, then check
+that a saved traceback still retains its receiver across collection.
 
 ## Move bulk data only where the user imports or observes it
 

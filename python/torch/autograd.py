@@ -10,6 +10,7 @@ from pyodide.ffi import JsException, to_js
 # Sibling frontends share the package's internal derivative error presentation.
 from . import (
     Tensor,
+    _failure_code,  # pyright: ignore[reportPrivateUsage]
     _raise_gradient_failure,  # pyright: ignore[reportPrivateUsage]
 )
 
@@ -91,8 +92,7 @@ def grad(
             None if seed is None else seed._handle,  # pyright: ignore[reportPrivateUsage]
         )
     except JsException as error:
-        failure = cast("_bridge.RuntimeException", error)
-        if failure.js_error.code == "UNUSED_INPUT":
+        if _failure_code(error) == "UNUSED_INPUT":
             raise RuntimeError(str(error)) from error
         _raise_gradient_failure(error)
     return _wrap_gradients(handles)
@@ -117,16 +117,19 @@ def _wrap_gradients(
         return tuple(results)
     except BaseException as error:
         failures: list[BaseException] = [error]
-        for handle in handles:
-            try:
-                handle.close()
-            except BaseException as cleanup_error:
-                failures.append(cleanup_error)
-        if len(failures) == 1:
-            raise
-        raise BaseExceptionGroup(
-            "Functional gradient conversion and retirement failed.", failures
-        ) from None
+        try:
+            for handle in handles:
+                try:
+                    handle.close()
+                except BaseException as cleanup_error:
+                    failures.append(cleanup_error)
+            if len(failures) == 1:
+                raise
+            raise BaseExceptionGroup(
+                "Functional gradient conversion and retirement failed.", failures
+            ) from None
+        finally:
+            del failures
 
 
 __all__ = ["grad"]

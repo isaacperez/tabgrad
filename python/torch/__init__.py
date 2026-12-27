@@ -297,8 +297,7 @@ class Tensor:
             if requested is not None and any(
                 not isinstance(value, Tensor) for value in requested
             ):
-                failure = cast("_bridge.RuntimeException", error)
-                if failure.js_error.code == "INVALID_TENSOR":
+                if _failure_code(error) == "INVALID_TENSOR":
                     raise RuntimeError("inputs must contain Tensors") from error
             _raise_gradient_failure(error)
 
@@ -313,8 +312,7 @@ class Tensor:
             return Tensor._from_handle(self._handle.add(other._handle))
         except JsException as error:
             _raise_view_history_failure(error)
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code == "SHAPE_MISMATCH":
+            if _failure_code(error) == "SHAPE_MISMATCH":
                 raise RuntimeError(
                     "Tensor shapes must be broadcast-compatible for addition."
                 ) from error
@@ -333,8 +331,7 @@ class Tensor:
             return Tensor._from_handle(left._handle.mul(right._handle))
         except JsException as error:
             _raise_view_history_failure(error)
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code == "SHAPE_MISMATCH":
+            if _failure_code(error) == "SHAPE_MISMATCH":
                 raise RuntimeError(
                     "Tensor shapes must be broadcast-compatible for multiplication."
                 ) from error
@@ -377,8 +374,7 @@ class Tensor:
             handle = _bridge.compareScalar(self._handle, side, *_scalar_words(other))
             return Tensor._from_handle(handle)
         except JsException as error:
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code in (
+            if _failure_code(error) in (
                 "SHAPE_MISMATCH",
                 "UNSUPPORTED_DTYPE",
                 "UNSUPPORTED_DEVICE",
@@ -458,8 +454,7 @@ class Tensor:
             return Tensor._from_handle(_bridge.view(self._handle, to_js(dimensions)))
         except JsException as error:
             _raise_view_history_failure(error)
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code == "INVALID_SHAPE":
+            if _failure_code(error) == "INVALID_SHAPE":
                 raise RuntimeError(
                     "Invalid shape for contiguous tensor view."
                 ) from error
@@ -484,10 +479,10 @@ class Tensor:
         try:
             return Tensor._from_handle(self._handle.argmax(axis, keepdim))
         except JsException as error:
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code == "INVALID_SHAPE":
+            code = _failure_code(error)
+            if code == "INVALID_SHAPE":
                 raise IndexError(str(error)) from error
-            if failure.js_error.code == "UNSUPPORTED_DTYPE":
+            if code == "UNSUPPORTED_DTYPE":
                 raise RuntimeError(str(error)) from error
             raise
 
@@ -503,8 +498,7 @@ class Tensor:
             return Tensor._from_handle(self._handle.indexSelect(axis, index._handle))
         except JsException as error:
             _raise_index_selection_bounds(error)
-            failure = cast("_bridge.RuntimeException", error)
-            if failure.js_error.code in {
+            if _failure_code(error) in {
                 "INVALID_SHAPE",
                 "UNSUPPORTED_DTYPE",
                 "UNSUPPORTED_GRADIENT",
@@ -636,9 +630,14 @@ def _backward_seed(value: object) -> Tensor | None:
     raise TypeError("gradient must be a Tensor, None, or one-element sequence")
 
 
+def _failure_code(error: JsException) -> str:
+    # Pyodide can return the exception itself as js_error. Only keep the code
+    # in the handler frame, or the traceback can keep its own receiver alive.
+    return cast("_bridge.RuntimeException", error).js_error.code
+
+
 def _raise_gradient_failure(error: JsException) -> NoReturn:
-    failure = cast("_bridge.RuntimeException", error)
-    if failure.js_error.code in {
+    if _failure_code(error) in {
         "INVALID_GRADIENT",
         "SHAPE_MISMATCH",
         "GRADIENT_NOT_TRACKED",
@@ -651,20 +650,23 @@ def _raise_gradient_failure(error: JsException) -> NoReturn:
         "UNSUPPORTED_DEVICE",
     }:
         raise RuntimeError(str(error)) from error
-    raise error
+    # An explicit rethrow includes this frame. Drop its reference back to the
+    # exception while preserving the original exception and traceback.
+    try:
+        raise error
+    finally:
+        del error
 
 
 def _raise_view_history_failure(error: JsException) -> None:
     """Translate native view-history guards shared by tensor operations."""
-    failure = cast("_bridge.RuntimeException", error)
-    if failure.js_error.code == "INPLACE_VIEW":
+    if _failure_code(error) == "INPLACE_VIEW":
         raise RuntimeError(str(error)) from error
 
 
 def _raise_index_selection_bounds(error: JsException) -> None:
-    failure = cast("_bridge.RuntimeException", error)
-    if failure.js_error.code == "INDEX_OUT_OF_BOUNDS":
-        if failure.js_error.details.reason == "index":
+    if _failure_code(error) == "INDEX_OUT_OF_BOUNDS":
+        if cast("_bridge.RuntimeException", error).js_error.details.reason == "index":
             raise IndexError(str(error)) from error
         raise RuntimeError(str(error)) from error
 
@@ -973,8 +975,7 @@ def where(
         return Tensor._from_handle(handle)  # pyright: ignore[reportPrivateUsage]
     except JsException as error:
         _raise_view_history_failure(error)
-        failure = cast("_bridge.RuntimeException", error)
-        if failure.js_error.code in (
+        if _failure_code(error) in (
             "SHAPE_MISMATCH",
             "UNSUPPORTED_DTYPE",
             "UNSUPPORTED_DEVICE",
@@ -993,16 +994,19 @@ def _where_coordinate_tuple(condition: _bridge.RuntimeTensor) -> tuple[Tensor, .
         return tuple(Tensor._from_handle(handle) for handle in handles)  # pyright: ignore[reportPrivateUsage]
     except BaseException as error:
         failures: list[BaseException] = [error]
-        for handle in handles:
-            try:
-                handle.close()
-            except BaseException as cleanup:
-                failures.append(cleanup)
-        if len(failures) == 1:
-            raise
-        raise BaseExceptionGroup(
-            "Coordinate tuple conversion and retirement failed.", failures
-        ) from None
+        try:
+            for handle in handles:
+                try:
+                    handle.close()
+                except BaseException as cleanup:
+                    failures.append(cleanup)
+            if len(failures) == 1:
+                raise
+            raise BaseExceptionGroup(
+                "Coordinate tuple conversion and retirement failed.", failures
+            ) from None
+        finally:
+            del failures
 
 
 def mul(input: object, other: object, *, out: object = None) -> Tensor:
@@ -1047,12 +1051,12 @@ def _matrix_product(left: Tensor, right: Tensor) -> Tensor:
         return Tensor._from_handle(left._handle.matmul(right._handle))  # pyright: ignore[reportPrivateUsage]
     except JsException as error:
         _raise_view_history_failure(error)
-        failure = cast("_bridge.RuntimeException", error)
-        if failure.js_error.code in ("SHAPE_MISMATCH", "INVALID_SHAPE"):
+        code = _failure_code(error)
+        if code in ("SHAPE_MISMATCH", "INVALID_SHAPE"):
             raise RuntimeError(
                 "Matrix multiplication requires compatible 2D shapes."
             ) from error
-        if failure.js_error.code == "RESOURCE_EXHAUSTED":
+        if code == "RESOURCE_EXHAUSTED":
             raise RuntimeError(str(error)) from error
         raise
 
