@@ -5,6 +5,7 @@ import Illustration from "../components/Illustration.astro";
 import InlineText from "../components/InlineText.astro";
 import data from "../../.generated/site-data.json";
 import { documentRoute } from "../../scripts/config.mjs";
+import "../styles/versions.css";
 const description = "Check the supported operations, browser requirements and current limits before using Tabgrad in your app.";
 const release = data.releases.find(entry => entry.version === data.runtimeVersion);
 if (!release?.support || !release.available) throw new Error("Selected runtime has no complete release-owned support record.");

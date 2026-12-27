@@ -178,7 +178,11 @@ navigation and text-spacing checks. These geometry checks complement native
 visual inspection; they do not establish complete accessibility conformance.
 
 `src/styles/tokens.css` extends the installed Starlight theme; `site.css` applies
-it to the shared components and pages. Inter is self-hosted under the OFL;
+it to the shared components. Home and Playground import the shared runner
+styles before their own layout rules. Start and Versions load their own
+page styles. The documentation middleware adds reading styles to documentation
+routes and matrix styles only to pages with operation compatibility data.
+Inter is self-hosted under the OFL;
 its pin, origin and notices are recorded in the dependency documentation.
 Use Starlight's type scale for reading and interface text.
 Roles are entry title, section title, card title, lead, body, interface/help and
@@ -312,7 +316,9 @@ current page; it does not also paint a hover or active background.
 The `ink-surface` role supplies foregrounds, diagnostics and controls for the
 code workspace and release panel. The shared runner frame separates its toolbar,
 editable source, output and supporting information. Example choices remain
-ordinary buttons at every width. The native textarea owns the source and selection.
+ordinary buttons at every width. Before the cards can paint, the Playground
+reads the same CSS layout mode used on resize to open the chooser on wide
+screens and collapse it on narrow ones. The native textarea owns the source and selection.
 It requests no automatic correction or capitalization from mobile keyboards.
 The syntax layer follows changes in the textarea's size even when the window
 does not resize.

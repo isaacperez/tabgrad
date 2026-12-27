@@ -1,0 +1,45 @@
+.sl-markdown-content .documentation-diagram { background: white; padding: var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+.diagram-viewport { --violet: var(--sl-color-accent); max-width: 100%; overflow-x: auto; }
+.documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
+.documentation-diagram figcaption { color: #676775; font-size: var(--sl-text-sm); text-align: center; margin-top: var(--tg-space-4); padding-block-start: var(--tg-space-3); border-block-start: 1px solid #e6e5ec; }
+.documentation-diagram figcaption a { color: #4a33b2; }
+.diagram-hint { display: block; margin-top: var(--tg-space-2); }
+.diagram-source { margin-block: var(--tg-space-2) var(--tg-space-6); }
+.diagram-source > summary { align-content: center; min-height: var(--tg-control-size); padding-inline: var(--tg-space-3); color: var(--accent-text); border-radius: var(--tg-radius-md); cursor: pointer; }
+.diagram-source > summary:is(:hover, :focus-visible) { background: var(--tint); }
+.diagram-source pre { overflow: auto; white-space: pre; }
+
+.sidebar-pane { background: var(--paper); }
+#starlight__sidebar :is(a, summary, .large) { font-size: var(--tg-text-interface); }
+#starlight__sidebar summary { min-height: var(--tg-control-size); align-items: center; }
+#starlight__sidebar summary:hover .large, starlight-toc a:hover { color: var(--accent-text); }
+#starlight__sidebar summary:focus-visible, starlight-toc a:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--sl-outline-offset-inside); }
+#starlight__sidebar a { padding-block: var(--tg-space-2); border-radius: var(--tg-radius-sm); }
+#starlight__sidebar a[aria-current="page"] { color: var(--accent-text); background: var(--tint); font-weight: 500; }
+starlight-toc nav > ul { margin-top: var(--tg-space-2); }
+starlight-toc a { padding-block: var(--tg-space-1); line-height: 1.5; border-inline-start: 2px solid var(--line); border-radius: 0; }
+starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(--accent-text); font-weight: 500; }
+
+.docs-overview { container: docs-overview / inline-size; color: var(--ink); line-height: var(--sl-line-height); }
+.docs-overview .docs-lead { color: var(--muted); margin-block: var(--tg-space-4) var(--tg-space-3); }
+.docs-overview-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); align-items: center; margin-bottom: var(--tg-space-8); }
+.docs-overview-intro > div { min-width: 0; }
+.docs-overview-art { width: 100%; max-width: var(--tg-art-support-size); min-width: 0; justify-self: center; }
+.docs-paths { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); }
+.docs-overview a { color: var(--accent-text); }
+.docs-route { min-width: 0; padding: clamp(var(--tg-space-4), 3cqi, var(--tg-space-6)); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); }
+.sl-markdown-content .docs-overview .sl-heading-wrapper.level-h2 { margin: 0 0 var(--tg-space-4); }
+.docs-overview h2 { font-size: var(--sl-text-2xl); margin: 0; text-wrap: balance; }
+.docs-route > p { color: var(--muted); margin: 0 0 var(--tg-space-4); text-wrap: pretty; }
+.docs-route ul { display: grid; align-content: start; gap: var(--tg-space-2); list-style: none; padding: 0; margin: 0; font-size: var(--tg-text-interface); }
+.docs-source { border-top: 1px solid var(--line); margin-top: var(--tg-space-12); padding-top: var(--tg-space-6); font-size: var(--tg-text-interface); color: var(--muted); }
+.docs-source h2 { font-size: var(--sl-text-lg); }
+@container docs-overview (min-width: 26rem) {
+  .docs-overview-intro { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+/* Two reading cards and their shared gap. */
+@container docs-overview (min-width: 33rem) {
+  .docs-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .docs-route { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: var(--tg-space-4); }
+  .docs-overview .docs-route > .sl-heading-wrapper.level-h2, .docs-route > p { margin: 0; }
+}

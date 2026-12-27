@@ -1,0 +1,45 @@
+.example-chooser { --tg-example-picker-mode: compact; }
+.disclosure.content-disclosure.example-chooser > summary { width: 100%; align-items: center; padding: var(--tg-space-3) var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); background: var(--surface); }
+.example-chooser[open] > summary { margin-bottom: var(--tg-space-2); }
+.example-picker-label { display: block; color: var(--muted); font-size: var(--tg-text-meta); font-weight: 400; }
+.example-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-3); }
+.example-picker button { display: flex; flex-direction: column; align-items: center; min-height: var(--tg-control-size); text-align: center; font-size: var(--tg-text-interface); font-weight: 550; line-height: 1.5; text-wrap: balance; padding: var(--tg-space-3); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); color: var(--muted); }
+.example-picker button:enabled:hover, .disclosure.content-disclosure.example-chooser > summary:hover { color: var(--accent-text); border-color: var(--violet); }
+.example-picker button[aria-pressed="true"] { background: color-mix(in srgb, var(--tint) 55%, var(--surface)); border-color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); color: var(--accent-text); }
+.example-picker button:disabled[aria-pressed="true"] { opacity: 1; }
+.example-picker .illustration { width: min(100%, var(--tg-art-symbol-size)); margin: 0 auto var(--tg-space-2); }
+/* Small symbols retain their silhouettes without full-scene guides or blur. */
+.example-picker .art-shadow { filter: none; }
+.example-picker .art-guides { display: none; }
+.example-picker :is(.art-outline, .art-line, .art-detail) { stroke-width: 5; }
+.example-picker :is(.art-arrow, .art-return) { stroke-width: 7; }
+@keyframes trace-gradient { from { stroke-dashoffset: .9; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .example-picker button:enabled:is(:hover, :focus-visible) .art-return { stroke-dasharray: 1; animation: trace-gradient .55s ease-out; }
+  .example-picker .art-result { transform-box: fill-box; transform-origin: center; transition: transform .2s ease-out; }
+  .example-picker button:enabled:is(:hover, :focus-visible) .art-result { transform: scale(1.12); }
+}
+.runner-introduction h2 { font-size: var(--sl-text-2xl); margin: 0 0 var(--tg-space-2); }
+.runner-introduction p { margin: 0; text-wrap: pretty; }
+.example-tip { display: flex; align-items: flex-start; gap: var(--tg-space-2); margin-top: var(--tg-space-3); font-size: var(--tg-text-interface); }
+.example-tip svg { flex: none; margin-block-start: var(--tg-space-1); color: var(--accent-text); }
+.example-tip p { color: var(--ink); }
+@media (min-width: 70rem) {
+  .runner-introduction { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
+  .runner-introduction > p { grid-column: 1; padding-inline-end: var(--tg-space-6); }
+  .example-tip { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; padding: var(--tg-space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+  .example-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .example-chooser { --tg-example-picker-mode: wide; }
+  /* Keep focus available until the controller transfers it during a resize. */
+  .disclosure.example-chooser[open] > summary:not(:focus) { display: none; }
+  .live-runner:not(.compact-runner) .runner-body { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "input result"; }
+}
+@media (min-width: 50rem) {
+  .live-runner:not(.compact-runner) .run-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .live-runner:not(.compact-runner) .run-feedback { grid-column: 2; grid-row: 1; justify-self: center; }
+  .live-runner:not(.compact-runner) .run-actions { grid-column: 3; grid-row: 1; }
+}
+@media (width < 50rem) {
+  .live-runner:not(.compact-runner) :is(.device-choice, .run-actions button) { flex: 1; }
+  .live-runner:not(.compact-runner) .device-choice button { flex: 1; }
+}

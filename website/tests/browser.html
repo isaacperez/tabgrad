@@ -1089,7 +1089,31 @@ async function checkBusyChooserFocus(frame) {
   frame.style.width = initialWidth;
   await until(() => frame.contentWindow.getComputedStyle(summary).display === 'none' ? chooser.open : !chooser.open, 'busy focus check restores initial layout');
 }
+
+async function checkInitialChooser() {
+  // Hold back deferred modules to observe the built layout before the editor starts.
+  const html = await (await fetch('/playground/')).text();
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  for (const script of page.querySelectorAll('script[type="module"]')) script.remove();
+  for (const width of [390, 1280]) {
+    const probe = document.createElement('iframe');
+    probe.width = width;
+    probe.srcdoc = '<!doctype html>' + page.documentElement.outerHTML;
+    const loaded = new Promise(resolve => probe.onload = resolve);
+    document.body.append(probe);
+    await loaded;
+    const chooser = probe.contentDocument.querySelector('[data-example-chooser]');
+    assert(chooser.open === (width === 1280), `example cards match the initial viewport before editor startup at ${width}px`);
+    const visible = chooser.open ? '.example-picker' : 'summary';
+    const height = chooser.querySelector(visible).getBoundingClientRect().height;
+    assert(height > 0 && Math.abs(chooser.getBoundingClientRect().height - height) < 1,
+      `only ${visible} occupies space before editor startup at ${width}px`);
+    probe.remove();
+  }
+}
+
 async function checkInteractive() {
+  await checkInitialChooser();
   frame.src = '/playground/';
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");

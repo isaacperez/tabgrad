@@ -1,6 +1,8 @@
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
 import data from "../.generated/site-data.json";
 import { documentationPage, documentationSidebar } from "../scripts/documentation-navigation.mjs";
+import documentationStyles from "./styles/documentation.css?url&no-inline";
+import compatibilityStyles from "./styles/operation-compatibility.css?url&no-inline";
 
 export const onRequest = defineRouteMiddleware(async (context, next) => {
   const document = documentationPage(data, context.url.pathname);
@@ -9,6 +11,8 @@ export const onRequest = defineRouteMiddleware(async (context, next) => {
   if (document) route.head.push({ tag: "meta", attrs: { name: "tabgrad-search-version", content: document.version, "data-pagefind-filter": "scope[content]" } });
   if (!document || document.version === data.runtimeVersion) route.head.push({ tag: "meta", attrs: { name: "tabgrad-search-current", content: "current", "data-pagefind-filter": "scope[content]" } });
   if (document) {
+    route.head.push({ tag: "link", attrs: { rel: "stylesheet", href: documentationStyles } });
+    if (document.operationCompatibility) route.head.push({ tag: "link", attrs: { rel: "stylesheet", href: compatibilityStyles } });
     route.hasSidebar = true;
     route.sidebar = documentationSidebar(data, context.url.pathname);
     route.pagination = { prev: undefined, next: undefined };

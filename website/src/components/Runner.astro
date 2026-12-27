@@ -31,6 +31,13 @@ const source = exampleSource(initial, "python", "cpu");
       <summary>
         <span><span class="example-picker-label">Example</span><span data-example-selection>{initial.title}</span></span>
       </summary>
+      <script is:inline>
+        // Match the responsive layout before the cards can paint, even on a slow module load.
+        {
+          const chooser = document.currentScript.parentElement;
+          chooser.open = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim() !== "compact";
+        }
+      </script>
       <aside class="example-picker" aria-label="Choose an example">
         {examples.map((example, index) => <button type="button" data-example={example.id} aria-pressed={index === 0}>
           <Illustration name={example.id} />
