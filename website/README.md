@@ -299,6 +299,9 @@ prose/actions, navigation, search text and card actions. Ordinary navigation
 and text links underline. Linked cards underline only their final action.
 The version badge uses its border and background for feedback so the version
 and label remain a single visual target. Keyboard focus also shows a ring.
+File tabs use the selected tab indicator and an inset focus ring inside
+their horizontal scroll area. Table cells keep padding on the outer edges
+of each scrollable frame.
 Text navigation keeps the same underline/color treatment for hover and the
 current page; it does not also paint a hover or active background.
 

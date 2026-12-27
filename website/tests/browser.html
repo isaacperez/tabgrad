@@ -564,6 +564,11 @@ function checkDocumentationTables(document, context) {
     assert(viewport.classList.contains('table-viewport') && viewport.tabIndex === 0 && viewport.getAttribute('aria-label'), `native tables have a named keyboard pan area: ${context}`);
     assert(viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, `only the table area may overflow: ${context}`);
     assert(document.defaultView.getComputedStyle(table).display === 'table', `header and body retain native column alignment: ${context}`);
+    for (const row of table.querySelectorAll('tr:first-child')) {
+      const start = document.defaultView.getComputedStyle(row.firstElementChild).paddingInlineStart;
+      const end = document.defaultView.getComputedStyle(row.lastElementChild).paddingInlineEnd;
+      assert(parseFloat(start) > 0 && parseFloat(end) > 0, `table content clears both edges of its frame: ${context}`);
+    }
   }
 }
 function checkDocumentationIntroAction(document, context) {
@@ -612,12 +617,16 @@ function checkQuestionLayout(document, context) {
 
 const searchChecks = [];
 function checkSharedTextLinks(document, context) {
-  for (const link of document.querySelectorAll('.hero-scope a, .link-card')) {
+  for (const link of document.querySelectorAll('.hero-scope a, .link-card, starlight-tabs a[role="tab"]')) {
     link.focus({ preventScroll: true });
     if (link.matches(':focus-visible')) {
       const style = document.defaultView.getComputedStyle(link);
       assert(style.textDecorationLine === 'none' && style.outlineStyle !== 'none',
-        `compound links use a focus ring without underlining the entire control: ${context}`);
+        `compound links and file tabs use a focus ring without underlining the entire control: ${context}`);
+      if (link.matches('[role="tab"]')) {
+        assert(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) <= 0,
+          `the file tab focus ring stays inside the scrollable tab list: ${context}`);
+      }
       if (link.matches('.link-card')) {
         const marked = [...link.querySelectorAll('h2, h3, p, strong, span')].filter(child =>
           document.defaultView.getComputedStyle(child).textDecorationLine.includes('underline'));
@@ -977,7 +986,7 @@ function checkUnillustratedIntro(document, context) {
     assert(paintedPixel(scale, action.right) <= paintedPixel(scale, bounds.right) && paintedPixel(scale, action.bottom) <= paintedPixel(scale, bounds.bottom), `intro action stays inside the complete introduction: ${context}`);
   }
   const choices = document.querySelector('.example-chooser');
-  if (choices) assert(choices.getBoundingClientRect().top >= bounds.bottom, `example choices remain below the complete introduction: ${context}`);
+  if (choices) assert(choices.getBoundingClientRect().top > bounds.bottom, `example choices leave a gap below the complete introduction: ${context}`);
 }
 async function checkCompactExampleChooser(frame) {
   const document = frame.contentDocument;

@@ -193,7 +193,8 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .illustrated-intro .project-actions { gap: var(--tg-space-3); }
 .page-intro-art { grid-area: art; align-self: center; justify-self: center; min-width: 0; width: 100%; max-width: var(--tg-art-scene-size); }
 .page-intro-art:has(> .illustration) { max-width: var(--tg-art-support-size); }
-.workspace-intro { padding-block: var(--tg-space-6) var(--tg-space-8); }
+.workspace-intro { padding-block: var(--tg-space-6) 0; }
+.workspace-intro:not(:last-child) { margin-block-end: var(--tg-space-8); }
 .workspace-intro:not(.illustrated-intro) { gap: var(--tg-space-3); }
 .workspace-intro .page-intro-copy > p { font-size: var(--sl-text-lg); max-width: var(--tg-reading-measure); }
 .split-section { display: grid; gap: var(--tg-space-6); padding-block: var(--tg-space-12); border-top: 1px solid var(--line); scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }
@@ -261,7 +262,11 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .code-tabs { display: flex; gap: var(--tg-space-4); }
 .code-tabs button { display: inline-flex; align-items: center; font-size: var(--tg-text-interface); min-height: var(--tg-control-size); line-height: 1.5; padding: var(--tg-space-3) 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
 .code-tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--violet); }
-starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; }
+starlight-tabs [role="tablist"] { border-color: var(--line); }
+/* The file strip scrolls, so focus must be painted inside each tab. */
+starlight-tabs [role="tab"] { --tg-focus-offset: var(--sl-outline-offset-inside); font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; box-shadow: none; }
+starlight-tabs [role="tab"]:is(:hover, [aria-selected="true"]) { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
+starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--violet); }
 .editor-tools { display: flex; align-items: center; gap: var(--tg-space-3); margin-inline-start: auto; padding-block: var(--tg-space-3); }
 .editor-tools button, .output-header strong { display: inline-flex; align-items: center; gap: var(--tg-space-2); }
 .editor-tools svg, .output-header svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
@@ -514,7 +519,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 #starlight__sidebar a,
 .tabgrad-header-actions button[data-open-modal] > span,
 .link-card [data-link-title] { text-decoration-thickness: var(--tg-link-underline-thickness); text-underline-offset: var(--tg-link-underline-offset); text-underline-position: under; text-decoration-skip-ink: auto; }
-:is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content) a:not(:where(.button, .link-card, .badge-link)):is(:hover, :focus-visible),
+:is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content) a:not(:where(.button, .link-card, .badge-link, [role="tab"])):is(:hover, :focus-visible),
 #starlight__sidebar a:is(:hover, :focus-visible),
 .tabgrad-navigation a[aria-current], .site-menu-links a[aria-current],
 .tabgrad-header-actions button[data-open-modal]:is(:hover, :focus-visible) > span,
@@ -524,6 +529,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 
 /* Repository documentation keeps Markdown content and its original anchors. */
 .table-viewport { container-type: inline-size; inline-size: 100%; overflow: auto; margin-block: var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+.table-viewport :is(th, td) { padding-inline: var(--tg-space-4); border-color: var(--line); }
 .table-viewport th { background: var(--surface); color: var(--ink); }
 .table-viewport tbody tr:last-child td { border-bottom: 0; }
 /* One compact prose measure per column, capped by the actual pan area. A
