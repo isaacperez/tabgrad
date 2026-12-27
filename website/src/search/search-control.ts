@@ -49,7 +49,15 @@ class VersionedSearch extends HTMLElement {
   };
 
   #show(): void {
-    if (!this.#dialog.open) this.#dialog.showModal();
+    const origin = document.activeElement;
+    if (origin instanceof HTMLTextAreaElement) {
+      // Chromium can reset the caret when the Close button restores focus.
+      const { selectionStart, selectionEnd, selectionDirection } = origin;
+      const restore = () => origin.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+      origin.addEventListener("focus", restore, { once: true });
+      this.#dialog.addEventListener("close", () => origin.removeEventListener("focus", restore), { once: true });
+    }
+    this.#dialog.showModal();
     document.body.setAttribute("data-search-modal-open", "true");
     this.#initialization ??= this.#prepare();
     this.querySelector<HTMLInputElement>("input")?.focus();

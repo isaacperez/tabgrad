@@ -580,14 +580,17 @@ async function checkSearch(document, path) {
   if (path === '/') {
     await until(() => !document.body.hasAttribute('data-search-modal-open'), 'initial search closed');
     const editor = document.querySelector('.run-editor');
-    editor.focus();
-    editor.setSelectionRange(2, 7);
-    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
-    assert(dialog.open && dialog.contains(document.activeElement), 'the shortcut focuses search');
-    dialog.querySelector('[data-close-modal]').click();
-    await until(() => !document.body.hasAttribute('data-search-modal-open'), 'shortcut search closed');
-    assert(document.activeElement === editor && editor.selectionStart === 2 && editor.selectionEnd === 7,
-      'closing shortcut search returns to the editor selection');
+    for (const [start, end] of [[2, 7], [5, 5]]) {
+      editor.focus();
+      editor.setSelectionRange(start, end, 'backward');
+      const direction = editor.selectionDirection;
+      win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+      assert(dialog.open && dialog.contains(document.activeElement), 'the shortcut focuses search');
+      dialog.querySelector('[data-close-modal]').click();
+      await until(() => !document.body.hasAttribute('data-search-modal-open'), 'shortcut search closed');
+      assert(document.activeElement === editor && editor.selectionStart === start && editor.selectionEnd === end
+        && editor.selectionDirection === direction, 'closing shortcut search returns to the editor selection');
+    }
   }
 }
 
