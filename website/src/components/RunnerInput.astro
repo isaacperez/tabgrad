@@ -13,6 +13,7 @@ const { id, source, compact } = Astro.props;
   </div>}
   <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-python`} aria-busy="false">
     <div class="syntax-editor">
+      {compact && <pre class="editor-measure" aria-hidden="true">{source}</pre>}
       <pre class="syntax-layer" data-syntax-layer aria-hidden="true"></pre>
       <textarea
         id={`${id}-code`}

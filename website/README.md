@@ -209,9 +209,10 @@ including in automatic mode, without another state owner or client listener.
 Borders, grid track counts and the syntax view's measured geometry express
 their own layout meaning and are not arbitrary offsets to conceal in tokens.
 
-Let content wrap or cards auto-fit before adding a breakpoint. The 50rem
-transition follows Starlight's sidebar/menu; 70rem reserves space for full
-navigation and readable paired panes. Header height and menu clearance derive
+Let content wrap or cards auto-fit before adding a breakpoint. Home pairs its
+introduction and editor at 48rem. The 50rem transition follows Starlight's
+sidebar/menu and 70rem reserves space for full navigation and paired
+Playground panes. Header height and menu clearance derive
 from the same controls and framework dimensions. The shared outer frame matches
 Starlight's splash-page measure. Avoid manual
 pixel corrections and additional device-specific shrinking. Inspect changed
@@ -304,9 +305,12 @@ Static code titles and source share the `codePaddingInline` setting in
 `astro.config.mjs`, using the existing one-rem spacing token so short examples
 retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
-Home puts the complete editable catalogue example beside the introduction
-from 70rem and immediately below the actions at narrower widths. A decorative
-mesh is drawn at build time. The illustrated feature row follows the idle
+Home puts the complete editable catalogue example immediately below the
+actions on narrow screens. A hidden copy of the initial source measures its
+wrapped height at the current width and text spacing. Longer drafts scroll
+inside the native textarea so switching languages or devices keeps the
+controls in place. Playground continues to grow with the edited source.
+A decorative mesh is drawn at build time. The illustrated feature row follows the idle
 editor. Starting a run moves that row below the results so actual output and
 measurements follow the run controls. Reset restores the initial layout.
 The full-width result panel retains the explanation of the original calculation.

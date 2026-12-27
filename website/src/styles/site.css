@@ -259,7 +259,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .marketing .run-provenance { margin: 0; padding: 0 var(--tg-runner-gutter) var(--tg-space-4); font-size: var(--tg-text-interface); color: var(--accent-text); }
 .runner-footer { padding: var(--tg-space-4) var(--tg-runner-gutter); border-top: 1px solid var(--line); }
 .syntax-editor { position: relative; border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); }
-.marketing .run-editor, .marketing .syntax-layer { display: block; box-sizing: border-box; width: 100%; margin: 0; border: 1px solid var(--tg-code-border); border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); color: var(--tg-code-text); padding: var(--tg-space-4); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); font-variant-ligatures: none; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
+.marketing :is(.run-editor, .syntax-layer, .editor-measure) { display: block; box-sizing: border-box; width: 100%; margin: 0; border: 1px solid var(--tg-code-border); border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); color: var(--tg-code-text); padding: var(--tg-space-4); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); font-variant-ligatures: none; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
 .run-editor { position: relative; z-index: 1; resize: none; }
 .marketing .syntax-layer { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: hidden; }
 .syntax-layer::after { content: " "; }
@@ -284,8 +284,8 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .panel-header { display: flex; justify-content: space-between; gap: var(--tg-space-4); font-size: var(--tg-text-interface); line-height: var(--sl-line-height); margin: 0 0 var(--tg-space-4); }
 .editor-header label { font-weight: 600; }
 .panel-header > span { color: var(--muted); }
-.runner-workspace .syntax-editor :is(.run-editor, .syntax-layer) { padding: 0; border: 0; border-radius: 0; }
-.runner-workspace .syntax-editor :is(.run-editor.syntax-ready, .syntax-layer) { padding-inline-start: calc(var(--line-digits) + var(--tg-space-6)); }
+.runner-workspace .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { padding: 0; border: 0; border-radius: 0; }
+.runner-workspace .syntax-editor :is(.run-editor.syntax-ready, .syntax-layer, .editor-measure) { padding-inline-start: calc(var(--line-digits) + var(--tg-space-6)); }
 .syntax-layer .line-number { position: absolute; inset-inline-start: 0; min-width: var(--line-digits); white-space: nowrap; color: var(--tg-code-comment); text-align: end; }
 .syntax-layer .line-number::before { content: attr(data-line); }
 .run-console { max-block-size: 50svh; overflow: auto; scrollbar-gutter: stable; scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }
@@ -309,7 +309,9 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .hero .compact-runner, .compact-runner .runner-workspace { display: contents; }
 .compact-runner .runner-toolbar { min-width: 0; align-self: end; border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--paper); box-shadow: 0 18px 40px -12px #23175340, 0 4px 10px #1a12471a; }
 .compact-runner .runner-input { padding-block: var(--tg-space-4); }
-.compact-runner .syntax-editor :is(.run-editor, .syntax-layer) { line-height: 1.4; }
+.compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { line-height: 1.4; }
+.compact-runner .editor-measure { --line-digits: 2ch; visibility: hidden; }
+.compact-runner .run-editor { position: absolute; inset: 0; height: 100%; overflow-y: auto; }
 .compact-runner .run-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--tg-space-2); padding-block: var(--tg-space-3); border-top: 1px solid var(--line); }
 .compact-runner .execution-label { display: none; }
 .compact-runner .run-status { order: 1; }
@@ -370,11 +372,8 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
   .footer-identity { grid-column: auto; }
 }
 
-/* 70rem keeps two readable code/intro panes and their shared gutter. Below it,
-   compact navigation and single panes avoid squeezing content. */
-@media (min-width: 70rem) {
-  .tabgrad-header-actions button[data-open-modal] { background: var(--surface); border: 1px solid var(--line); padding-inline: var(--tg-space-3); }
-  .tabgrad-header-actions button[data-open-modal] > kbd { display: inline; margin-inline-start: var(--tg-space-6); padding: 0 var(--tg-space-1); border-radius: var(--tg-radius-sm); border: 1px solid var(--line); background: var(--paper); font: 500 var(--tg-text-meta)/1.5 var(--tg-font-mono); }
+/* The Home editor can share a row before the full Playground and navigation fit. */
+@media (min-width: 48rem) {
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }
   .hero-copy { margin-bottom: 0; }
   .hero-mesh { grid-row: 1 / 2; }
@@ -383,6 +382,15 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
   .hero:has(.compact-runner[data-state="idle"]) .hero-features { grid-row: 2; }
   .hero-features { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hero-features li + li { border-inline-start: 1px solid var(--line); padding-inline-start: var(--tg-space-6); }
+}
+@media (48rem <= width < 70rem) {
+  .marketing .hero { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: var(--tg-space-4); }
+  .hero-features li { grid-template-columns: minmax(0, 1fr); }
+  .hero-features svg { grid-row: auto; width: var(--tg-space-12); margin-bottom: var(--tg-space-2); }
+}
+@media (min-width: 70rem) {
+  .tabgrad-header-actions button[data-open-modal] { background: var(--surface); border: 1px solid var(--line); padding-inline: var(--tg-space-3); }
+  .tabgrad-header-actions button[data-open-modal] > kbd { display: inline; margin-inline-start: var(--tg-space-6); padding: 0 var(--tg-space-1); border-radius: var(--tg-radius-sm); border: 1px solid var(--line); background: var(--paper); font: 500 var(--tg-text-meta)/1.5 var(--tg-font-mono); }
   .example-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .illustrated-intro { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "story art"; gap: var(--tg-space-12); }
   .post-card.illustrated-post { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto 1fr; column-gap: var(--tg-space-12); row-gap: var(--tg-space-4); }

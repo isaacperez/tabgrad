@@ -70,10 +70,13 @@ export class SyntaxEditor {
   }
 
   resize(): void {
-    this.input.style.height = "auto";
-    const style = getComputedStyle(this.input);
-    const borderHeight = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-    this.input.style.height = `${this.input.scrollHeight + borderHeight}px`;
+    // Home reserves the wrapped preset's height so changing drafts never moves the controls.
+    if (!this.input.closest(".compact-runner")) {
+      this.input.style.height = "auto";
+      const style = getComputedStyle(this.input);
+      const borderHeight = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+      this.input.style.height = `${this.input.scrollHeight + borderHeight}px`;
+    }
     this.align();
   }
 

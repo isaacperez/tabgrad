@@ -305,6 +305,57 @@ function checkResultPlacement(document, context) {
   }
 }
 
+async function checkCompactDrafts(frame) {
+  const savedWidth = frame.style.width;
+  const doc = frame.contentDocument;
+  const view = frame.contentWindow;
+  const input = doc.querySelector('.run-editor');
+  const paint = doc.querySelector('[data-syntax-layer]');
+  const cpu = doc.querySelector('[data-run-device="cpu"]');
+  const gpu = doc.querySelector('[data-run-device="webgpu"]');
+  const original = input.value;
+  gpu.click();
+  const gpuSource = input.value;
+  cpu.click();
+  const long = '# Editable source\n'.repeat(100) + original;
+  for (const width of [390, 768, 1280]) {
+    frame.style.width = `${width}px`;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    view.scrollTo(0, 0);
+    const height = input.clientHeight;
+    const heading = doc.querySelector('.hero-copy');
+    const top = heading.getBoundingClientRect().top;
+    input.value = long;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(input.clientHeight === height && input.scrollHeight > height, `long Home drafts scroll inside the initial editor at ${width}px`);
+    assert(heading.getBoundingClientRect().top === top, 'long drafts keep the introduction in place');
+    input.scrollTop = input.scrollHeight;
+    await until(() => input.scrollTop > 0 && paint.scrollTop === input.scrollTop, 'paint follows the scrolled Home source');
+    const last = paint.querySelector(`.line-number[data-line="${long.split('\n').length}"]`);
+    assert(last && last.getBoundingClientRect().top >= input.getBoundingClientRect().top
+      && last.getBoundingClientRect().top < input.getBoundingClientRect().bottom, 'the last source line is reachable with its number');
+    for (const button of [gpu, cpu]) {
+      button.focus();
+      button.scrollIntoView({ block: 'center' });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const before = button.getBoundingClientRect().top;
+      button.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = button.getBoundingClientRect();
+      assert(doc.activeElement === button && button.getAttribute('aria-pressed') === 'true'
+        && box.top >= doc.querySelector('.header').getBoundingClientRect().bottom && box.bottom <= view.innerHeight
+        && paintedPixel(view.devicePixelRatio, box.top) === paintedPixel(view.devicePixelRatio, before),
+        `the focused ${button.textContent} control stays visible and stationary at ${width}px`);
+      assert(input.value === (button === cpu ? long : gpuSource)
+        && paint.textContent === input.value && doc.querySelector('[data-runner]').dataset.state === 'idle',
+        'device changes preserve independent drafts without executing them');
+    }
+    doc.querySelector('[data-restore]').click();
+    assert(input.value === original && input.scrollTop === 0 && paint.scrollTop === 0, 'Reset returns to the start of the example');
+  }
+  frame.style.width = savedWidth;
+}
+
 async function checkCompactRunStates(frame, preset) {
   const savedWidth = frame.style.width;
   const document = frame.contentDocument;
@@ -940,6 +991,7 @@ async function checkInteractive() {
       if (source.includes('wrap ')) {
         const height = parseFloat(frame.contentWindow.getComputedStyle(code).lineHeight);
         assert(numbers[1].offsetTop - numbers[0].offsetTop > height * 2, 'a multiline token places the next number after all soft wraps');
+        assert(code.scrollHeight <= code.clientHeight, 'Playground still grows to fit all wrapped source lines');
       }
     }
   }
@@ -1148,6 +1200,7 @@ async function checkInteractive() {
       assert(document.querySelectorAll('[data-run-summary]').length === 1 && originalContext.textContent.toLowerCase().includes('original example'), 'Home labels the original calculation and keeps one complete real summary');
       assert(originalContext.textContent.includes(examples[0].description.replaceAll('`', '')), 'Home explains the original calculation and gradient with the complete shared catalogue description');
       assert(document.querySelector('.run-output').textContent === '', 'Home never presents expected output as an executed result');
+      await checkCompactDrafts(frame);
       const compactStates = await checkCompactRunStates(frame, examples[0].javascript.code);
       for (const language of ['python', 'javascript']) {
         document.querySelector(`[data-run-language="${language}"]`).click();
@@ -1240,6 +1293,8 @@ async function checkInteractive() {
         const source = document.querySelector('.run-editor');
         const firstLines = source.getBoundingClientRect().top + frame.contentWindow.scrollY + 3 * parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight);
         if (width === 390) assert(copy.bottom <= panel.top && firstLines <= 844, 'mobile visitors see editable code below the actions on arrival');
+        if (width >= 768) assert(copy.right <= panel.left && copy.bottom > panel.top && copy.top < panel.bottom,
+          `the introduction and editor share a row on tablets and desktops at ${width}px`);
         if (width === 1280) assert(copy.right <= panel.left && copy.top >= panel.top && copy.bottom <= panel.bottom && firstLines <= 900, 'desktop visitors see the live example beside the introduction');
         const gap = stacked ? actions[1].top - actions[0].bottom : actions[1].left - actions[0].right;
         const expected = parseFloat(stacked ? group.rowGap : group.columnGap);
