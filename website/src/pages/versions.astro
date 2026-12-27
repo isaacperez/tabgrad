@@ -17,7 +17,32 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
 <StarlightPage frontmatter={{ title: "Versions and compatibility", description, template: "splash", editUrl: false }}>
   <div class="not-content marketing">
     <PageIntro title="Versions &" accent="compatibility." description={description}>
-      <Illustration slot="illustration" name="backends" />
+      <nav class="release-nav" aria-label="On this page">
+        <a class="text-link" href="#available-features">Capabilities ↓</a>
+        <a class="text-link" href="#execution-options">CPU and GPU ↓</a>
+        <a class="text-link" href="#release-limits">Limits ↓</a>
+        <a class="text-link" href="#previous-releases">History ↓</a>
+      </nav>
+      <span slot="illustration" class="illustration" data-illustration="release-history" aria-hidden="true">
+        <svg class="artwork art-scene release-timeline" viewBox="0 0 260 154">
+          <path class="art-guides" d="M22 30H241M22 128H241M150 8V146" />
+          <path class="art-rule" stroke-width="2" d="M55 32V140" />
+          {previousReleases.slice(0, 2).map((previous, i) => <g transform={`translate(55 ${82 + i * 39})`}>
+            <path class="art-rule" d="M0 0H29" />
+            <circle class="art-panel art-outline" r="4" />
+            <rect class="art-panel art-outline" x="27" y="-14" width="93" height="28" rx="8" />
+            <text class="art-ink" x="40" y="4">v{previous.version}</text>
+            <path class="art-rim" d="M98 -3l3 3-3 3" stroke-width="1.5" />
+          </g>)}
+          <g class="art-shadow">
+            <rect class="art-code" x="33" y="15" width="197" height="43" rx="12" />
+            <circle class="art-side" cx="55" cy="36" r="11" />
+            <path class="art-light" d="m51 36 3 3 5-6" stroke-width="2" />
+            <text class="art-chalk" x="77" y="41">v{release.version}</text>
+            <text class="art-highlight" x="146" y="40" font-size="10">Playground</text>
+          </g>
+        </svg>
+      </span>
     </PageIntro>
     <section class="current-release ink-surface">
       <div><p class="release-label">Used in this playground</p><h2>v{release.version}</h2><p>{release.title}</p></div>
@@ -39,8 +64,13 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
       </div>
     </section>
     <section class="version-section" aria-labelledby="execution-options">
-      <h2 id="execution-options">CPU and GPU</h2>
-      <p>GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
+      <div class="environment-intro">
+        <div>
+          <h2 id="execution-options">CPU and GPU</h2>
+          <p>GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
+        </div>
+        <Illustration name="backends" />
+      </div>
       <div class="compatibility-grid">
         {support.environments.map(environment => <article>
           <h3>{environment.title}</h3><p class="tested-environment">{environment.usage}</p>
@@ -63,7 +93,7 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
       </p>
     </section>
     <section class="version-history version-section">
-      <h2>Previous releases</h2>
+      <h2 id="previous-releases">Previous releases</h2>
       {previousReleases.map(previous => <div class="release-history-entry">
         <a class="link-card" href={`https://github.com/isaacperez/tabgrad/releases/tag/v${previous.version}`}>
           <strong>{previous.version}</strong><span>{previous.title}</span><span data-link-title>Release notes ↗</span>

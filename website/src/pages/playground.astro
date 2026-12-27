@@ -22,3 +22,24 @@ const description =
     </NextStep>
   </div>
 </StarlightPage>
+<script>
+  const explanation = document.querySelector<HTMLDetailsElement>(".expected-output")!;
+  document.querySelector("[data-explore-example]")!.addEventListener("click", () => {
+    explanation.open = true;
+    const summary = explanation.querySelector("summary")!;
+    summary.focus({ preventScroll: true });
+    summary.scrollIntoView({ block: "start" });
+  });
+  for (const diagram of explanation.querySelectorAll(".example-diagram")) {
+    const cells = diagram.querySelectorAll<HTMLButtonElement>("[data-calculation]");
+    for (const cell of cells) cell.addEventListener("click", () => {
+      for (const other of cells) other.setAttribute("aria-pressed", String(other === cell));
+      const pair = cell.dataset.pair!.split(" ");
+      diagram.querySelectorAll("dd").forEach((term, index) => {
+        for (const value of term.querySelectorAll<HTMLElement>("[data-operand]"))
+          value.toggleAttribute("data-highlight", value.dataset.operand === pair[index]);
+      });
+      diagram.querySelector("[role=status]")!.textContent = cell.dataset.calculation!;
+    });
+  }
+</script>

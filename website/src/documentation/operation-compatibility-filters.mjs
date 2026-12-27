@@ -8,6 +8,17 @@ if (matrix && form && search && dtype && status) {
   const rows = [...matrix.querySelectorAll("[data-operation-row]")];
   const modules = [...matrix.querySelectorAll("[data-operation-module]")];
   const moduleLinks = [...matrix.querySelectorAll("[data-operation-link]")];
+  const returns = modules.map(module => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "operation-return";
+    button.addEventListener("click", () => {
+      form.scrollIntoView({ block: "start" });
+      search.focus({ preventScroll: true });
+    });
+    module.append(button);
+    return button;
+  });
 
   function update() {
     const query = search.value.trim().toLowerCase();
@@ -20,8 +31,11 @@ if (matrix && form && search && dtype && status) {
     }
     for (const module of modules) module.hidden = !module.querySelector("[data-operation-row]:not([hidden])");
     for (const link of moduleLinks) link.hidden = !modules.some(module => module.id === link.dataset.operationLink && !module.hidden);
-    status.textContent = matches === 0 ? "No matching operations. Try another name or dtype."
-      : query || type ? `${matches} matching operation${matches === 1 ? "" : "s"}` : "";
+    const count = Number(Boolean(query)) + Number(Boolean(type));
+    const active = count === 1 ? "1 active filter" : `${count} active filters`;
+    for (const button of returns) button.textContent = count ? `${active} · Back to filters ↑` : "Back to filters ↑";
+    status.textContent = matches === 0 ? `${active} · No matching operations. Try another name or dtype.`
+      : count ? `${active} · ${matches} matching operation${matches === 1 ? "" : "s"}` : "";
   }
 
   form.addEventListener("submit", event => event.preventDefault());

@@ -12,7 +12,12 @@ const description =
         <a class="button primary" href="/">Go to homepage →</a>
         <a class="button secondary" href="/docs/">Browse the documentation →</a>
       </div>
+      <button class="text-link" type="button" data-recovery-search aria-haspopup="dialog" hidden>Search Tabgrad</button>
       <Illustration slot="illustration" name="missing-page" />
     </PageIntro>
   </div>
 </StarlightPage>
+<style>
+  [data-recovery-search] { min-height: var(--tg-control-size); padding: 0; border: 0; background: transparent; color: var(--accent-text); }
+  [data-recovery-search]:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
+</style>

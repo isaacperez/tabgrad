@@ -22,7 +22,7 @@ const description =
         <a class="button secondary" href="#html">JavaScript ↓</a>
         <a class="button secondary" href="#python">Python ↓</a>
       </nav>
-      <Illustration slot="illustration" name="language-files" />
+      <Illustration slot="illustration" name="project-files" />
     </PageIntro>
     <div class="integration-guide">
       <SplitSection id="html" title="Use Tabgrad from JavaScript">
@@ -57,6 +57,7 @@ const description =
             <IntegrationSource
               name="index.html"
               href="/examples/python/index.html.txt"
+              position="1 of 2"
               code={data.integrationPythonHtml}
               lang="html"
               description="The page, its Run Python button and the output."
@@ -66,6 +67,7 @@ const description =
             <IntegrationSource
               name="python-worker.js"
               href="/examples/python/python-worker.js.txt"
+              position="2 of 2"
               code={data.integrationPythonWorker}
               lang="javascript"
               description="Loads Python and Tabgrad, and contains the Python code to run."

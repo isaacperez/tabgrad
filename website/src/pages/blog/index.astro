@@ -17,14 +17,14 @@ const description = "Notes on Tabgrad and working with AI in the browser.";
           class:list={["link-card post-card", { "illustrated-post": post.data.illustration }]}
           href={`/blog/${post.id}/`}
         >
+          {post.data.illustration && <div class="post-card-art">
+            <Illustration name={post.data.illustration} />
+          </div>}
           <div class="post-card-copy">
             <PostMeta author={post.data.author} date={post.data.date} />
             <h2>{post.data.title}</h2>
             <p>{post.data.description}</p>
           </div>
-          {post.data.illustration && <div class="post-card-art">
-            <Illustration name={post.data.illustration} />
-          </div>}
           <span class="text-link post-card-action" data-link-title>Read the article →</span>
         </a>
       </article>)}

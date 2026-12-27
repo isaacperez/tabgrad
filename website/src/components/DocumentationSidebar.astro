@@ -9,12 +9,36 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
   <label for="documentation-version">Documentation version</label>
   <select id="documentation-version" data-documentation-version aria-label="Documentation version">
     {choices.map(choice => <option value={choice.href} selected={choice.version === current.version} data-headings={JSON.stringify(choice.headings)}>
-      v{choice.version}{choice.version === data.runtimeVersion ? " (latest)" : ""}
+      v{choice.version}{choice.version === data.runtimeVersion ? " (Playground)" : ""}
     </option>)}
   </select>
 </div>}
 <Sidebar />
 <script>
+  const blocks = document.querySelectorAll<HTMLElement>(".sl-markdown-content .expressive-code pre:not(.wrap)");
+  if (blocks.length) {
+    const observer = new ResizeObserver(entries => {
+      for (const { target } of entries) {
+        const frame = target.closest(".frame")!;
+        const toggle = frame.parentElement!.querySelector(".wrap-lines");
+        if (target.classList.contains("wrap")) continue;
+        if (target.scrollWidth <= target.clientWidth) {
+          toggle?.remove();
+        } else if (!toggle) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "wrap-lines";
+          button.dataset.pagefindIgnore = "";
+          button.textContent = "Wrap lines";
+          button.addEventListener("click", () => {
+            button.textContent = target.classList.toggle("wrap") ? "Show original lines" : "Wrap lines";
+          });
+          frame.after(button);
+        }
+      }
+    });
+    for (const pre of blocks) observer.observe(pre);
+  }
   for (const selector of document.querySelectorAll<HTMLSelectElement>("[data-documentation-version]")) {
     selector.addEventListener("change", () => {
       const option = selector.selectedOptions[0];

@@ -57,6 +57,7 @@ try {
     if (width === 390) { assert(menu, 'Mobile docs navigation is missing'); menu.click(); }
     const selector = doc.querySelector('[data-documentation-version]');
     assert(selector.selectedOptions[0].textContent.includes('0.3.0'), 'Selector differs from document version');
+    assert(selector.selectedOptions[0].textContent.includes('(Playground)') && !selector.textContent.includes('(latest)'), 'The runtime version is identified independently from release order');
     assert([...doc.querySelectorAll('.sidebar-content a[href^="/docs/"]')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Sidebar crossed documentation versions');
     for (const nav of doc.querySelectorAll('.tabgrad-navigation, .site-menu-links, .tabgrad-footer nav[aria-label="Explore"]')) {
       assert([...nav.querySelectorAll('a')].some(link => link.textContent.trim() === 'Documentation' && link.pathname === '/docs/0.3.0/'), 'Global navigation changed the selected documentation version');
@@ -115,6 +116,10 @@ try {
       assert(rows()[0].open, "Operation detail did not open");
       input(type, "float32");
       assert(rows().length === 1, "The dtype filter removed supported matrix multiplication");
+      const back = rows()[0].closest("[data-operation-module]").querySelector(".operation-return");
+      assert(back.textContent.includes("2 active filters"), "The module keeps the active filter count in view");
+      back.click();
+      assert(doc.activeElement === filter && filter.value === "Tensor.matmul", "Returning to the filters preserves the query");
       input(filter, "no matching call");
       assert(rows().length === 0 && doc.querySelector("[data-operation-count]").textContent.includes("No matching"),
         "Missing compatibility empty state");

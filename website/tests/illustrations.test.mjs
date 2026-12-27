@@ -21,5 +21,18 @@ test("every runnable example has artwork and an explicitly original explanatory 
     await loadIllustration(example.id);
     assert.ok(example.diagram.formula && example.diagram.explanation);
     assert.ok(example.diagram.terms.length && example.diagram.terms.every(term => term.label && term.value));
+    const [a, b, result] = example.diagram.terms.map(term => term.value);
+    if (example.id === "matrix-products") {
+      assert.deepEqual(result, a.map(row => b[0].map((_, j) =>
+        row.reduce((sum, n, k) => sum + n * b[k][j], 0))));
+    } else if (example.id === "functional-gradients") {
+      assert.deepEqual(result, [a[0].map((n, i) => 2 * n + b[0][i]), a[0]]);
+    } else if (example.id === "weighted-sum") {
+      assert.deepEqual(result, b);
+    } else {
+      assert.deepEqual(b, [a[0].map(n => n * n)]);
+      assert.deepEqual(result, [a[0].map(n => n * 2)]);
+    }
+    for (const row of result) assert.ok(example.python.expected.replaceAll(".0", "").includes(JSON.stringify(row).replaceAll(",", ", ")));
   }
 });

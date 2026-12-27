@@ -57,6 +57,8 @@
 .editor-feedback:not([hidden]) + .editor-hint { display: none; }
 .editor-guidance button { display: inline-flex; align-items: center; gap: var(--tg-space-1); min-height: var(--tg-control-size); border: 0; padding: 0; background: none; color: var(--violet); font-size: var(--tg-text-interface); font-weight: 600; }
 .editor-guidance svg { flex: none; }
+.editor-guidance button[data-jump-run] { color: var(--accent-text); padding-inline: var(--tg-space-2); border-radius: var(--tg-radius-sm); }
+.editor-guidance button[data-jump-run]:hover { background: var(--tint); }
 .compact-runner :is(.code-top, .editor-tools, .run-actions) { gap: var(--tg-space-2); }
 .compact-runner .code-tabs { gap: var(--tg-space-3); }
 .compact-runner .copy-editor { padding-inline: var(--tg-space-2); }

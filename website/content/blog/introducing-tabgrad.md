@@ -38,7 +38,13 @@ print(x.grad.tolist())
 # [-2.0, 4.0]
 ```
 
-[Run this example in the playground](/playground/?example=first-gradient&language=python&device=cpu). Change either number and run it again. The two gradients are twice the corresponding inputs.
+<figure class="gradient-example">
+  <figcaption>Input <var>x</var> → gradient <strong>2<var>x</var></strong></figcaption>
+  <span>−1 → <strong>−2</strong></span>
+  <span>2 → <strong>4</strong></span>
+</figure>
+
+[Run this example in the playground →](/playground/?example=first-gradient&language=python&device=cpu) Change either number and run it again. The two gradients are twice the corresponding inputs.
 
 In the playground, `import torch` uses Tabgrad’s implementation of the supported PyTorch operations. It doesn’t load the official PyTorch package. Pyodide runs Python, and Tabgrad handles the tensors and calculations. You can also use Tabgrad directly from JavaScript.
 

@@ -1144,6 +1144,12 @@ async function checkInteractive() {
   frame.src = '/playground/';
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");
+  const explanation = frame.contentDocument.querySelector('.expected-output');
+  frame.contentDocument.querySelector('[data-explore-example]')?.click();
+  assert(explanation.open && frame.contentDocument.activeElement === explanation.querySelector('summary'), 'The output shortcut opens and focuses the original example without running it');
+  assert(!frame.contentDocument.querySelector('.run-output').textContent, 'Exploring leaves the console empty');
+  explanation.open = false;
+  frame.contentWindow.scrollTo(0, 0);
   await checkLogoDimensions(frame.contentDocument);
   await checkThemeAppearance(frame);
   await checkCompactExampleChooser(frame);
@@ -1179,6 +1185,20 @@ async function checkInteractive() {
     const originalDiagrams = [...page.querySelectorAll('[data-example-diagram]:not([hidden])')];
     assert(originalDiagrams.length === 1 && originalDiagrams[0].dataset.exampleDiagram === example.id, 'selection exposes only its original-example diagram');
     assert(originalDiagrams[0].querySelector('.diagram-formula').textContent === example.diagram.formula, 'explanation follows the selected original example');
+    const diagram = originalDiagrams[0];
+    const cells = diagram.querySelectorAll('button[data-calculation]');
+    const matrix = example.id === 'matrix-products';
+    assert(cells.length === (matrix || example.id === 'functional-gradients' ? 4 : 2), 'Each result can be explored separately');
+    for (const cell of cells) {
+      cell.click();
+      assert(diagram.querySelectorAll('[aria-pressed=true]').length === 1 && cell.ariaPressed === 'true', 'Only the chosen result is selected');
+      assert(diagram.querySelector('[role=status]').textContent === cell.dataset.calculation, 'The arithmetic follows the selected result');
+      assert(diagram.querySelectorAll('[data-highlight]').length === (matrix ? 6 : 2), 'The corresponding operands are highlighted');
+    }
+    if (matrix) {
+      assert(diagram.querySelector('[role=status]').textContent === '4 × 8 + 5 × 10 + 6 × 12 = 154', 'The last cell uses the second row and column');
+      assert([...diagram.querySelectorAll('[data-highlight]')].map(node => node.textContent).join() === '4,5,6,8,10,12', 'Matrix highlights match the arithmetic');
+    }
     const paint = page.querySelector('[data-syntax-layer]');
     assert(paint?.textContent === code.value, 'syntax colors preserve the complete editable source');
     assert(paint.querySelectorAll('.token').length > 0, `syntax colors are available for ${language}`);
@@ -1386,6 +1406,11 @@ async function checkInteractive() {
       assert(sponsorship, 'team support leads to the contextual Contact sponsorship section');
     }
     if (path === '/404.html') {
+      const recovery = frame.contentDocument.querySelector('[data-recovery-search]');
+      recovery.click();
+      await until(() => frame.contentDocument.querySelector('site-search dialog[open] input'), '404 opens the shared search');
+      frame.contentDocument.querySelector('site-search [data-close-modal]').click();
+      assert(frame.contentDocument.activeElement === recovery, 'Search returns focus to its 404 trigger');
       assert(frame.contentDocument.querySelector('main a.button[href="/"]'), 'the missing-page view offers a direct recovery to Home');
       assert(frame.contentDocument.querySelector('main a[href="/docs/"]'), 'the missing-page view offers a documentation recovery');
     }
@@ -1393,6 +1418,7 @@ async function checkInteractive() {
     assert(github?.href === 'https://github.com/isaacperez/tabgrad' && github.getAttribute('aria-label') && github.querySelector('svg[aria-hidden="true"]'), 'GitHub icon has the real destination and an accessible link name');
     assert(footerLinks.some((link) => link.href === 'https://www.npmjs.com/package/@tabgrad/tabgrad' && link.querySelector('svg')), 'footer exposes the package with its icon');
     if (path === '/contact/') {
+      assert(frame.contentDocument.querySelector('main a[href="#bugs"]') && frame.contentDocument.querySelector('#bugs a[href$="/security/policy"]'), 'The bug shortcut includes private reporting guidance');
       const contact = frame.contentDocument.querySelector('main a.button');
       assert(contact?.href === 'https://www.linkedin.com/in/isaperbor/' && contact.textContent.includes('Find me on LinkedIn') && contact.querySelector('svg'), 'contact opens the owner-provided LinkedIn profile with a named icon link');
       assert(frame.contentDocument.querySelector('main .page-intro a[href="https://x.com/isaperbor"]')?.textContent.includes('Find me on X'), 'contact keeps X available beside LinkedIn without promising direct messages');
@@ -1513,6 +1539,17 @@ async function checkInteractive() {
       checkUnillustratedIntro(document, `${path} at ${width}px`);
       checkDocumentationTables(document, `${path} at ${width}px`);
       checkDocumentationIntroAction(document, `${path} at ${width}px`);
+      if (path === '/docs/javascript-api/' && width === 390) {
+        const pre = [...document.querySelectorAll('.expressive-code pre')].find(block => block.scrollWidth > block.clientWidth);
+        assert(pre, 'The mobile JavaScript guide includes a long code sample');
+        const sample = pre.closest('.expressive-code');
+        const copy = sample.querySelector('[data-code]').dataset.code;
+        const toggle = sample.querySelector('.wrap-lines');
+        toggle.click();
+        assert(pre.scrollWidth <= pre.clientWidth && sample.querySelector('[data-code]').dataset.code === copy, 'Wrapping keeps the complete original copy payload');
+        toggle.click();
+        assert(pre.scrollWidth > pre.clientWidth, 'Original line breaks can be restored');
+      }
       checkDisclosureType(document, `${path} at ${width}px`);
       checkQuestionLayout(document, `${path} at ${width}px`);
       for (const [image, authoredWidth] of diagramSizes) {
@@ -1520,6 +1557,12 @@ async function checkInteractive() {
         const viewport = image.parentElement;
         assert(viewport.classList.contains('diagram-viewport') && viewport.tabIndex === 0 && viewport.getAttribute('aria-label'), 'wide diagrams have a named keyboard-accessible pan viewport');
         assert(frame.contentWindow.getComputedStyle(viewport).overflowX === 'auto' && viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, 'only the diagram viewport can scroll horizontally');
+        const fit = viewport.parentElement.querySelector('input[type=checkbox]');
+        assert(!fit.checked, 'Fit is opt-in');
+        fit.click();
+        assert(image.getBoundingClientRect().width <= viewport.clientWidth + 1, 'The whole diagram fits on request');
+        fit.click();
+        assert(image.getBoundingClientRect().width >= authoredWidth, 'Actual size can be restored');
       }
       assert(document.querySelectorAll("h1").length === 1, `one source heading: ${path}`);
       const pageTitle = document.querySelector('.page-intro h1, .docs-overview h1, .hero h1');
@@ -1635,7 +1678,7 @@ async function checkInteractive() {
         assert(action.top >= copy.bottom && action.left === copy.left, `the article reading action follows its copy on the shared left edge at ${width}px`);
         if (art.left >= copy.right) {
           assert(art.top <= action.bottom && art.bottom >= copy.top, `desktop article art accompanies the copy and reading action at ${width}px`);
-        } else assert(art.top >= copy.bottom && action.top >= art.bottom, `stacked article cards place artwork before their closing reading action at ${width}px`);
+        } else assert(art.bottom <= copy.top && action.top >= copy.bottom, `stacked article cards keep the copy and reading action together below the artwork at ${width}px`);
         if (width === 1280) assert(art.left >= copy.right, 'the desktop article keeps its copy and artwork in separate columns');
         if (width === 320 || width === 390) assert(action.top >= art.bottom, 'the mobile article reading action closes the card after its illustration');
       }

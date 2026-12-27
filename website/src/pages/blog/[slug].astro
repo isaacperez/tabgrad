@@ -39,3 +39,18 @@ const head = [
     </div>
   </article>
 </StarlightPage>
+<style>
+  .post-body :global(.gradient-example) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tg-space-3);
+    padding: var(--tg-space-4);
+    margin: var(--tg-space-4) 0;
+    border: 1px solid var(--line);
+    border-radius: var(--tg-radius-md);
+    background: var(--surface);
+  }
+  .post-body :global(.gradient-example figcaption) { margin: 0 auto 0 0; color: var(--ink); }
+  .post-body :global(.gradient-example span) { border-radius: var(--tg-radius-sm); padding: var(--tg-space-2) var(--tg-space-3); font-family: var(--tg-font-mono); background: var(--tint); color: var(--accent-text); }
+</style>

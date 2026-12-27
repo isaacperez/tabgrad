@@ -1,9 +1,3 @@
-.sl-markdown-content .documentation-diagram { background: white; padding: var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
-.diagram-viewport { --violet: var(--sl-color-accent); max-width: 100%; overflow-x: auto; }
-.documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
-.documentation-diagram figcaption { color: #676775; font-size: var(--sl-text-sm); text-align: center; margin-top: var(--tg-space-4); padding-block-start: var(--tg-space-3); border-block-start: 1px solid #e6e5ec; }
-.documentation-diagram figcaption a { color: #4a33b2; }
-.diagram-hint { display: block; margin-top: var(--tg-space-2); }
 .diagram-source { margin-block: var(--tg-space-2) var(--tg-space-6); }
 .diagram-source > summary { align-content: center; min-height: var(--tg-control-size); padding-inline: var(--tg-space-3); color: var(--accent-text); border-radius: var(--tg-radius-md); cursor: pointer; }
 .diagram-source > summary:is(:hover, :focus-visible) { background: var(--tint); }
@@ -42,4 +36,23 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
   .docs-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .docs-route { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: var(--tg-space-4); }
   .docs-overview .docs-route > .sl-heading-wrapper.level-h2, .docs-route > p { margin: 0; }
+}
+
+.docs-route:first-child { border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); background: color-mix(in srgb, var(--tint) 40%, var(--surface)); }
+.sl-markdown-content .documentation-diagram { background: var(--surface); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+.documentation-diagram figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--tg-space-4); padding: var(--tg-space-3) var(--tg-space-4); font-size: var(--sl-text-sm); }
+.documentation-diagram figcaption strong { flex-basis: 100%; color: var(--ink); overflow-wrap: anywhere; }
+.documentation-diagram figcaption > :is(label, a) { display: inline-flex; align-items: center; min-height: var(--tg-control-size); gap: var(--tg-space-2); color: var(--accent-text); cursor: pointer; margin: 0; }
+.documentation-diagram input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent-text); }
+.documentation-diagram .diagram-hint { color: var(--muted); margin: 0; }
+.documentation-diagram .diagram-viewport { max-width: 100%; overflow-x: auto; margin: 0; padding-block: var(--tg-space-3); background: white; border-radius: 0 0 var(--tg-radius-md) var(--tg-radius-md); }
+:root[data-theme="dark"] .diagram-viewport { filter: brightness(.9); }
+.documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
+.documentation-diagram:has(input:checked) img { max-width: 100%; }
+.documentation-diagram:has(input:checked) .diagram-hint { visibility: hidden; }
+
+.sl-markdown-content .wrap-lines { display: block; margin-inline-start: auto; min-height: var(--tg-control-size); background: transparent; padding: 0 var(--tg-space-2); border: 0; color: var(--accent-text); cursor: pointer; font: 500 var(--tg-text-interface)/1.5 var(--sl-font); }
+.sl-markdown-content .wrap-lines:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
+@container (min-width: 32rem) {
+  .sl-markdown-content .table-viewport :is(th, td):first-child { position: sticky; inset-inline-start: 0; background: var(--surface); box-shadow: 1px 0 var(--line); }
 }

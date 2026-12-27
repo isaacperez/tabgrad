@@ -17,7 +17,6 @@ function formatResult(result: SearchResult): SearchResult {
 
 class VersionedSearch extends HTMLElement {
   #dialog: HTMLDialogElement;
-  #opener: HTMLButtonElement;
   #status: HTMLElement;
   #ui: PagefindUI | undefined;
   #initialization: Promise<void> | undefined;
@@ -25,13 +24,15 @@ class VersionedSearch extends HTMLElement {
   constructor() {
     super();
     this.#dialog = this.querySelector("dialog")!;
-    this.#opener = this.querySelector("[data-open-modal]")!;
     this.#status = this.querySelector("[data-search-status]")!;
-    this.#opener.addEventListener("click", () => {
-      // The native dialog restores the focused control, including a shortcut's origin.
-      this.#opener.focus({ preventScroll: true });
-      this.#show();
-    });
+    for (const opener of document.querySelectorAll<HTMLButtonElement>("site-search [data-open-modal], [data-recovery-search]")) {
+      opener.hidden = false;
+      opener.addEventListener("click", () => {
+        // The native dialog restores the focused control, including a shortcut's origin.
+        opener.focus({ preventScroll: true });
+        this.#show();
+      });
+    }
     this.querySelector("[data-close-modal]")!.addEventListener("click", () => this.#dialog.close());
     this.querySelector("[data-search-scope]")!.addEventListener("change", () => this.#filter());
     this.#dialog.addEventListener("close", () => {

@@ -118,6 +118,7 @@ const source = exampleSource(initial, "python", "cpu");
             </svg>
             Output
           </strong>
+          {!compact && <button type="button" class="text-button" data-explore-example>Explore example ↓</button>}
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
@@ -147,7 +148,7 @@ const source = exampleSource(initial, "python", "cpu");
         <summary>How this example works</summary>
         <p data-example-scope>Based on the original code.</p>
         {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
-          <ExampleDiagram diagram={example.diagram} />
+          <ExampleDiagram id={example.id} diagram={example.diagram} />
         </div>)}
         <strong class="expected-output-label">Expected console output</strong>
         <pre data-expected-output>{initial.python.expected}</pre>

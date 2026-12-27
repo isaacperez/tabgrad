@@ -431,6 +431,9 @@ explanatory data from the existing example catalogue, under the original-example
 disclosure. Selection exposes the matching diagram; editing code does not turn
 that illustration into an observation. Actual program output stays separate.
 Layout wraps labels and diagram terms rather than scaling text down on mobile.
+The Playground output shortcut opens the disclosure and focuses its summary.
+Selecting a result highlights the corresponding input values and displays
+the calculation without starting the runtime or changing the console.
 
 References: [Starlight styling](https://starlight.astro.build/guides/css-and-tailwind/),
 W3C [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
@@ -457,6 +460,9 @@ signatures. Each column fits within the actual scroll area, so its paragraphs
 can be read after panning to that column. The surrounding page stays within the
 viewport; horizontal navigation uses the shared keyboard focus treatment.
 Table text and code still come from the original Markdown, without mobile copies.
+The first column stays visible when two readable columns fit. Overflowing
+documentation examples offer reversible line wrapping using Expressive Code’s
+presentation class. The copy control retains the original code.
 
 Technical diagrams retain the coordinate dimensions of the rendered SVG instead
 of shrinking their labels to fit a phone. The build reads each viewBox and writes
@@ -464,6 +470,10 @@ image dimensions into only the diagram HTML it owns. A named, focusable viewport
 contains horizontal scrolling; captions, full-size links and original Mermaid
 source stay outside that viewport. Small diagrams keep their actual size, with
 no fixed minimum width. SVG bytes and immutable asset identities do not change.
+The caption precedes the image. Its native Fit to width checkbox offers a
+reversible overview and works without loading a client-side diagram renderer.
+The version picker identifies the Playground runtime independently of the
+order of the published documentation versions.
 The adapter retains its parsed AST until the diagram dimensions are available,
 sizes only its owned diagram nodes, then serializes once. Code samples and
 unrelated HTML are not searched or rewritten.

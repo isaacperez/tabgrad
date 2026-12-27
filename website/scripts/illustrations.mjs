@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 export const illustrationNames = [
   "browser", "first-gradient", "weighted-sum", "functional-gradients", "matrix-products",
   "learning", "open-source", "conversation", "backends",
-  "language-files", "website-integration", "shared-example", "missing-page",
+  "language-files", "project-files", "website-integration", "shared-example", "missing-page",
 ];
 
 /** Wrap a known maintained drawing. Source acquisition belongs to its builder.

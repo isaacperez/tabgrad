@@ -146,6 +146,7 @@ test("diagrams remain attributable and preserve their source", () => {
   const sizes = new Map([[result.diagrams[0].id, { width: 700, height: 320 }]]);
   const rendered = result.render(sizes);
   assert.match(rendered, /width="700" height="320"/);
+  assert.match(rendered, /<figcaption[^>]*>.*Fit to width.*Open full-size diagram.*<\/figcaption><div class="diagram-viewport"/);
   assert.match(rendered, /Diagram source/);
   assert.match(rendered, /<a href="\/diagrams\/[a-f0-9]+\.svg">Open full-size diagram<\/a>/);
   assert.match(rendered, /class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: One: One"/);

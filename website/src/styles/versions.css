@@ -40,3 +40,10 @@
 @media (min-width: 50rem) {
   .release-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.release-nav { display: flex; flex-wrap: wrap; gap: 0 var(--tg-space-4); }
+.release-nav a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
+.release-timeline { font: 600 12px var(--tg-font-mono); }
+.version-section h2[id] { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
+.environment-intro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-6); }
+.environment-intro > div { flex: 1 1 26rem; }
+.environment-intro .illustration { width: min(100%, 14rem); margin-inline: auto; }

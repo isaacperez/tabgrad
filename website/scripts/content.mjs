@@ -142,7 +142,7 @@ export function adaptDocument(entry, documents, revision, options = {}) {
       // blank lines can end it and turn its closing tags into a code block.
       const sourceHtml = escapeHtml(definition).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");
       node.type = "html";
-      node.value = `<figure class="documentation-diagram"><div class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: ${escapeHtml(label)}"><img src="/diagrams/${id}.svg" alt="${escapeHtml(label)}" loading="lazy"></div><figcaption>${escapeHtml(heading)} · <a href="/diagrams/${id}.svg">Open full-size diagram</a><span class="diagram-hint">Scroll sideways when needed.</span></figcaption></figure>\n<details class="diagram-source disclosure"><summary>Diagram source</summary><pre><code>${sourceHtml}</code></pre></details>`;
+      node.value = `<figure class="documentation-diagram"><figcaption data-pagefind-ignore><strong>${escapeHtml(heading)}</strong><label><input type="checkbox" autocomplete="off">Fit to width</label><a href="/diagrams/${id}.svg">Open full-size diagram</a><span class="diagram-hint">Scroll sideways at actual size.</span></figcaption><div class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: ${escapeHtml(label)}"><img src="/diagrams/${id}.svg" alt="${escapeHtml(label)}" loading="lazy"></div></figure>\n<details class="diagram-source disclosure"><summary>Diagram source</summary><pre><code>${sourceHtml}</code></pre></details>`;
       diagramNodes.push({ node, markup: node.value });
       delete node.lang;
       delete node.meta;

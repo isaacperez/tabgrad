@@ -9,7 +9,7 @@
   display: none;
 }
 
-.operation-compatibility :is([id], summary) {
+.operation-compatibility :is([id], summary, .operation-filters) {
   scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4));
 }
 
@@ -67,6 +67,23 @@
 
 .operation-module + .operation-module {
   margin-block-start: var(--tg-space-6);
+}
+
+.operation-return {
+  display: block;
+  margin-inline-start: auto;
+  padding: 0;
+  min-height: var(--tg-control-size);
+  font: 500 var(--tg-text-interface)/1.5 var(--sl-font);
+  background: transparent;
+  border: 0;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.operation-return:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--tg-link-underline-offset);
 }
 
 .operation-module h3 {

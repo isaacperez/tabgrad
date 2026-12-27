@@ -1,17 +1,42 @@
 ---
 import InlineText from "./InlineText.astro";
 interface Props {
-  diagram: { formula: string; terms: { label: string; value: string }[]; explanation: string };
+  id: string;
+  diagram: { formula: string; terms: { label: string; value: number[][] }[]; explanation: string };
 }
-const { diagram } = Astro.props;
+const { id, diagram } = Astro.props;
+const matrix = id === "matrix-products";
+const functional = id === "functional-gradients";
+const [a, b, result] = diagram.terms.map(term => term.value);
+
+function calculation(row: number, col: number) {
+  const x = a[0][col];
+  const y = b[0][col];
+  const value = result[row][col];
+  if (matrix) return a[row].map((n, k) => `${n} × ${b[k][col]}`).join(" + ") + ` = ${value}`;
+  if (functional) return row === 0 ? `dx = ${y} + 2 × ${x} = ${value}` : `dy = x = ${x}`;
+  if (id === "weighted-sum") return `Gradient = weight = ${y}`;
+  return `2 × ${x < 0 ? `(${x})` : x} = ${value}`;
+}
 ---
 <figure class="example-diagram">
   <p class="diagram-formula">{diagram.formula}</p>
+  <p class="diagram-prompt">{matrix ? "Select a product cell to trace its row and column." : "Select a gradient to trace its inputs."}</p>
   <dl class="diagram-terms">
-    {diagram.terms.map(term => <div>
+    {diagram.terms.map((term, index) => <div>
       <dt><InlineText text={term.label} /></dt>
-      <dd>{term.value}</dd>
+      <dd>
+        {term.value.map((row, i) => <span class="term-row">
+          {functional && index === 2 && (i === 0 ? "dx" : "dy")}
+          {row.map((n, j) => index === 2
+            ? <button type="button" aria-label={`${term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
+                aria-pressed={i === 0 && j === 0 ? "true" : "false"} data-calculation={calculation(i, j)}
+                data-pair={`${matrix ? i : j} ${j}`}>{n}</button>
+            : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === 0 || undefined}>{n}</span>)}
+        </span>)}
+      </dd>
     </div>)}
   </dl>
+  <p class="diagram-calculation" role="status">{calculation(0, 0)}</p>
   <figcaption><InlineText text={diagram.explanation} /></figcaption>
 </figure>

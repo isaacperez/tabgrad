@@ -7,12 +7,14 @@ interface Props {
   code: string;
   lang: string;
   description: string;
+  position?: string;
 }
-const { name, href, code, lang, description } = Astro.props;
+const { name, href, code, lang, description, position } = Astro.props;
 ---
 <section class="integration-source" aria-label={name}>
   <div class="integration-file">
     <div>
+      {position && <span class="section-label">File {position}</span>}
       <h3><code>{name}</code></h3>
       <p>{description}</p>
     </div>

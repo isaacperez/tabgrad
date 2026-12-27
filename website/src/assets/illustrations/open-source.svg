@@ -1,19 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="Source code and its documentation form one open project">
-  <path class="art-guides" d="M12 92H464M12 208H464M80 28V254M356 28V254"/>
-  <path class="art-arrow" d="M272 140H300M292 132L300 140L292 148"/>
-  <g class="art-shadow">
-    <rect class="art-panel art-outline" x="32" y="56" width="240" height="168" rx="16"/>
-    <path class="art-line" d="M32 92H272"/>
-    <g class="art-detail-fill"><circle cx="52" cy="74" r="4"/><circle cx="68" cy="74" r="4"/><circle cx="84" cy="74" r="4"/></g>
-    <path class="art-detail" d="M184 74H248"/>
-    <rect class="art-code" x="44" y="104" width="216" height="108" rx="8"/>
-    <path class="art-code-stroke" d="M68 128H100M84 156H132M68 184H100"/>
-    <path class="art-code-light" d="M120 128H196M152 156H228M120 184H168"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="A curve sketched in a notebook becomes a working browser example">
+  <path class="art-guides" d="M8 37h243M8 118h243M46 7v140M211 7v140"/>
+  <g class="art-shadow" transform="rotate(-8 70 85)">
+    <rect class="art-side" x="21" y="33" width="94" height="102" rx="8"/>
+    <rect class="art-panel art-outline" x="19" y="29" width="93" height="101" rx="7"/>
+    <path class="art-rule" d="M33 29v101M41 48h60M41 62h60M41 76h60M41 90h60M41 104h60M41 118h60" opacity=".7"/>
+    <path class="art-rim" stroke-width="2.6" d="M15 45h11m-11 16h11m-11 16h11m-11 16h11m-11 16h11"/>
+    <path class="art-accent" stroke-width="2.3" d="M45 51q22 76 53-4"/>
+    <circle class="art-primary" cx="88" cy="69" r="3.5"/>
+    <path class="art-rim" stroke-width="2.3" d="M45 101h21m6 0h19m-46 12h9m6 0h17"/>
+    <path class="art-primary" d="M87 30h12v17l-6-4-6 4z"/>
   </g>
+  <path class="art-accent" stroke-width="2.2" d="M119 60q4-17 20-20m-7-5 7 5-6 7"/>
   <g class="art-shadow">
-    <path class="art-panel art-outline" d="M320 48H400L440 88V220Q440 232 428 232H320Q308 232 308 220V60Q308 48 320 48Z"/>
-    <path class="art-soft" d="M400 48V76Q400 88 412 88H440Z"/>
-    <path class="art-arrow" d="M356 104L344 116L356 128M392 104L404 116L392 128M380 98L368 134"/>
-    <path class="art-detail" d="M332 164H412M332 184H388M332 204H404"/>
+    <rect class="art-panel art-outline" x="146" y="19" width="99" height="94" rx="9"/>
+    <path class="art-rule" d="M146 36h99"/>
+    <circle class="art-primary" cx="157" cy="28" r="2"/>
+    <circle class="art-soft" cx="164" cy="28" r="2"/>
+    <circle class="art-soft" cx="171" cy="28" r="2"/>
+    <path class="art-guides" d="M158 56h75m-75 15h75m-75 15h75M177 46v56m18-56v56m18-56v56"/>
+    <path class="art-accent" stroke-width="2.3" d="M162 51q33 88 66 0"/>
+    <path class="art-rim" stroke-width="1.8" d="M208 93.99 231 47.53"/>
+    <circle class="art-primary" cx="220" cy="69.75" r="4"/>
+    <rect class="art-code" x="108" y="94" width="81" height="39" rx="7"/>
+    <path class="art-light" stroke-width="2" d="m118 105 5 4-5 4m12-3h12m-12 12h28"/>
+    <path class="art-lavender" stroke-width="2.5" d="M148 110h21m-4 12h11"/>
   </g>
 </svg>
