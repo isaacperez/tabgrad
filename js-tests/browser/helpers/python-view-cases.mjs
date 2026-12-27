@@ -47,7 +47,7 @@ del check_empty_view_metadata
 /** Protect frontend types, runtime error order and rejection without publication. */
 export function pythonViewBoundaryChecks(device = "cpu") {
   return `
-import torch, gc
+import torch, gc, weakref
 from pyodide.ffi import JsException
 from typing import NoReturn as _ViewNoReturn
 _view_coercion_events: list[str] = []
@@ -108,5 +108,44 @@ check_view_boundaries()
 del check_view_boundaries, _ViewCustomInt, _ViewCustomList, _ViewCustomTuple
 del _ViewCustomIndex, _ViewNoReturn, _view_coercion_events
 gc.collect()
+
+def _invalid_view(owner: str) -> tuple[weakref.ReferenceType[torch.Tensor], object]:
+    x = torch.tensor([1., 2.], dtype=torch.float32, device=${JSON.stringify(device)})
+    product = x * x
+    try:
+        product.view(3)
+    except RuntimeError as error:
+        assert isinstance(error.__cause__, JsException)
+        assert error.__cause__.js_error.code == 'INVALID_SHAPE'
+        ref = weakref.ref(product)
+        if owner == 'exception':
+            return ref, error
+        if owner == 'alias':
+            return ref, product
+        return ref, getattr(error, owner) if owner else None
+    raise AssertionError('invalid view accepted')
+
+def _check_view_error_owners() -> None:
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        before = torch._runtime_session.diagnostics()
+        for _ in range(8):
+            ref, saved = _invalid_view('')
+            assert ref() is None, 'discarded view error retained its receiver'
+        for owner in ('exception', '__cause__', '__traceback__', 'alias'):
+            ref, saved = _invalid_view(owner)
+            gc.collect()
+            assert ref() is not None, owner
+            del saved
+            assert ref() is None, owner
+        after = torch._runtime_session.diagnostics()
+        for field in ('liveTensorHandles', 'liveTensorValues', 'liveOperationRecords'):
+            assert getattr(after, field) == getattr(before, field), field
+    finally:
+        if enabled:
+            gc.enable()
+_check_view_error_owners()
+del _check_view_error_owners, _invalid_view
 `;
 }

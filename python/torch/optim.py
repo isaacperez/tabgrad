@@ -369,11 +369,16 @@ class SGD:
         except JsException as error:
             failures.append(error)
         if len(failures) == 1:
-            raise failures[0]
+            raise failures.pop()
         if failures:
-            raise BaseExceptionGroup(
-                "SGD group and capture retirement failed", failures
-            )
+            # Both traceback frames share this list. The group keeps its own
+            # list in args even after the callback handoff is emptied.
+            try:
+                raise BaseExceptionGroup(
+                    "SGD group and capture retirement failed", failures.copy()
+                )
+            finally:
+                failures.clear()
 
     def _run_group(
         self,

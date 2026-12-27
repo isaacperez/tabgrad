@@ -36,6 +36,18 @@ function getInterpreter() {
   return interpreterPromise;
 }
 
+// Explicit collections remain available to isolate a case. Automatic collection
+// would let an exception cycle disappear before the weak reference is checked.
+async function runWithoutAutomaticGc(interpreter, binding, source) {
+  const enabled = interpreter.runPython("__import__('gc').isenabled()");
+  interpreter.runPython("__import__('gc').disable()");
+  try {
+    await binding.runPythonAsync(source);
+  } finally {
+    if (enabled) interpreter.runPython("__import__('gc').enable()");
+  }
+}
+
 for (const variant of ["scalar", "simd128"]) {
   test(`local Python diagnostics observe CPU work without demanding pending values (${variant})`, { timeout: 20_000 }, async () => {
     const { attachPython } = await import("../../../dist/python.js");
@@ -1428,6 +1440,88 @@ assert torch._runtime_session.diagnostics().kernelCalls == 0
       if (interpreter.globals.has(name)) interpreter.globals.delete(name);
     }
   }
+});
+
+test("translated tensor and gradient failures release their receivers before cyclic GC", async () => {
+  const { attachPython } = await import("../../../dist/python.js");
+  const interpreter = await getInterpreter();
+  const binding = await attachPython(interpreter);
+  try {
+    await runWithoutAutomaticGc(interpreter, binding, `
+import torch, weakref
+from pyodide.ffi import JsException
+def rejected(operation, expected):
+    x = torch.tensor([[1., 2.]], dtype=torch.float32, requires_grad=True)
+    y = torch.tensor([[3., 4., 5.]], dtype=torch.float32, requires_grad=True)
+    try:
+        operation(x, y)
+    except RuntimeError as error:
+        assert isinstance(error.__cause__, JsException)
+        assert error.__cause__ is error.__context__
+        assert error.__cause__.js_error.code == expected
+        return weakref.ref(x)
+    raise AssertionError('invalid call accepted')
+
+def check_rejections():
+    cases = {
+        'add': (torch.add, 'SHAPE_MISMATCH'),
+        'mul': (torch.mul, 'SHAPE_MISMATCH'),
+        'matmul': (torch.matmul, 'SHAPE_MISMATCH'),
+        'compare': (lambda x, y: x > y, 'SHAPE_MISMATCH'),
+        'where': (lambda x, y: torch.where(x > 0, x, y), 'SHAPE_MISMATCH'),
+        'argmax': (lambda x, y: (x > 0).argmax(0), 'UNSUPPORTED_DTYPE'),
+        'index': (lambda x, y: x.index_select(0, y), 'UNSUPPORTED_DTYPE'),
+        'inputs': (lambda x, y: x.sum().backward(inputs=(object(),)), 'INVALID_TENSOR'),
+        'unused': (lambda x, y: torch.autograd.grad(x.sum(), y), 'UNUSED_INPUT'),
+    }
+    for name, args in cases.items():
+        ref = rejected(*args)
+        assert ref() is None, name
+check_rejections()
+del check_rejections, rejected
+`);
+    assert.equal(binding.diagnostics().liveTensorHandles, 0);
+    assert.equal(binding.diagnostics().liveTensorValues, 0);
+  } finally { await binding.close(); }
+});
+
+test("untranslated gradient failures preserve traceback frames and release discarded receivers", async () => {
+  const { attachPython } = await import("../../../dist/python.js");
+  const interpreter = await getInterpreter();
+  const binding = await attachPython(interpreter);
+  try {
+    await runWithoutAutomaticGc(interpreter, binding, `
+import torch, weakref
+from pyodide.ffi import JsException
+def closed_gradient(operation):
+    x = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
+    x._handle.close()
+    try:
+        raise LookupError('outer')
+    except LookupError as outer:
+        try:
+            operation(x)
+        except JsException as error:
+            assert error.js_error.code == 'CLOSED_TENSOR'
+            assert error.__cause__ is None and error.__context__ is outer
+            trace = error.__traceback__
+            names = []
+            while trace is not None:
+                names.append(trace.tb_frame.f_code.co_name)
+                trace = trace.tb_next
+            assert '_raise_gradient_failure' in names, names
+            return weakref.ref(x)
+    raise AssertionError('closed tensor accepted')
+
+def check_gradient_rethrows():
+    for operation in (lambda x: setattr(x, 'grad', None), lambda x: x.backward(),
+                      lambda x: torch.autograd.grad(x, x)):
+        ref = closed_gradient(operation)
+        assert ref() is None, 'rethrow retained receiver'
+check_gradient_rethrows()
+del closed_gradient, check_gradient_rethrows
+`);
+  } finally { await binding.close(); }
 });
 
 test("Python wrappers release temporaries, cycles, failed construction and retained tracebacks", {
@@ -2883,8 +2977,8 @@ test("Python repeated gradient conversion retires every occurrence after indepen
   });
   interpreter.registerJsModule("_identity_failure", { deactivate: () => { enabled = false; }, count: () => closes });
   try {
-    await binding.runPythonAsync(`
-import torch, gc, _identity_failure
+    await runWithoutAutomaticGc(interpreter, binding, `
+import torch, gc, weakref, _identity_failure
 def check_occurrence_cleanup():
     x = torch.tensor([2.,3.], dtype=torch.float32, requires_grad=True)
     loss = (x*x).sum()
@@ -2894,12 +2988,17 @@ def check_occurrence_cleanup():
     except BaseExceptionGroup as error:
         failed = True
         assert len(error.exceptions) >= 2
+        assert error.args[1] == list(error.exceptions)
         assert 'controlled occurrence close failure 1' in str(error.exceptions[0])
+        assert 'controlled occurrence close failure 2' in str(error.exceptions[1])
     finally:
         _identity_failure.deactivate()
     assert failed, 'unused repeated handles were not retired during conversion'
     assert _identity_failure.count() >= 4, 'later handles were not independently retired'
-check_occurrence_cleanup()
+    return weakref.ref(loss)
+ref = check_occurrence_cleanup()
+assert ref() is None, 'grouped close errors retained the loss'
+del ref
 gc.collect()
 d = torch._runtime_session.diagnostics()
 assert d.liveTensorHandles == 0 and d.liveTensorValues == 0 and d.liveSavedValues == 0
@@ -2912,8 +3011,8 @@ assert d.liveTensorHandles == 0 and d.liveTensorValues == 0 and d.liveSavedValue
 test("Python repeated gradient wrapper construction failure closes converted and remaining handles", { timeout: 20_000 }, async () => {
   const { attachPython } = await import("../../../dist/python.js");
   const interpreter = await getInterpreter(), binding = await attachPython(interpreter);
-  try { await binding.runPythonAsync(`
-import torch, gc
+  try { await runWithoutAutomaticGc(interpreter, binding, `
+import torch, gc, weakref
 from pyodide.ffi import JsException
 def check_identity_constructor(position):
     x = torch.tensor([2.,3.], dtype=torch.float32, requires_grad=True)
@@ -2935,8 +3034,11 @@ def check_identity_constructor(position):
         try: value.shape
         except JsException as error: assert error.js_error.code == 'CLOSED_TENSOR'
         else: raise AssertionError('partially converted handle remains open')
+    return weakref.ref(loss)
 for position in (1,2):
-    check_identity_constructor(position)
+    ref = check_identity_constructor(position)
+    assert ref() is None, 'conversion retained the loss'
+    del ref
     gc.collect()
     d = torch._runtime_session.diagnostics()
     assert d.liveTensorHandles == 0 and d.liveTensorValues == 0 and d.liveSavedValues == 0
@@ -2948,8 +3050,8 @@ for position in (1,2):
 test("Python where retires the whole coordinate group if tuple conversion fails", { timeout: 20_000 }, async () => {
   const { attachPython } = await import("../../../dist/python.js");
   const interpreter = await getInterpreter(), binding = await attachPython(interpreter);
-  try { await binding.runPythonAsync(`
-import torch, gc
+  try { await runWithoutAutomaticGc(interpreter, binding, `
+import torch, gc, weakref
 def check_coordinate_group(position):
     condition = torch.tensor([[[True, False], [False, True]]], dtype=torch.bool)
     expected = ((0, 0), (0, 1), (0, 1))
@@ -2976,8 +3078,11 @@ def check_coordinate_group(position):
     after = torch._runtime_session.diagnostics()
     assert after.liveTensorHandles == before.liveTensorHandles
     assert after.liveAllocationBytes == before.liveAllocationBytes
+    return weakref.ref(condition)
 for fault in (1, 2, 3):
-    check_coordinate_group(fault)
+    ref = check_coordinate_group(fault)
+    assert ref() is None, 'conversion retained the condition'
+    del ref
 `); } finally { await binding.close();
     interpreter.runPython("[globals().pop(name, None) for name in ('torch','gc','check_coordinate_group','fault')]; None"); }
 });

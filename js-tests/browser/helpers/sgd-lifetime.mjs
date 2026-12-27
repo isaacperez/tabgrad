@@ -157,7 +157,7 @@ export async function checkSGDFixedOwners(session, length, ownership, semantic, 
 }
 
 export const pythonSGDHostChecks = `
-import torch, gc
+import torch, gc, weakref
 from pyodide.ffi import JsException
 def _check_sgd_hosts():
     for reset in (False, True):
@@ -292,6 +292,40 @@ def _check_sgd_hosts():
 _check_sgd_hosts()
 del _check_sgd_hosts
 gc.collect()
+
+class _RejectMomentum:
+    def __ne__(self, other):
+        raise LookupError('second group')
+
+def _drop_failed_step():
+    first = torch.tensor([2.], dtype=torch.float32, requires_grad=True)
+    second = torch.tensor([4.], dtype=torch.float32, requires_grad=True)
+    gradient = torch.tensor([3.], dtype=torch.float32)
+    first.grad = second.grad = gradient
+    optimizer = torch.optim.SGD([{'params': [first]}, {'params': [second]}], lr=0.5)
+    optimizer.param_groups[1]['momentum'] = _RejectMomentum()
+    views = first.view(1), second.view(1)
+    try:
+        optimizer.step()
+    except LookupError as error:
+        assert error.args == ('second group',)
+    else:
+        raise AssertionError('missing callback failure')
+    assert (first + second).requires_grad
+    return views, [weakref.ref(x) for x in (first, second, gradient, optimizer)]
+
+def _check_discarded_step():
+    enabled = gc.isenabled()
+    gc.disable()
+    try:
+        views, refs = _drop_failed_step()
+        assert all(ref() is None for ref in refs), 'SGD retained a discarded failure'
+        assert [v.tolist() for v in views] == [[0.5], [4.]]
+    finally:
+        if enabled:
+            gc.enable()
+_check_discarded_step()
+del _check_discarded_step, _drop_failed_step, _RejectMomentum
 assert torch._runtime_session.diagnostics().liveTensorHandles == 0
 assert torch._runtime_session.diagnostics().liveDerivativeNodes == 0
 `;
@@ -596,14 +630,25 @@ def _check_capture_causes():
     try: _capture_owner.step()
     except BaseExceptionGroup as error:
         assert len(error.exceptions) == 2
+        assert error.args[1] == list(error.exceptions)
         assert error.exceptions[0] is _capture_original
         assert isinstance(error.exceptions[1], JsException)
         assert 'Python capture physical release' in str(error.exceptions[1])
     else: raise AssertionError('capture primary/cleanup causes lost')
     assert _capture_p.tolist() == [2.]
-_check_capture_causes()
-del _check_capture_causes, _capture_owner, _capture_group, _CaptureGroup
-del _capture_original, _capture_p, _capture_g
+import weakref
+_owner_ref = weakref.ref(_capture_owner)
+_enabled = gc.isenabled()
+gc.disable()
+try:
+    _check_capture_causes()
+    del _check_capture_causes, _capture_owner, _capture_group, _CaptureGroup
+    del _capture_original, _capture_p, _capture_g
+    assert _owner_ref() is None, 'SGD retained the grouped failures'
+finally:
+    if _enabled:
+        gc.enable()
+del _owner_ref, _enabled
 gc.collect()
 assert torch._runtime_session.diagnostics().liveTensorHandles == 0
 assert torch._runtime_session.diagnostics().liveTensorValues == 0
