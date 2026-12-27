@@ -15,12 +15,12 @@ const description =
 ---
 <StarlightPage frontmatter={{ title: "Get started", description, template: "splash", editUrl: false }}>
   <div class="not-content marketing">
-    <PageIntro title="Get started with Tabgrad" description={description}>
+    <PageIntro title="Get started" accent="with Tabgrad" description={description}>
       <nav class="project-actions" aria-label="Choose an integration example">
-        <a class="text-link" href="#html">JavaScript →</a>
-        <a class="text-link" href="#python">Python →</a>
+        <a class="button secondary" href="#html">JavaScript ↓</a>
+        <a class="button secondary" href="#python">Python ↓</a>
       </nav>
-      <Illustration slot="illustration" name="browser" />
+      <Illustration slot="illustration" name="language-files" />
     </PageIntro>
     <div class="integration-guide">
       <SplitSection id="html" title="Use Tabgrad from JavaScript">

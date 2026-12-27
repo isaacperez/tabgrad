@@ -1281,7 +1281,7 @@ async function checkInteractive() {
         assert(doc.querySelector('main a[href="/docs/0.8.0/compatibility/"]'), '0.8.0 links its own operation compatibility page');
       }
     }
-    if (['/', '/start/', '/docs/', '/playground/', '/versions/', '/about/', '/contact/'].includes(path)) {
+    if (['/', '/start/', '/docs/', '/playground/', '/versions/', '/about/', '/contact/', '/404.html'].includes(path)) {
       assert(frame.contentDocument.querySelector('[data-illustration], .integration-map'), `primary and project pages include contextual original artwork: ${path}`);
     }
     for (const drawing of frame.contentDocument.querySelectorAll('[data-illustration]')) {
@@ -1623,6 +1623,12 @@ async function checkInteractive() {
         for (const release of historyRows) {
           const style = frame.contentWindow.getComputedStyle(release);
           assert(style.borderLeftWidth === '0px' && style.borderRightWidth === '0px' && style.borderBottomWidth === '0px' && style.borderRadius === '0px' && style.backgroundColor === 'rgba(0, 0, 0, 0)', 'release history retains its unframed row style');
+          const [version, title, action] = [...release.querySelector('.link-card').children].map(node => node.getBoundingClientRect());
+          if (width >= 1120) {
+            assert(version.right <= title.left && title.right <= action.left && action.top < title.bottom, 'wide release rows keep the version, title and release notes side by side');
+          } else if (width <= 390) {
+            assert(action.top >= title.bottom && title.top >= version.bottom, 'narrow release rows leave room for the full title between the version and action');
+          }
         }
         const capabilities = [...document.querySelectorAll('.capability-row')];
         const visibleText = element => element?.textContent.replace(/\s+/g, ' ').trim();
@@ -1667,6 +1673,11 @@ async function checkInteractive() {
         const python = document.getElementById('python');
         const sections = [...document.querySelectorAll('.integration-guide > .split-section')];
         assert(sections[0] === example && sections[1] === python, 'both complete language integrations precede optional self-hosting');
+        for (const section of [example, python]) {
+          const body = section.querySelector('.section-body').getBoundingClientRect();
+          const step = section.querySelector('.setup-steps li').getBoundingClientRect();
+          assert(Math.abs(step.top - body.top) < 1, `the first setup step starts at the body edge without doubling the section gap at ${width}px`);
+        }
         const map = document.querySelector('.integration-map');
         assert(example.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING, 'working HTML precedes the architecture explanation');
         example.scrollIntoView();
@@ -1734,6 +1745,10 @@ async function checkInteractive() {
       if (intro) {
         const story = intro.querySelector('.page-intro-story').getBoundingClientRect();
         const art = intro.querySelector('.page-intro-art').getBoundingClientRect();
+        const actions = [...intro.querySelectorAll('.project-actions .button')].map(button => button.getBoundingClientRect());
+        if (width < 768 && actions.length === 2 && actions[1].top >= actions[0].bottom) {
+          assert(actions.every(action => Math.abs(action.width - story.width) < 1), `stacked intro buttons fill the story column: ${path} at ${width}px`);
+        }
         if (width >= 1120) {
           const contentTop = intro.getBoundingClientRect().top + parseFloat(frame.contentWindow.getComputedStyle(intro).paddingTop);
           assert(Math.abs(story.top - contentTop) < 1, `artwork does not displace the narrative start: ${path}`);
@@ -1755,6 +1770,10 @@ async function checkInteractive() {
         } else assert(left.top === right.top, `shared editorial columns align: ${path}`);
       }
       if (path === '/docs/') {
+        for (const group of document.querySelectorAll('#starlight__sidebar summary')) {
+          const height = group.getBoundingClientRect().height;
+          assert(!height || height >= 44, `visible documentation groups retain a comfortable target at ${width}px`);
+        }
         const routes = document.querySelectorAll('.docs-route');
         assert(routes.length === 4, 'documentation presents the four reader paths');
         assert(routes[0].querySelector('ul a').getAttribute('href') === '/start/', 'documentation integration begins with the JavaScript and Python file choices');

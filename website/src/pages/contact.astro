@@ -9,12 +9,13 @@ import { repositoryUrl, maintainerContact } from "../../scripts/config.mjs";
 <StarlightPage frontmatter={{ title: "Contact", description: "Get in touch with Isaac Pérez about Tabgrad, deep learning projects and professional collaboration.", template: "splash", editUrl: false }}>
   <div class="not-content marketing">
     <PageIntro
-      title="Get in touch."
+      title="Get in"
+      accent="touch."
       description="Have a question about Tabgrad, or an AI project you’d like help with? You can reach me on LinkedIn or X."
     >
       <div class="project-actions">
         <a class="button primary project-text-link" href={maintainerContact.linkedInUrl}><Icon name="linkedin" />Find me on LinkedIn ↗</a>
-        <a class="text-link project-text-link" href={maintainerContact.url}><Icon name="x.com" />Find me on X ↗</a>
+        <a class="button secondary project-text-link" href={maintainerContact.url}><Icon name="x.com" />Find me on X ↗</a>
       </div>
       <Illustration slot="illustration" name="conversation" />
     </PageIntro>

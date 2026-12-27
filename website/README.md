@@ -262,15 +262,18 @@ contact form or payment-data handling in this site.
 
 `PageIntro` owns secondary-page introductions. Without artwork, the title,
 explanation and optional action stay together in one column at every width.
-Playground and Licenses use the compact spacing and
+Playground, Blog and Licenses use the compact spacing and
 prose measure. Compact descriptions use native pretty wrapping to avoid short
 last lines while retaining the natural flow of prose, rather than balancing
 every line like a heading. Illustrated introductions pair the complete text group with
 artwork on wide screens and stack it above the artwork on narrow screens.
+The accent in a title wraps with the words around it. Paired buttons fill
+their row on small screens. The dotted background behind the illustration
+also appears on the Blog cards and documentation overview.
 When an introduction also serves as the page summary, its page-local description
 is passed to both `PageIntro` and Starlight metadata, as on Blog and Get started.
 Get started uses that composition and the wrapping project-actions row for its
-language examples and playground link, rather than the vertical closing-actions role.
+language examples. Each ordered list starts flush with its section body.
 `SplitSection` owns the shared editorial columns in Home, Get started, About
 and Contact: one title/optional introduction and one body, with shared spacing
 and anchor clearance. Its typed stacked variant keeps the heading above the
@@ -284,7 +287,8 @@ Sidebar sizing and reading roles use the same theme tokens.
 The runner's editor, result, toolbar, metrics and footer share the horizontal
 `--tg-runner-gutter` token. It uses the spacing scale without reducing code type
 or applying an example-specific width rule.
-Paired documentation routes share heading, description and link rows through
+Documentation routes share a row when two cards and their gap fit in the
+reading column. Paired routes align headings, descriptions and links through
 subgrid. Unequal text lengths retain common alignment without fixed heights;
 the narrow layout keeps each route's natural reading order.
 
@@ -381,8 +385,9 @@ aligns the artwork, headings, descriptions and actions within each row while
 text keeps its natural height.
 
 Versions separates available capability groups, execution requirements,
-versioned limits and release history. Its native rows stack on narrow screens;
-links lead to the API references and the current version's support record.
+versioned limits and release history. History rows stack on narrow screens.
+On wider screens each version, title and release link share a row with
+documentation links aligned under the title.
 Backend cards share content rows through subgrid, including their nested native
 definition lists, so setup labels and reference actions align as text wraps.
 Content is a curated summary of those records, not another support policy.

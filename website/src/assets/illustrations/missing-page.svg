@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="A magnifying glass inspecting a missing page">
+  <path class="art-guides" d="M12 82H248M130 8V146M28 115H238"/>
+  <g class="art-spark">
+    <path d="M24 46h8m-4-4v8m197-16h9m-4.5-4.5v9M34 126h8m-4-4v8"/>
+    <circle cx="23" cy="104" r="3"/>
+  </g>
+  <g class="art-shadow">
+    <rect x="47" y="21" width="158" height="107" rx="11" class="art-panel art-outline"/>
+    <path d="M48 42h156" class="art-rule"/>
+    <g class="art-side"><circle cx="60" cy="31.5" r="2.6"/><circle cx="69" cy="31.5" r="2.6"/><circle cx="78" cy="31.5" r="2.6"/></g>
+    <rect x="98" y="28" width="92" height="7" rx="3.5" class="art-faint"/>
+    <g class="art-accent" stroke-width="5">
+      <path d="M91 61 74 84h24m-6-9v19m65-33-17 23h24m-6-9v19"/>
+      <rect x="108" y="61" width="22" height="33" rx="11"/>
+    </g>
+    <path d="M88 109h62" stroke-width="3" class="art-muted"/>
+  </g>
+  <g class="art-shadow">
+    <path d="m210 111 19 19" class="art-rim" stroke-width="12"/>
+    <path d="m210 111 19 19" class="art-accent" stroke-width="9"/>
+    <circle cx="193" cy="94" r="25" class="art-code art-outline"/>
+    <circle cx="193" cy="94" r="20" class="art-rule"/>
+    <path d="m186 87 14 14m0-14-14 14" class="art-lavender" stroke-width="4"/>
+  </g>
+</svg>
