@@ -40,6 +40,16 @@ try {
     assert(doc.querySelector('[data-search-scope] option[value=""]'), 'Explicit cross-version search is missing');
     const dialog = doc.querySelector('site-search dialog');
     assert(dialog.scrollWidth <= dialog.clientWidth, 'Search dialog overflows its viewport');
+    input.value = 'gradients'; input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+    await until(() => dialog.querySelector('.pagefind-ui__message')?.textContent.includes('gradients')
+      && dialog.querySelector('.pagefind-ui__result-link[href*="/flows/backward-gradients/"]'), 'Gradient documentation did not load');
+    for (const result of dialog.querySelectorAll('.pagefind-ui__result')) {
+      const [title, ...sections] = result.querySelectorAll('.pagefind-ui__result-link');
+      assert(sections.every(link => title.textContent !== 'v0.3.0 · ' + link.textContent),
+        'Search repeats the page title as a section link');
+    }
+    assert(dialog.querySelector('.pagefind-ui__result-nested a[href*="#"]'), 'Distinct section links remain available');
+    assert(doc.querySelector('meta[property="og:title"]').content.includes('0.3.0'), 'Shared documentation lacks its version');
     doc.querySelector('[data-close-modal]').click();
     assert(!dialog.open, 'Search did not close');
     widths.push(width);

@@ -11,6 +11,6 @@
     <rect class="art-primary" x="360" y="104" width="96" height="72" rx="16"/>
     <path class="art-code-light" d="M384 140H432"/>
   </g>
-  <path class="art-return" d="M408 104V40A16 16 0 0 0 392 24H40A16 16 0 0 0 24 40V80A16 16 0 0 0 40 96H68M58 86L68 96L58 106"/>
-  <path class="art-return" d="M408 176V240A16 16 0 0 1 392 256H40A16 16 0 0 1 24 240V200A16 16 0 0 1 40 184H68M58 174L68 184L58 194"/>
+  <path class="art-return" pathLength="1" d="M408 104V40A16 16 0 0 0 392 24H40A16 16 0 0 0 24 40V80A16 16 0 0 0 40 96H68M58 86L68 96L58 106"/>
+  <path class="art-return" pathLength="1" d="M408 176V240A16 16 0 0 1 392 256H40A16 16 0 0 1 24 240V200A16 16 0 0 1 40 184H68M58 174L68 184L58 194"/>
 </svg>

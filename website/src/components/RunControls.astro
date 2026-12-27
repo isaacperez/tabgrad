@@ -22,6 +22,13 @@ const { id } = Astro.props;
     <button class="button secondary" type="button" aria-controls={`${id}-output`} data-stop disabled>Stop</button>
   </div>
   <p class="run-feedback" role="status" aria-live="polite" aria-atomic="true">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle class="idle" cx="8" cy="8" r="3" fill="currentColor" stroke="none" />
+      <path class="loading" d="M8 2a6 6 0 1 1-6 6" />
+      <path class="complete" d="m2 8 4 4 8-8" />
+      <path class="error" d="M8 2 1.5 14h13L8 2Zm0 4.5v3m0 2v.1" />
+      <rect class="stopped" x="3" y="3" width="10" height="10" rx="2" />
+    </svg>
     <span class="run-status">Preparing the example…</span><span data-output-notice></span>
   </p>
 </div>

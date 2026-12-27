@@ -12,6 +12,8 @@ export const onRequest = defineRouteMiddleware(async (context, next) => {
     route.hasSidebar = true;
     route.sidebar = documentationSidebar(data, context.url.pathname);
     route.pagination = { prev: undefined, next: undefined };
+    const socialTitle = route.head.find(entry => entry.tag === "meta" && entry.attrs?.property === "og:title");
+    if (socialTitle?.attrs) socialTitle.attrs.content = `${socialTitle.attrs.content} · Tabgrad ${document.version}`;
     if (document.alias) {
       const canonical = new URL(document.canonicalRoute, context.site ?? context.url).href;
       route.head = route.head.map(entry => entry.tag === "link" && entry.attrs?.rel === "canonical"

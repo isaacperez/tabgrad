@@ -1,7 +1,9 @@
 import type { PagefindUI, SearchResult } from "@pagefind/default-ui";
 
-/** Result labels keep an explicit cross-version search understandable. */
-function labelVersion(result: SearchResult): SearchResult {
+function formatResult(result: SearchResult): SearchResult {
+  // Pagefind uses the page excerpt when the first match points to the page itself.
+  const first = result.sub_results[0];
+  if (first?.title === result.meta.title && first.url.startsWith(result.url + "#")) first.url = result.url;
   const path = new URL(result.url, location.origin).pathname;
   const version = /^\/docs\/(\d+\.\d+\.\d+)\//.exec(path)?.[1];
   if (version && !result.meta.title.startsWith(`v${version} · `)) result.meta.title = `v${version} · ${result.meta.title}`;
@@ -70,10 +72,14 @@ class VersionedSearch extends HTMLElement {
 
   async #prepare(): Promise<void> {
     try {
-      const { PagefindUI } = await import("@pagefind/default-ui");
+      // Astro promotes ordinary CSS imports to the initial page, even here.
+      const [{ PagefindUI }, { default: css }] = await Promise.all([import("@pagefind/default-ui"), import("../styles/search.css?inline")]);
       if (!this.isConnected) return;
+      const style = document.createElement("style");
+      style.textContent = css;
+      this.prepend(style);
       this.#ui = new PagefindUI({ element: "#starlight__search", bundlePath: "/pagefind/", showImages: false,
-        showSubResults: true, processResult: labelVersion });
+        showSubResults: true, processResult: formatResult });
       this.#filter();
       this.#status.hidden = true;
       if (this.#dialog.open) this.querySelector<HTMLInputElement>("input")?.focus();

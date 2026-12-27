@@ -41,7 +41,12 @@ const source = exampleSource(initial, "python", "cpu");
     <div class="runner-introduction">
       <h2 data-example-title>{initial.title}</h2>
       <p data-example-description><InlineText text={initial.description} /></p>
-      <p data-example-hint><InlineText text={initial.hint} /></p>
+      <div class="example-tip">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 14c0-3-3-3-3-7a6 6 0 0 1 12 0c0 4-3 4-3 7ZM8 17h4M8 7l2 2 2-2m-2 2v5" />
+        </svg>
+        <p data-example-hint><InlineText text={initial.hint} /></p>
+      </div>
     </div>
   </>}
   <div class:list={["runner-workspace", { "ink-surface": !compact }]}>

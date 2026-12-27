@@ -110,6 +110,7 @@ another version or the current checkout are not substituted.
 
 `scripts/publication.mjs` owns origin validation and shared image metadata.
 The Blog template supplies article type, author, date and its image override.
+Documentation share titles identify the release, including on aliases.
 With a public origin, it also emits `BlogPosting` JSON-LD from those same validated
 article fields and URLs. Calendar dates retain their precision; no publication
 time or author identity is invented. Serialized data cannot end its script tag.
@@ -226,6 +227,9 @@ difference between the button and tab heights or on a per-page offset.
 When text or available width requires it, the tools wrap to another row rather
 than covering or clipping a control.
 Desktop search shows its label and keyboard shortcut in an outlined control.
+Opening the dialog loads Pagefind and its themed styles together. The shell
+and loading message use the initial site stylesheet. A first match on the
+page's own title shares the root excerpt. Distinct section links stay visible.
 Closing search returns focus to the button or to the shortcut's original
 control, preserving a selection in the editor.
 The compact header keeps the accessible search icon and the same control size.
@@ -335,6 +339,10 @@ A hidden copy of the initial source measures its
 wrapped height at the current width and text spacing. Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
 controls in place. Playground continues to grow with the edited source.
+The example hint sits beside its description on wide screens. The keyboard
+hint matches the editor's Control+Enter and Command+Enter shortcuts. Each
+execution state selects one decorative icon next to the live status text.
+The progress indicator and example illustrations respect reduced motion.
 A decorative mesh is drawn at build time. The illustrated feature row follows the idle
 editor. Starting a run moves that row below the results so actual output and
 measurements follow the run controls. Reset restores the initial layout.

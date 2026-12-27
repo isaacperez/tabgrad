@@ -8,5 +8,5 @@
   <circle class="art-panel art-outline" cx="172" cy="166" r="10"/>
   <circle class="art-primary" cx="376" cy="64" r="12"/>
   <circle class="art-panel" cx="376" cy="64" r="4"/>
-  <path class="art-return" d="M392 64H408Q424 64 424 80V216Q424 232 408 232H188Q172 232 172 216V184M164 192L172 184L180 192"/>
+  <path class="art-return" pathLength="1" d="M392 64H408Q424 64 424 80V216Q424 232 408 232H188Q172 232 172 216V184M164 192L172 184L180 192"/>
 </svg>

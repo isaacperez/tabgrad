@@ -15,5 +15,5 @@
   <circle class="art-soft" cx="344" cy="132" r="26"/>
   <path class="art-arrow" d="M344 120V144M332 132H356"/>
   <path class="art-line" d="M370 132H392"/>
-  <g class="art-shadow"><rect class="art-primary" x="392" y="104" width="56" height="56" rx="12"/><circle class="art-highlight" cx="420" cy="132" r="8"/></g>
+  <g class="art-shadow art-result"><rect class="art-primary" x="392" y="104" width="56" height="56" rx="12"/><circle class="art-highlight" cx="420" cy="132" r="8"/></g>
 </svg>

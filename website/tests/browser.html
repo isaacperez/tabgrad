@@ -120,6 +120,11 @@ async function checkSponsorshipNavigation(frame) {
   return observations;
 }
 function checkResourceStrip(document, context) {
+  const runner = document.querySelector('[data-runner]');
+  const icon = runner.querySelector('.run-feedback svg[aria-hidden="true"]');
+  const visible = [...icon.children].filter(shape => document.defaultView.getComputedStyle(shape).display !== 'none');
+  assert(visible.length === 1 && visible[0].classList.contains(runner.dataset.state),
+    `a single decorative icon matches the announced run state: ${context}`);
   const scale = document.defaultView.devicePixelRatio;
   const cells = [...document.querySelectorAll('.resource-strip > div')];
   assert(cells.length === 3, `the summary retains its three labelled observations: ${context}`);
@@ -680,14 +685,23 @@ async function checkSearch(document, path) {
   win.console.warn = (...args) => { warnings.push(args.map(String).join(' ')); originalWarn.apply(win.console, args); };
   const dialog = document.querySelector('site-search dialog');
   try {
+    const searchRoot = dialog.querySelector('#starlight__search');
+    assert(!win.getComputedStyle(searchRoot).getPropertyValue('--pagefind-ui-primary'),
+      `the initial page defers the search stylesheet: ${path}`);
     document.querySelector('site-search [data-open-modal]').click();
     await until(() => document.querySelector('site-search input'), `search ready at ${path}`);
     const input = document.querySelector('site-search input');
+    const placeholder = win.getComputedStyle(input, '::placeholder');
+    assert(placeholder.opacity === '1' && contrastRatio(placeholder.color, win.getComputedStyle(input).backgroundColor) >= 4.5,
+      `the search prompt stays legible against its actual field: ${path}`);
     input.value = path.startsWith('/blog/') ? document.querySelector('.post-card[href="/blog/introducing-tabgrad/"] h2').textContent : 'matmul'; input.dispatchEvent(new win.Event('input', { bubbles: true }));
     await until(() => path.startsWith('/blog/')
       ? [...document.querySelectorAll('.pagefind-ui__result-link')].some(link => new URL(link.href).pathname === '/blog/introducing-tabgrad/')
       : document.querySelectorAll('.pagefind-ui__result-link').length > 0, `real results for the requested search at ${path}`);
     assert(workers.length > 0 && workers.every(worker => worker.messages > 0 && worker.errors === 0), `search uses its actual worker without an error: ${path}; ${JSON.stringify(workers)}`);
+    const more = dialog.querySelector('.pagefind-ui__button');
+    if (more) assert(more.getBoundingClientRect().height >= 44, `loading more results has a comfortable touch target: ${path}`);
+    assert(dialog.scrollWidth <= dialog.clientWidth, `search results fit inside the dialog: ${path}`);
     assert(!warnings.some(warning => /Pagefind|falling back|Worker failed/i.test(warning)), `search must not fall back to the main thread: ${path}; ${JSON.stringify(warnings)}`);
     searchChecks.push({ path, results: document.querySelectorAll('.pagefind-ui__result-link').length, workers });
   } finally {
