@@ -192,6 +192,13 @@ function checkHeader(document, context) {
     link.blur();
   }
 }
+function focusNavigationDestination(target) {
+  const doc = target.ownerDocument;
+  target.focus();
+  assert(doc.activeElement === target, `navigation destination accepts focus at ${doc.location.pathname}`);
+  // In an inactive Firefox window focus() updates activeElement without emitting focusin.
+  if (!doc.hasFocus()) target.dispatchEvent(new doc.defaultView.FocusEvent('focusin', { bubbles: true }));
+}
 async function checkNavigation(document, context) {
   const trigger = document.querySelector('.site-menu-toggle');
   const menu = document.getElementById('tabgrad-site-menu');
@@ -1716,12 +1723,6 @@ async function checkInteractive() {
     assert(mobileMenu.popoverTargetElement.matches(':popover-open'), 'larger type uses compact navigation');
     doc.documentElement.style.removeProperty('font-size');
     await until(() => !mobileMenu.popoverTargetElement.matches(':popover-open'), 'changing text size closes a hidden navigation');
-    function focusDestination(target) {
-      target.focus();
-      assert(doc.activeElement === target, `navigation destination accepts focus at ${path}`);
-      // In an inactive Firefox window focus() updates activeElement without emitting focusin.
-      if (!doc.hasFocus()) target.dispatchEvent(new doc.defaultView.FocusEvent('focusin', { bubbles: true }));
-    }
     for (const selector of ['.site-menu-toggle', ...(path === '/docs/' ? ['.docs-menu-toggle'] : [])]) {
       frame.style.width = '390px';
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1729,9 +1730,9 @@ async function checkInteractive() {
       const menu = trigger.popoverTargetElement;
       trigger.click();
       assert(menu.matches(':popover-open'), `navigation opens before resize: ${selector}`);
-      focusDestination(menu.querySelector('a'));
+      focusNavigationDestination(menu.querySelector('a'));
       assert(menu.matches(':popover-open'), 'focus can enter navigation');
-      focusDestination(doc.querySelector('.tabgrad-brand'));
+      focusNavigationDestination(doc.querySelector('.tabgrad-brand'));
       assert(!menu.matches(':popover-open') && doc.activeElement.matches('.tabgrad-brand'),
         `leaving ${selector} reveals the next focused destination at ${path}`);
       trigger.click();

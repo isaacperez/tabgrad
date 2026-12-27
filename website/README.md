@@ -234,8 +234,8 @@ uses native auto-popovers, as does Starlight's documentation index: the browser
 owns keyboard dismissal, outside clicks and focus return. The site menu and
 documentation index use distinct labelled controls and cannot stay open over
 each other. A stable scrollbar gutter keeps the header in place when the index
-locks page scrolling. A menu closes when its trigger becomes hidden or keyboard
-focus leaves the menu and its trigger.
+locks page scrolling. A menu closes when its trigger becomes hidden or another
+page control outside the menu and its trigger receives focus.
 The footer groups exploration and project links. The footer and documentation
 overview choose their columns from the space left by the sidebar.
 Package versions belong to
