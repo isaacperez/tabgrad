@@ -35,7 +35,8 @@ const source = exampleSource(initial, "python", "cpu");
         // Match the responsive layout before the cards can paint, even on a slow module load.
         {
           const chooser = document.currentScript.parentElement;
-          chooser.open = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim() !== "compact";
+          chooser.dataset.exampleChooser = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim();
+          chooser.open = chooser.dataset.exampleChooser !== "compact";
         }
       </script>
       <aside class="example-picker" aria-label="Choose an example">

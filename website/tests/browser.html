@@ -1094,6 +1094,7 @@ async function checkInitialChooser() {
   // Hold back deferred modules to observe the built layout before the editor starts.
   const html = await (await fetch('/playground/')).text();
   const page = new DOMParser().parseFromString(html, 'text/html');
+  const sources = [...page.querySelectorAll('script[type="module"][src]')].map(script => script.src);
   for (const script of page.querySelectorAll('script[type="module"]')) script.remove();
   for (const width of [390, 1280]) {
     const probe = document.createElement('iframe');
@@ -1108,6 +1109,20 @@ async function checkInitialChooser() {
     const height = chooser.querySelector(visible).getBoundingClientRect().height;
     assert(height > 0 && Math.abs(chooser.getBoundingClientRect().height - height) < 1,
       `only ${visible} occupies space before editor startup at ${width}px`);
+    if (width === 390) {
+      chooser.querySelector('summary').click();
+      const choice = chooser.querySelector('[data-example]');
+      choice.focus();
+      for (const src of sources) {
+        const script = probe.contentDocument.createElement('script');
+        script.type = 'module';
+        script.src = src;
+        probe.contentDocument.body.append(script);
+      }
+      await until(() => !probe.contentDocument.querySelector('[data-run]').disabled, 'delayed editor startup');
+      assert(chooser.open && probe.contentDocument.activeElement === choice,
+        'editor startup preserves an example chooser opened and focused during loading');
+    }
     probe.remove();
   }
 }

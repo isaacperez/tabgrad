@@ -318,7 +318,9 @@ code workspace and release panel. The shared runner frame separates its toolbar,
 editable source, output and supporting information. Example choices remain
 ordinary buttons at every width. Before the cards can paint, the Playground
 reads the same CSS layout mode used on resize to open the chooser on wide
-screens and collapse it on narrow ones. The native textarea owns the source and selection.
+screens and collapse it on narrow ones. The editor preserves the visitor's
+choice and focus on startup when the layout mode hasn't changed.
+The native textarea owns the source and selection.
 It requests no automatic correction or capitalization from mobile keyboards.
 The syntax layer follows changes in the textarea's size even when the window
 does not resize.

@@ -7,14 +7,15 @@ import SplitSection from "../components/SplitSection.astro";
 import NextStep from "../components/NextStep.astro";
 import IntegrationMap from "../components/IntegrationMap.astro";
 import IntegrationSource from "../components/IntegrationSource.astro";
-import "../styles/start.css";
+import startStyles from "../styles/start.css?inline";
 import { integrationFiles } from "../../scripts/integration-files.mjs";
 import data from "../../.generated/site-data.json";
 const [javascriptFile] = integrationFiles(data);
 const description =
   "Add Tabgrad to your website and run Python or JavaScript on your visitors’ devices.";
 ---
-<StarlightPage frontmatter={{ title: "Get started", description, template: "splash", editUrl: false }}>
+<StarlightPage frontmatter={{ title: "Get started", description, template: "splash", editUrl: false,
+  head: [{ tag: "style", content: startStyles }] }}>
   <div class="not-content marketing">
     <PageIntro title="Get started" accent="with Tabgrad" description={description}>
       <nav class="project-actions" aria-label="Choose an integration example">

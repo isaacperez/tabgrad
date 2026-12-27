@@ -43,7 +43,6 @@ class Runner {
   private errorSummary: HTMLParagraphElement;
   private errorDetails: HTMLPreElement;
   private errorDisclosure: HTMLDetailsElement;
-  private pickerCompact: boolean | null = null;
 
   constructor(private root: HTMLElement) {
     const initial = catalog[0];
@@ -182,12 +181,10 @@ class Runner {
           this.example = example;
           this.render();
         }
-        if (this.pickerCompact) {
-          const chooser = button.closest("details");
-          if (chooser) {
-            chooser.open = false;
-            required(chooser, "summary", HTMLElement).focus();
-          }
+        const chooser = button.closest("details");
+        if (chooser?.dataset.exampleChooser === "compact") {
+          chooser.open = false;
+          required(chooser, "summary", HTMLElement).focus();
         }
       });
     }
@@ -247,9 +244,11 @@ class Runner {
     const chooser = this.root.querySelector<HTMLDetailsElement>("[data-example-chooser]");
     if (!chooser) return;
     const summary = required(chooser, "summary", HTMLElement);
-    const compact = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim() === "compact";
-    if (compact === this.pickerCompact) return;
-    this.pickerCompact = compact;
+    const mode = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim();
+    // The native disclosure may already have been opened before this module loaded.
+    if (mode === chooser.dataset.exampleChooser) return;
+    chooser.dataset.exampleChooser = mode;
+    const compact = mode === "compact";
     const hadFocus = chooser.contains(document.activeElement);
     chooser.open = !compact;
     if (hadFocus) {
