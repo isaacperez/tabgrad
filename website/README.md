@@ -317,8 +317,10 @@ retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
 Home puts the complete editable catalogue example immediately below the
 actions on narrow screens. Its compact toolbar keeps the first lines of
-code in view at 320 × 640. Copy feedback replaces the editing hint directly
-under the toolbar, keeping it visible beside the action on narrow screens.
+code in view at 320 × 640. In the single-column opening, a Run controls
+shortcut above the code centers and focuses the available action without
+starting or stopping a program. It stays available alongside Copy feedback,
+which replaces the editing hint directly under the toolbar.
 Editor tools keep their labels at every width and add icons when the toolbar
 has room. When the device and action groups stack, both rows use the full
 available width.
@@ -364,6 +366,9 @@ without changing enabled states or execution lifetimes.
 On Home the status appears below both groups so longer messages cannot move
 Run or Stop during execution. Narrow controls reserve two lines for the Stop
 confirmation and allow longer notices to wrap.
+One polite, atomic status announces the outcome, distinguishing a completed
+run with output from one that printed nothing. It does not read each write
+aloud. Run and Stop identify the focusable output region they control.
 
 Home's illustrated use cases have a full-width section boundary and heading
 before the card grid. The three cards share a row from 48rem and stack below
@@ -464,7 +469,11 @@ the source in the single-column layout. Home places the editor above the run
 controls. In both layouts the output follows the controls in keyboard order.
 Home keeps real resource observations in its output panel. Playground places
 them after the workspace.
-Execution does not scroll the page or move focus. `presets.ts` adds visible device declarations only to curated programs;
+Execution does not scroll the page. If Run or Stop has focus when it becomes
+disabled, focus stays on the action group. Tab reaches the available action
+without a held key activating it. Otherwise focus stays where the visitor left
+it, including the editor selection when using Ctrl+Enter or Command+Enter.
+`presets.ts` adds visible device declarations only to curated programs;
 `gpu-lease.ts` owns the page's managed Python GPU service. `RunSummary` renders
 validated public observations through the same ink, spacing and type roles on
 Home and Playground. There are no utilisation estimates or private API reads.

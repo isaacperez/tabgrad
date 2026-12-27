@@ -1,3 +1,9 @@
+---
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+---
 <div class="run-controls">
   <div class="execution-options">
     <span class="execution-label">Run on</span>
@@ -6,14 +12,16 @@
       <button type="button" data-run-device="webgpu" aria-pressed="false">GPU</button>
     </div>
   </div>
-  <div class="run-actions">
-    <button class="button primary" type="button" aria-label="Run code" data-run disabled>
+  <div class="run-actions" role="group" aria-label="Run controls" tabindex="-1">
+    <button class="button primary" type="button" aria-label="Run code" aria-controls={`${id}-output`} data-run disabled>
       Run
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
         <path d="M2.5 2a1 1 0 0 1 1.5-.86l8.4 5a1 1 0 0 1 0 1.72l-8.4 5a1 1 0 0 1-1.5-.86Z" />
       </svg>
     </button>
-    <button class="button secondary" type="button" data-stop disabled>Stop</button>
+    <button class="button secondary" type="button" aria-controls={`${id}-output`} data-stop disabled>Stop</button>
   </div>
-  <p class="run-status" role="status" aria-live="polite">Preparing the example…</p>
+  <p class="run-feedback" role="status" aria-live="polite" aria-atomic="true">
+    <span class="run-status">Preparing the example…</span><span data-output-notice></span>
+  </p>
 </div>

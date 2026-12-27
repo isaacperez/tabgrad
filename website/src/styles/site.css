@@ -131,8 +131,8 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .marketing button, .marketing select, .marketing textarea { font: inherit; }
 .marketing button { cursor: pointer; }
 .marketing button:disabled { cursor: default; opacity: 0.5; }
-.marketing .hero { display: grid; position: relative; isolation: isolate; grid-template-columns: minmax(0, 1fr); column-gap: var(--tg-space-8); padding: var(--tg-space-2) 0 var(--tg-space-6); }
-.hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); justify-items: start; min-width: 0; align-self: center; margin-bottom: var(--tg-space-6); overflow-wrap: anywhere; }
+.marketing .hero { display: grid; position: relative; isolation: isolate; grid-template-columns: minmax(0, 1fr); column-gap: var(--tg-space-8); padding-bottom: var(--tg-space-6); }
+.hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); justify-items: start; min-width: 0; align-self: center; margin-bottom: var(--tg-space-4); overflow-wrap: anywhere; }
 .marketing .hero-copy p { margin: 0; }
 .hero-scope, .hero-scope a { max-width: 100%; }
 .hero-description { font-size: var(--tg-text-lead); line-height: 1.55; letter-spacing: -.015em; max-width: 37ch; text-wrap: balance; }
@@ -257,11 +257,11 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 }
 .marketing .editor-feedback { margin: var(--tg-space-2) var(--tg-runner-gutter) 0; color: var(--muted); font-size: var(--tg-text-interface); }
 .marketing .copy-editor { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: var(--tg-radius-sm); min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); font-size: var(--tg-text-interface); }
-.run-actions { display: flex; flex-wrap: wrap; gap: var(--tg-space-3); align-items: center; }
+.run-actions { display: flex; flex-wrap: wrap; gap: var(--tg-space-3); align-items: center; border-radius: var(--tg-radius-md); }
 .marketing .text-button { border: 0; background: none; min-height: var(--tg-control-size); font-size: var(--tg-text-interface); color: var(--muted); padding: var(--tg-space-2) 0; }
 .live-runner .runner-toolbar { border-bottom: 1px solid var(--line); }
 .live-runner .run-controls { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--tg-space-4); padding: var(--tg-space-4) var(--tg-runner-gutter); }
-.live-runner .run-status { grid-column: 1 / -1; margin: 0; font-size: var(--tg-text-interface); }
+.live-runner .run-feedback { grid-column: 1 / -1; margin: 0; font-size: var(--tg-text-interface); }
 .marketing .run-provenance { margin: 0; padding: 0 var(--tg-runner-gutter) var(--tg-space-4); font-size: var(--tg-text-interface); color: var(--accent-text); }
 .runner-footer { padding: var(--tg-space-4) var(--tg-runner-gutter); border-top: 1px solid var(--line); }
 .syntax-editor { position: relative; border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); }
@@ -318,29 +318,32 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
    measurements and footer use the full width of the same grid. */
 .hero .compact-runner, .compact-runner .runner-workspace { display: contents; }
 .compact-runner .runner-toolbar { min-width: 0; align-self: end; border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--paper); box-shadow: 0 18px 40px -12px #23175340, 0 4px 10px #1a12471a; }
-.compact-runner :is(.editor-hint, .editor-feedback) { margin: var(--tg-space-2) var(--tg-runner-gutter) 0; font-size: var(--tg-text-interface); line-height: 1.5; }
+.compact-runner .editor-guidance { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--tg-space-2); padding: 0 var(--tg-runner-gutter) var(--tg-space-2); }
+.compact-runner :is(.editor-hint, .editor-feedback) { flex: 1 1 7rem; margin: 0; font-size: var(--tg-text-interface); line-height: 1.5; overflow-wrap: anywhere; }
 .compact-runner .editor-feedback { color: var(--ink); }
-.editor-feedback:not([hidden]) + .editor-hint { display: none; }
+.editor-feedback:not([hidden]) + .editor-hint, .editor-hint span { display: none; }
+.editor-guidance button { display: inline-flex; align-items: center; gap: var(--tg-space-1); min-height: var(--tg-control-size); border: 0; padding: 0; background: none; color: var(--violet); font-size: var(--tg-text-interface); font-weight: 600; }
+.editor-guidance svg { flex: none; }
 .compact-runner :is(.code-top, .editor-tools, .run-actions) { gap: var(--tg-space-2); }
 .compact-runner .code-tabs { gap: var(--tg-space-3); }
 .compact-runner .copy-editor { padding-inline: var(--tg-space-2); }
-.compact-runner .runner-input { padding-block: var(--tg-space-2) var(--tg-space-4); }
+.compact-runner .runner-input { padding-block: 0 var(--tg-space-4); }
 .compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { line-height: 1.4; }
 .compact-runner .editor-measure { --line-digits: 2ch; visibility: hidden; }
 .compact-runner .run-editor { position: absolute; inset: 0; height: 100%; overflow-y: auto; }
 .compact-runner .run-controls { container: run-controls / inline-size; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--tg-space-2); padding-block: var(--tg-space-3); border-top: 1px solid var(--line); }
 .compact-runner .execution-label { display: none; }
 .compact-runner .run-actions .button { padding-inline: var(--tg-space-3); }
-.compact-runner .run-status { flex-basis: 100%; display: flex; align-items: center; gap: var(--tg-space-2); line-height: 1.5; overflow-wrap: anywhere; }
-.compact-runner .run-status::before { content: ""; flex: none; width: var(--tg-space-2); aspect-ratio: 1; border-radius: 50%; background: var(--violet); }
-.compact-runner[data-state="error"] .run-status::before { background: var(--error); }
+.compact-runner .run-feedback { flex-basis: 100%; align-content: center; padding-inline-start: var(--tg-space-4); line-height: 1.5; overflow-wrap: anywhere; }
+.compact-runner .run-feedback::before { content: ""; display: inline-block; vertical-align: middle; margin-inline: calc(-1 * var(--tg-space-4)) var(--tg-space-2); width: var(--tg-space-2); aspect-ratio: 1; border-radius: 50%; background: var(--violet); }
+.compact-runner[data-state="error"] .run-feedback::before { background: var(--error); }
 @container run-controls (width < 18rem) {
   .compact-runner :is(.execution-options, .device-choice, .run-actions) { width: 100%; }
   .compact-runner :is(.device-choice, .run-actions) button { flex: 1 1 0; }
 }
 /* Allow for the longer Stop confirmation before it wraps onto a second line. */
 @container run-controls (width < 24rem) {
-  .compact-runner .run-status { min-block-size: 2lh; }
+  .compact-runner .run-feedback { min-block-size: 2lh; }
 }
 .compact-runner .runner-body { grid-column: 1 / -1; grid-template-areas: "result"; container: home-output / inline-size; }
 .compact-runner .runner-result { border: 0; padding-block: var(--tg-space-4) var(--tg-space-2); }
@@ -416,6 +419,10 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
   .hero-actions { width: min(100%, var(--tg-intro-measure)); }
 }
 @media (min-width: 48rem) {
+  /* A resize must not hide the shortcut while it has keyboard focus. */
+  .compact-runner .editor-guidance:not(:focus-within) { padding-top: var(--tg-space-2); }
+  .editor-guidance:not(:focus-within) .editor-hint span { display: inline; }
+  .editor-guidance button:not(:focus) { display: none; }
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }
   .hero-copy { gap: var(--tg-space-6); margin-bottom: 0; }
   .hero-mesh { grid-row: 1 / 2; }
@@ -492,7 +499,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .tabgrad-header-actions button[data-open-modal]:is(:hover, :focus-visible) > span,
 .link-card:is(:hover, :focus-visible) [data-link-title] { text-decoration-line: underline; }
 :is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content, site-search, .documentation-version-picker) :is(a, button, input, select, textarea, summary):focus-visible,
-.docs-menu-toggle:focus-visible, .diagram-viewport:focus-visible, .table-viewport:focus-visible, .run-console:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--tg-focus-offset, var(--tg-space-1)); }
+.docs-menu-toggle:focus-visible, .diagram-viewport:focus-visible, .table-viewport:focus-visible, .run-console:focus-visible, .run-actions:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--tg-focus-offset, var(--tg-space-1)); }
 
 /* Repository documentation keeps Markdown content and its original anchors. */
 .table-viewport { container-type: inline-size; inline-size: 100%; overflow: auto; margin-block: var(--tg-space-4); }

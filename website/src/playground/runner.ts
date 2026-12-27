@@ -29,7 +29,9 @@ class Runner {
   private editor: HTMLTextAreaElement;
   private syntax: SyntaxEditor;
   private output: HTMLPreElement;
-  private status: HTMLParagraphElement;
+  private status: HTMLSpanElement;
+  private outputNotice: HTMLSpanElement;
+  private actions: HTMLDivElement;
   private runButton: HTMLButtonElement;
   private stopButton: HTMLButtonElement;
   private restoreButton: HTMLButtonElement;
@@ -54,7 +56,9 @@ class Runner {
       required(root, "[data-syntax-notice]", HTMLParagraphElement),
     );
     this.output = required(root, ".run-output", HTMLPreElement);
-    this.status = required(root, ".run-status", HTMLParagraphElement);
+    this.status = required(root, ".run-status", HTMLSpanElement);
+    this.outputNotice = required(root, "[data-output-notice]", HTMLSpanElement);
+    this.actions = required(root, ".run-actions", HTMLDivElement);
     this.details = required(root, ".run-details", HTMLParagraphElement);
     this.provenance = required(root, "[data-run-provenance]", HTMLParagraphElement);
     this.editorFeedback = required(root, "[data-editor-feedback]", HTMLParagraphElement);
@@ -103,6 +107,15 @@ class Runner {
   }
 
   private bind(): void {
+    this.root.querySelector("[data-jump-run]")?.addEventListener("click", () => {
+      const target = this.actions.querySelector<HTMLButtonElement>("button:enabled") ?? this.actions;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center" });
+    });
+    // Holding Enter on the shortcut must not also run or stop the program.
+    this.actions.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.repeat) event.preventDefault();
+    });
     this.runButton.addEventListener("click", () => {
       void this.run();
     });
@@ -218,6 +231,7 @@ class Runner {
           );
         } catch {
           event.preventDefault();
+          this.outputNotice.textContent = "";
           this.status.textContent =
             "Edits could not transfer. Copy the code, then open Playground from the navigation.";
         }
@@ -250,9 +264,12 @@ class Runner {
     }
   }
 
-  private setBusy(busy: boolean): void {
+  private setBusy(busy: boolean, keepFocus = true): void {
     this.busy = busy;
     this.root.dataset.busy = String(busy);
+    // A natively disabled button drops focus back to the page.
+    if (keepFocus && document.activeElement === (busy ? this.runButton : this.stopButton))
+      this.actions.focus({ preventScroll: true });
     this.runButton.disabled = busy;
     this.stopButton.disabled = !busy;
     this.restoreButton.disabled = busy;
@@ -329,6 +346,7 @@ class Runner {
     this.editorFeedback.textContent = "";
     this.editorFeedback.hidden = true;
     this.output.textContent = "";
+    this.outputNotice.textContent = "";
     this.details.textContent = "";
     this.executedSource = null;
     this.provenance.hidden = true;
@@ -345,7 +363,7 @@ class Runner {
     this.failure.hidden = false;
   }
 
-  private retire(): void {
+  private retire(keepFocus = true): void {
     if (this.port) {
       this.port.onmessage = null;
       this.port.onmessageerror = null;
@@ -358,7 +376,7 @@ class Runner {
       this.worker.terminate();
       this.worker = null;
     }
-    this.setBusy(false);
+    this.setBusy(false, keepFocus);
   }
 
   private stop(announce = true): void {
@@ -366,7 +384,7 @@ class Runner {
     const generation = ++this.generation;
     const lease = this.lease;
     this.lease = null;
-    this.retire();
+    this.retire(announce);
     this.root.dataset.state = "stopped";
     this.summary.finish("stopped", performance.now() - this.started);
     this.details.textContent =
@@ -436,6 +454,8 @@ class Runner {
     this.summary.finish(failure === null ? "complete" : "error", performance.now() - this.started);
     this.status.textContent =
       failure === null ? "Finished." : "Could not finish. Check the output.";
+    if (failure === null)
+      this.outputNotice.textContent = this.output.hasChildNodes() ? " Output ready." : " No output.";
     this.details.textContent =
       failure === null
         ? ""

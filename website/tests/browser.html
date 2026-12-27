@@ -273,6 +273,11 @@ function checkRunControls(document, context) {
     const toolbar = runner.querySelector('.code-top').getBoundingClientRect();
     const settings = runner.querySelector('.execution-options').getBoundingClientRect();
     const actions = runner.querySelector('.run-actions').getBoundingClientRect();
+    const output = runner.querySelector('.run-console');
+    assert([...runner.querySelectorAll('.run-actions button')].every(button => document.getElementById(button.getAttribute('aria-controls')) === output),
+      `the actions identify their own output region: ${context}`);
+    assert(runner.querySelector('textarea').getAttribute('aria-keyshortcuts') === 'Control+Enter Meta+Enter',
+      `the editor exposes both execution shortcuts: ${context}`);
     assert(settings.top >= toolbar.bottom && actions.top >= toolbar.bottom, `execution controls have their own row below editor tools: ${context}`);
     const overlap = settings.left < actions.right && settings.right > actions.left && settings.top < actions.bottom && settings.bottom > actions.top;
     assert(!overlap, `device settings and run actions retain distinct space: ${context}`);
@@ -420,6 +425,14 @@ async function checkCompactCopy(document) {
       assert(feedback.getBoundingClientRect().height > 0 && compactControlPositions(runner) === positions
         && input.getBoundingClientRect().top === top, 'Copy feedback leaves the Home editor and controls in place');
       assert(feedback.getBoundingClientRect().bottom <= top, 'Home Copy feedback stays next to the tools above the source');
+      input.focus({ preventScroll: true });
+      if (input.matches(':focus-visible')) {
+        const style = document.defaultView.getComputedStyle(input);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        assert(feedback.getBoundingClientRect().bottom + ring <= top, 'the editor focus outline leaves Copy feedback legible');
+      }
+      assert(runner.querySelector('[data-jump-run]').getBoundingClientRect().height >= 44,
+        'the mobile shortcut is still available after Copy succeeds or fails');
     }
   } finally { clipboard.writeText = original; }
 }
@@ -450,6 +463,19 @@ async function checkCompactRunStates(frame, preset) {
   await checkCompactCopy(document);
   const positions = compactControlPositions(runner);
   const controlHeight = runner.querySelector('.run-controls').clientHeight;
+  const actions = runner.querySelector('.run-actions');
+  const jump = runner.querySelector('[data-jump-run]');
+  jump.focus();
+  frame.style.width = '1280px';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(document.activeElement === jump && jump.getClientRects().length, 'resizing keeps the focused shortcut available');
+  input.focus();
+  assert(!jump.getClientRects().length, 'the wide layout retires the mobile shortcut when focus leaves');
+  frame.style.width = '390px';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const announcement = runner.querySelector('.run-controls [role="status"]');
+  assert(announcement.getAttribute('aria-live') === 'polite' && announcement.getAttribute('aria-atomic') === 'true',
+    'one polite status announces the whole outcome without streaming console text');
   for (const scenario of [
     { state: 'complete', source: preset },
     { state: 'error', source: preset + '\nthrow new Error("compact failure");' },
@@ -457,15 +483,33 @@ async function checkCompactRunStates(frame, preset) {
   ]) {
     input.value = scenario.source;
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    const address = document.location.href;
+    jump.focus();
+    jump.click();
+    assert(document.activeElement === run && input.value === scenario.source && document.location.href === address
+      && runner.dataset.state === 'idle', 'jumping to Run preserves the draft and address without starting a run');
+    assert(!run.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', {
+      key: 'Enter', repeat: true, cancelable: true, bubbles: true,
+    })), 'holding Enter on the shortcut cannot activate the newly focused action');
+    const scroll = document.defaultView.scrollY;
     run.click();
+    assert(document.activeElement === actions && actions.tabIndex === -1 && document.defaultView.scrollY === scroll,
+      'disabling the focused Run keeps focus on its actions without scrolling or activating Stop');
     assert(runner.dataset.state !== 'idle' && result.getClientRects().length, 'starting a compact run keeps its full result and measurement panel visible');
     assert(compactControlPositions(runner) === positions, 'starting a run keeps the Home device and action buttons in place');
     if (scenario.state === 'stopped') {
       await until(() => output.textContent.includes('compact pending'), 'compact pending output');
       assert(compactControlPositions(runner) === positions, 'Stop stays in place during execution');
-      runner.querySelector('[data-stop]').click();
+      jump.click();
+      const stop = runner.querySelector('[data-stop]');
+      assert(document.activeElement === stop && !stop.disabled, 'the same jump reaches Stop without stopping the pending program');
+      stop.click();
+      assert(document.activeElement === actions, 'stopping retains focus on the actions');
     }
     await until(() => !run.disabled, `compact ${scenario.state} settled`);
+    const message = { complete: 'Output ready.', error: 'Check the output.', stopped: 'Stopped.' }[scenario.state];
+    assert(announcement.textContent.includes(message) && !announcement.textContent.includes('[-2,4]'),
+      `the ${scenario.state} outcome is announced without reading the whole program output`);
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
     assert(compactControlPositions(runner) === positions, `Home controls stay in place after ${scenario.state}`);
     assert(runner.querySelector('.run-controls').clientHeight === controlHeight,
@@ -485,8 +529,14 @@ async function checkCompactRunStates(frame, preset) {
   }
   input.value = 'const silent = 1;';
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  run.click();
+  input.focus();
+  input.setSelectionRange(1, 4);
+  input.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
   await until(() => runner.dataset.state === 'complete', 'silent program completion');
+  assert(document.activeElement === input && input.selectionStart === 1 && input.selectionEnd === 4,
+    'the execution shortcut keeps focus and selection in the editor');
+  assert(announcement.textContent.includes('No output.') && !announcement.textContent.includes('Output ready.'),
+    'successful silent runs announce the absence of output');
   assert(output.textContent === '' && document.defaultView.getComputedStyle(output, '::before').content.includes('No output'),
     'a silent program has a visible explanation without fabricated output');
   checkResultPlacement(document, 'silent completion');
@@ -967,8 +1017,10 @@ async function checkBusyChooserFocus(frame) {
   document.querySelector('[data-run-language="javascript"]').click();
   source.value = 'await new Promise(() => {});';
   source.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  run.focus();
   run.click();
   await until(() => run.disabled && !stop.disabled, 'controlled pending program is busy');
+  assert(document.activeElement === document.querySelector('.run-actions'), 'Playground retains keyboard focus when Run becomes unavailable');
   frame.style.width = '390px';
   await until(() => !chooser.open, 'busy chooser enters compact layout');
   summary.focus();
@@ -992,6 +1044,7 @@ async function checkBusyChooserFocus(frame) {
   stop.disabled = false;
   stop.click();
   await until(() => !run.disabled, 'controlled pending program is stopped');
+  assert(document.activeElement === document.querySelector('.run-console'), 'stopping leaves an independently focused console alone');
   document.querySelector('[data-restore]').click();
   document.querySelector('[data-run-language="python"]').click();
   frame.style.width = initialWidth;
@@ -1391,6 +1444,8 @@ async function checkInteractive() {
         if (bounds.width) assert(bounds.height >= 44, `grouped actions share the comfortable control size: ${path} at ${width}px`);
       }
       if (path === '/') {
+        // Check the opening viewport, independently of focus and scroll from the execution cases.
+        frame.contentWindow.scrollTo(0, 0);
         const actions = [...document.querySelectorAll('.hero-actions > a')].map(a => a.getBoundingClientRect());
         const group = frame.contentWindow.getComputedStyle(document.querySelector('.hero-actions'));
         const stacked = actions[1].top >= actions[0].bottom;
@@ -1413,6 +1468,11 @@ async function checkInteractive() {
         const sourceTop = source.getBoundingClientRect().top + frame.contentWindow.scrollY;
         const lineHeight = parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight);
         const firstLines = sourceTop + 3 * lineHeight;
+        const jump = document.querySelector('[data-jump-run]').getBoundingClientRect();
+        if (width === 320 || width === 390) assert(frame.contentWindow.scrollY === 0 && jump.height >= 44 && jump.top >= 0
+          && jump.bottom <= Math.min(sourceTop, width === 320 ? 640 : 844),
+          `the touch target is above the editor in the first viewport at ${width}px: ${JSON.stringify({ jump, sourceTop, scroll: frame.contentWindow.scrollY })}`);
+        if (width >= 768) assert(!jump.height, 'the two-column opening keeps its editing hint without the mobile shortcut');
         if (width === 320) assert(sourceTop + 2 * lineHeight <= 640, 'the first two lines of code are visible at 320 × 640');
         if (width === 390) assert(copy.bottom <= panel.top && firstLines <= 844, 'mobile visitors see editable code below the actions on arrival');
         if (width >= 768) assert(copy.right <= panel.left && copy.bottom > panel.top && copy.top < panel.bottom,

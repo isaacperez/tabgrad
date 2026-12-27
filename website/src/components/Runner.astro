@@ -82,10 +82,18 @@ const source = exampleSource(initial, "python", "cpu");
           </button>
         </div>
       </div>
-      <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
-      {compact && <p class="editor-hint">Edit the code, then press Run.</p>}
+      <div class="editor-guidance">
+        <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
+        {compact && <p class="editor-hint">Edit the code<span>, then press Run.</span></p>}
+        {compact && <button type="button" data-jump-run aria-label="Jump to Run controls">
+          Run controls
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 2v9m-4-4 4 4 4-4M3 14h10" />
+          </svg>
+        </button>}
+      </div>
       {compact && <RunnerInput {id} {source} {compact} />}
-      <RunControls />
+      <RunControls {id} />
       <p class="run-provenance" data-run-provenance role="status" hidden>Code changed. Output and measurements are from the previous run.</p>
     </div>
     <div class="runner-body">
