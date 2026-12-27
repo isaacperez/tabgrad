@@ -194,8 +194,9 @@ Spacing follows a short quarter-rem scale; corner radii and comfortable control
 sizes are shared. Measures in `ch` constrain introductions and prose. These are
 explicit design choices, not values mandated by an accessibility standard.
 Grouped actions share a minimum interaction size. Home pairs the primary
-Playground action with Get started, wrapping when space runs out. The version
-above the headline links to compatibility for the same runtime as the example.
+Playground action with Get started. When the actions wrap, each fills the
+width of the introduction. The version above the headline links to
+compatibility for the same runtime as the example.
 The brand link owns the home destination in the shared header.
 The brand violet is used for large display text and decoration; small accent
 text and links use the theme's contrasting text accent. The secondary theme
@@ -306,7 +307,8 @@ Static code titles and source share the `codePaddingInline` setting in
 retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
 Home puts the complete editable catalogue example immediately below the
-actions on narrow screens. A hidden copy of the initial source measures its
+actions on narrow screens. Its compact toolbar keeps the first lines of
+code in view at 320 × 640. A hidden copy of the initial source measures its
 wrapped height at the current width and text spacing. Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
 controls in place. Playground continues to grow with the edited source.
@@ -339,10 +341,13 @@ the labelled device selector and separate Run/Stop actions below it. Segmented
 device choices select a setting; language tabs and text links keep their own
 roles. These groups wrap intrinsically with the shared control size and spacing,
 without changing enabled states or execution lifetimes.
+On Home the status appears below both groups so longer messages cannot move
+Run or Stop during execution. Narrow controls reserve two lines for the Stop
+confirmation and allow longer notices to wrap.
 
 Home's illustrated use cases have a full-width section boundary and heading
-before the card grid. The gallery uses one, two or three columns at the existing
-breakpoints; equal canvas proportions and shared card painting keep the original
+before the card grid. The three cards share a row from 48rem and stack below
+that width. Equal canvas proportions and shared card painting keep the original
 drawings together visually. Subgrid aligns the artwork, headings, descriptions
 and actions within each row while text keeps its natural height. The quadratic drawing shares
 the family's optical width while keeping its curve, points and tangent coherent.

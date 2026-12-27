@@ -259,6 +259,10 @@ function checkRunControls(document, context) {
     assert(settings.top >= toolbar.bottom && actions.top >= toolbar.bottom, `execution controls have their own row below editor tools: ${context}`);
     const overlap = settings.left < actions.right && settings.right > actions.left && settings.top < actions.bottom && settings.bottom > actions.top;
     assert(!overlap, `device settings and run actions retain distinct space: ${context}`);
+    if (runner.classList.contains('compact-runner')) {
+      const status = runner.querySelector('.run-status').getBoundingClientRect();
+      assert(status.top >= Math.max(settings.bottom, actions.bottom), `Home status has its own line below the controls: ${context}`);
+    }
     assert(runner.querySelector('.editor-tools [data-restore]'), `Reset belongs to the editor tools: ${context}`);
   }
 }
@@ -356,6 +360,15 @@ async function checkCompactDrafts(frame) {
   frame.style.width = savedWidth;
 }
 
+function compactControlPositions(runner) {
+  const view = runner.ownerDocument.defaultView;
+  const positions = [...runner.querySelectorAll('.run-controls button')].map(button => {
+    const box = button.getBoundingClientRect();
+    return [paintedPixel(view.devicePixelRatio, box.left), paintedPixel(view.devicePixelRatio, box.top + view.scrollY)];
+  });
+  return JSON.stringify(positions);
+}
+
 async function checkCompactRunStates(frame, preset) {
   const savedWidth = frame.style.width;
   const document = frame.contentDocument;
@@ -370,6 +383,8 @@ async function checkCompactRunStates(frame, preset) {
   runner.querySelector('[data-run-language="javascript"]').click();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   checkResultPlacement(document, 'compact initial state');
+  const positions = compactControlPositions(runner);
+  const controlHeight = runner.querySelector('.run-controls').clientHeight;
   for (const scenario of [
     { state: 'complete', source: preset },
     { state: 'error', source: preset + '\nthrow new Error("compact failure");' },
@@ -379,12 +394,17 @@ async function checkCompactRunStates(frame, preset) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     run.click();
     assert(runner.dataset.state !== 'idle' && result.getClientRects().length, 'starting a compact run keeps its full result and measurement panel visible');
+    assert(compactControlPositions(runner) === positions, 'starting a run keeps the Home device and action buttons in place');
     if (scenario.state === 'stopped') {
       await until(() => output.textContent.includes('compact pending'), 'compact pending output');
+      assert(compactControlPositions(runner) === positions, 'Stop stays in place during execution');
       runner.querySelector('[data-stop]').click();
     }
     await until(() => !run.disabled, `compact ${scenario.state} settled`);
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
+    assert(compactControlPositions(runner) === positions, `Home controls stay in place after ${scenario.state}`);
+    assert(runner.querySelector('.run-controls').clientHeight === controlHeight,
+      `the ${scenario.state} message fits without moving the Home output`);
     assert(runner.querySelector('[data-run-summary]') === summary && summary.getClientRects().length, 'all compact run states retain the same complete measurement component');
     if (scenario.state !== 'stopped') {
       assert(output.textContent.includes('[-2,4]'), 'success and failure preserve the actual computed compact output');
@@ -772,6 +792,8 @@ function checkUseCaseCards(document, context) {
     const top = paintedPixel(scale, card.getBoundingClientRect().top);
     const row = rows.get(top) ?? []; row.push(card); rows.set(top, row);
   }
+  if (cards.length && document.defaultView.innerWidth >= 768)
+    assert(rows.size === 1, `all three Home use cases share one row: ${context}`);
   for (const row of rows.values()) {
     const boxes = row.map(card => card.getBoundingClientRect());
     const widths = boxes.map(box => paintedPixel(scale, box.width));
@@ -1288,10 +1310,20 @@ async function checkInteractive() {
         const mesh = document.querySelector('.hero-mesh').getBoundingClientRect();
         const features = document.querySelector('.hero-features').getBoundingClientRect();
         const scale = frame.contentWindow.devicePixelRatio;
+        if (stacked) assert(actions.every(action => paintedPixel(scale, action.width) === paintedPixel(scale, copy.width)),
+          `stacked Home actions span the introduction at ${width}px`);
+        if (width >= 390) {
+          const cpu = document.querySelector('[data-run-device="cpu"]').getBoundingClientRect();
+          const run = document.querySelector('[data-run]').getBoundingClientRect();
+          assert(cpu.bottom > run.top && cpu.top < run.bottom, `Home device and run buttons share a row at ${width}px`);
+        }
         assert(paintedPixel(scale, mesh.top) <= paintedPixel(scale, copy.top) && paintedPixel(scale, mesh.bottom) >= paintedPixel(scale, panel.bottom)
           && paintedPixel(scale, mesh.bottom) === paintedPixel(scale, features.top), `the decorative mesh stays in the opening section at ${width}px`);
         const source = document.querySelector('.run-editor');
-        const firstLines = source.getBoundingClientRect().top + frame.contentWindow.scrollY + 3 * parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight);
+        const sourceTop = source.getBoundingClientRect().top + frame.contentWindow.scrollY;
+        const lineHeight = parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight);
+        const firstLines = sourceTop + 3 * lineHeight;
+        if (width === 320) assert(sourceTop + 2 * lineHeight <= 640, 'the first two lines of code are visible at 320 × 640');
         if (width === 390) assert(copy.bottom <= panel.top && firstLines <= 844, 'mobile visitors see editable code below the actions on arrival');
         if (width >= 768) assert(copy.right <= panel.left && copy.bottom > panel.top && copy.top < panel.bottom,
           `the introduction and editor share a row on tablets and desktops at ${width}px`);
