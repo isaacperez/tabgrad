@@ -5,8 +5,8 @@
 .integration-source { margin-block-end: var(--tg-space-6); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); overflow: hidden; }
 .integration-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); padding: var(--tg-space-4) var(--tg-space-6); }
 .integration-file > div { flex: 1; min-width: min(100%, var(--tg-card-min)); }
-.integration-file h3 { margin: 0 0 var(--tg-space-2); font-size: var(--sl-text-lg); }
-.integration-file h3 code { background: none; padding: 0; color: var(--ink); }
+.marketing .integration-file h3 { margin: 0 0 var(--tg-space-2); font-size: var(--sl-text-lg); }
+.marketing .integration-file h3 code { background: none; padding: 0; color: var(--ink); }
 .integration-file p { font-size: var(--tg-text-interface); }
 .integration-source > .disclosure { border-top: 1px solid var(--line); }
 .integration-source > .disclosure:is([open], :hover) > summary { color: var(--accent-text); background: var(--paper); }
