@@ -179,10 +179,10 @@ visual inspection; they do not establish complete accessibility conformance.
 `src/styles/tokens.css` extends the installed Starlight theme; `site.css` applies
 it to the shared components and pages. Inter is self-hosted under the OFL;
 its pin, origin and notices are recorded in the dependency documentation.
-Use Starlight's type scale rather than adding nearly equivalent font sizes.
+Use Starlight's type scale for reading and interface text.
 Roles are entry title, section title, card title, lead, body, interface/help and
 metadata. Home, secondary introductions and the Markdown documentation overview
-share one entry-title type owner, including weight, leading and tracking,
+share one fluid entry-title size, weight, leading and tracking,
 whether or not they include artwork. Their layouts retain their own purposes.
 Reading pages retain the framework's restrained heading scale. Code
 uses the shared body-size token in documentation and editable examples.
@@ -193,10 +193,10 @@ introductions and long-form documentation/legal reading retain their measures.
 Spacing follows a short quarter-rem scale; corner radii and comfortable control
 sizes are shared. Measures in `ch` constrain introductions and prose. These are
 explicit design choices, not values mandated by an accessibility standard.
-Grouped actions share their spacing and minimum interaction size; the homepage
-stacks its two actions at the existing compact breakpoint. Its compatibility
-reference belongs to the introduction's secondary text rather than another
-action row. The brand link owns the home destination in the shared header.
+Grouped actions share a minimum interaction size. Home pairs the primary
+Playground action with Get started, wrapping when space runs out. The version
+above the headline links to compatibility for the same runtime as the example.
+The brand link owns the home destination in the shared header.
 The brand violet is used for large display text and decoration; small accent
 text and links use the theme's contrasting text accent. The secondary theme
 picker uses Starlight's small-text role, with the same comfortable control
@@ -221,23 +221,22 @@ Copy's block insets and inline spacing. Its clearance must not depend on the
 difference between the button and tab heights or on a per-page offset.
 When text or available width requires it, the tools wrap to another row rather
 than covering or clipping a control.
-The navigation search shares the transparent toolbar treatment and focus ring.
-GitHub and the theme picker use that same transparent surface, with the shared
-underline and keyboard focus tokens instead of a separate filled hover tile.
-Its label is visible alongside the icon when space permits; the compact header
-keeps the accessible icon button and the same control size. Compact navigation
+Desktop search shows its label and keyboard shortcut in an outlined control.
+The compact header keeps the accessible search icon and the same control size.
+GitHub and the theme picker use a transparent surface with the shared underline
+and keyboard focus tokens. Compact navigation
 uses native auto-popovers, as does Starlight's documentation index: the browser
 owns keyboard dismissal, outside clicks and focus return. The site menu and
 documentation index use distinct labelled controls and cannot stay open over
 each other. A stable scrollbar gutter keeps the header in place when the index
 locks page scrolling. Resize closes a navigation whose trigger has become hidden.
 The footer groups exploration and project links. Package versions belong to
-Versions and the runnable examples; documentation source and local-preview
+Versions, the Home compatibility link and runnable examples. Documentation source and local-preview
 information belong to the documentation overview, where their distinct meaning
 is explained. Source links pin a published revision; an unpublished local commit
 links to its shared published base and is labelled as a preview. The build keeps
-its actual input revision separately. The shared illustration size roles distinguish Home's
-lead scene, secondary introductions, supporting cards and compact symbols.
+its actual input revision separately. The shared illustration size roles distinguish
+secondary introductions, supporting cards and compact symbols.
 About and Contact are secondary destinations for the project's purpose,
 maintainer, contribution and professional-help enquiries. They are reachable
 from the footer and compact menu without adding to the primary navigation.
@@ -294,8 +293,9 @@ current page; it does not also paint a hover or active background.
 The `ink-surface` role supplies foregrounds, diagnostics and controls for the
 code workspace and release panel. The shared runner frame separates its toolbar,
 editable source, output and supporting information. Example choices remain
-ordinary buttons at every width. The native editor still owns source/selection;
-presentation does not change execution or resource lifetime. Static Markdown
+ordinary buttons at every width. The native textarea owns the source and selection.
+The decorative syntax layer numbers logical lines, including blank lines,
+without counting soft wraps or adding text to the source. Static Markdown
 and integration code use Expressive Code's installed GitHub Dark High Contrast
 theme and the shared frame colors and spacing. Its configured frame settings
 remove theme shadows and tab indicator lines, keep a plain title and align its
@@ -304,15 +304,14 @@ Static code titles and source share the `codePaddingInline` setting in
 `astro.config.mjs`, using the existing one-rem spacing token so short examples
 retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
-Home uses the same runner and complete catalogue code, with a brief explanation
-of the original calculation.
-Its output and full measurement summary share a panel beside the code on wide
-screens and precede the code on narrow screens once a run starts. Before that
-first run, or after Reset, the narrow compact demo puts its source before the
-empty result pane, directly after the controls. Result and measurement controls
-stay available when resizing or moving focus. This uses the shared
-runner's existing idle state and breakpoint; it does not remove observed metrics
-or change the full Playground. Summary rows become columns
+Home puts the complete editable catalogue example beside the introduction
+from 70rem and immediately below the actions at narrower widths. A decorative
+mesh is drawn at build time. The illustrated feature row follows the idle
+editor. Starting a run moves that row below the results so actual output and
+measurements follow the run controls. Reset restores the initial layout.
+The full-width result panel retains the explanation of the original calculation.
+Result and measurement controls stay available when resizing or moving focus.
+Summary rows become columns
 only when the summary itself has enough width; the viewport alone cannot
 establish that space. Playground keeps its full-width measurement summary.
 The Home FAQ uses the stacked section and native disclosures; its short answers
@@ -431,10 +430,11 @@ total browser RAM or GPU VRAM. Fixed dtype information belongs in code and the
 compatibility reference rather than an editor control that offers no choice.
 
 The shared Runner owns the device choice, independent drafts and execution
-lifetime. Output follows the execution controls directly: beside source on wide
-screens, before source in the single-column layout. The DOM exposes output first
-so it remains next in keyboard order after Run. Home keeps real resource
-observations in its output panel; Playground places them after the workspace.
+lifetime. Playground shows output beside the source on wide screens and before
+the source in the single-column layout. Home places the editor above the run
+controls. In both layouts the output follows the controls in keyboard order.
+Home keeps real resource observations in its output panel. Playground places
+them after the workspace.
 Execution does not scroll the page or move focus. `presets.ts` adds visible device declarations only to curated programs;
 `gpu-lease.ts` owns the page's managed Python GPU service. `RunSummary` renders
 validated public observations through the same ink, spacing and type roles on

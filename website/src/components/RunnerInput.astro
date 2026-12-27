@@ -1,0 +1,27 @@
+---
+interface Props {
+  id: string;
+  source: string;
+  compact: boolean;
+}
+const { id, source, compact } = Astro.props;
+---
+<div class="runner-input">
+  {!compact && <div class="panel-header editor-header">
+    <label for={`${id}-code`}>Code</label>
+    <span>Editable</span>
+  </div>}
+  <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-python`} aria-busy="false">
+    <div class="syntax-editor">
+      <pre class="syntax-layer" data-syntax-layer aria-hidden="true"></pre>
+      <textarea
+        id={`${id}-code`}
+        class="run-editor"
+        aria-label="Python code"
+        spellcheck="false"
+        rows={compact ? 7 : 8}
+      >{source}</textarea>
+    </div>
+    <p class="syntax-notice" data-syntax-notice role="status" hidden></p>
+  </div>
+</div>

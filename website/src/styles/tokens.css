@@ -26,16 +26,14 @@
   --tg-space-16: 4rem;
   --tg-radius-sm: 0.25rem;
   --tg-radius-md: 0.5rem;
-  --tg-radius-lg: 0.75rem;
+  --tg-radius-lg: 1rem;
   --tg-control-size: 2.75rem; /* Comfortable 44px controls; minimum, not fixed height. */
   --tg-dialog-backdrop: rgb(0 0 0 / 60%);
   --tg-runner-gutter: var(--tg-space-4);
   --tg-reading-measure: 65ch;
   --tg-intro-measure: 45ch;
   --tg-card-min: 16rem; /* A title and short paragraph must fit comfortably. */
-  /* Illustration hierarchy: lead scene, secondary scene, supporting drawing,
-     and compact symbol. These are maximum measures, not fixed dimensions. */
-  --tg-art-hero-size: 32rem;
+  /* Maximum measures for scenes, supporting drawings and compact symbols. */
   --tg-art-scene-size: 24rem;
   --tg-art-support-size: 16rem;
   --tg-art-symbol-size: 8rem;
@@ -44,7 +42,7 @@
   --tg-menu-width: 24rem; /* Single-column navigation, bounded by viewport gutters. */
   --tg-font-mono: var(--sl-font-mono, var(--sl-font-system-mono));
   --sl-font: Inter;
-  --tg-text-display: var(--sl-text-5xl);
+  --tg-text-display: clamp(2.25rem, min(11.5vw, 2rem + 2.8vw), 4.25rem);
   --tg-text-lead: var(--sl-text-xl);
   --tg-text-interface: var(--sl-text-sm);
   --tg-text-meta: var(--sl-text-xs);
@@ -60,17 +58,21 @@
   --sl-color-accent-low: #343046;
   --sl-color-accent: #7357ff;
   --sl-color-accent-high: #a796ff;
-  --paper: #222333;
+  --sl-color-bg: #11111b;
+  --sl-color-bg-nav: var(--sl-color-bg);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
+  --paper: var(--sl-color-bg);
   --surface: var(--tg-code-panel-bg);
-  --ink: #f6f5f2;
+  --ink: #f6f5ff;
   --muted: #b9b8c7;
-  --line: #454555;
-  --violet: #a796ff;
+  --line: #353547;
+  --violet: #b19dff;
   --accent-text: var(--sl-color-text-accent);
   --tint: #343046;
   --error: var(--tg-code-error);
-  --tg-code-bg: #222333;
-  --tg-code-panel-bg: #2a2b3d;
+  --tg-code-bg: #1a1b2b;
+  --tg-code-action: #6545e9;
+  --tg-code-panel-bg: #222335;
   --tg-code-text: #f0eef6;
   --tg-code-border: #414253;
   --tg-code-selection: #8072b566;
@@ -96,15 +98,14 @@
   --sl-color-accent: #7357ff;
   --sl-color-accent-high: #4a33b2;
   --sl-color-text-accent: var(--sl-color-accent-high);
-  --sl-color-bg: #f6f5f2;
-  --sl-color-bg-nav: #f6f5f2;
-  --sl-color-bg-sidebar: #f6f5f2;
-  --paper: #f6f5f2;
+  --sl-color-bg: #fdfdff;
+  --sl-color-bg-nav: var(--sl-color-bg);
+  --sl-color-bg-sidebar: var(--sl-color-bg);
   --surface: #fff;
-  --ink: #222333;
-  --muted: #676775;
-  --line: #dedee3;
-  --violet: #7357ff;
+  --ink: #191928;
+  --muted: #59596e;
+  --line: #e2e2ed;
+  --violet: var(--tg-code-action);
   --tint: #ede8ff;
   --error: #ad233b;
   --tg-art-panel: #fff;

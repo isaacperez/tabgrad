@@ -6,7 +6,7 @@ const scope = documentationSearchScope(data, Astro.url.pathname);
 ---
 <site-search>
   <button type="button" data-open-modal aria-label="Search" aria-keyshortcuts="Control+K Meta+K">
-    <Icon name="magnifier" /><span>Search</span>
+    <Icon name="magnifier" /><span>Search</span><kbd aria-hidden="true">Ctrl K</kbd>
   </button>
   <dialog aria-label="Search">
     <div class="dialog-frame">
