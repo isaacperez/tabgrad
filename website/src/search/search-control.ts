@@ -1,13 +1,18 @@
 import type { PagefindUI, SearchResult } from "@pagefind/default-ui";
 
 function formatResult(result: SearchResult): SearchResult {
-  // Pagefind uses the page excerpt when the first match points to the page itself.
-  const first = result.sub_results[0];
-  if (first?.title === result.meta.title && first.url.startsWith(result.url + "#")) first.url = result.url;
+  // Pagefind can reuse cached fragments. Format a view without modifying the index data.
+  const [first, ...sections] = result.sub_results;
+  const matchesTitle = first?.title === result.meta.title && first.url.startsWith(result.url + "#");
   const path = new URL(result.url, location.origin).pathname;
   const version = /^\/docs\/(\d+\.\d+\.\d+)\//.exec(path)?.[1];
-  if (version && !result.meta.title.startsWith(`v${version} · `)) result.meta.title = `v${version} · ${result.meta.title}`;
-  return result;
+  const meta = { ...result.meta };
+  if (version && !meta.title.startsWith(`v${version} · `)) meta.title = `v${version} · ${meta.title}`;
+  return {
+    ...result,
+    meta,
+    sub_results: matchesTitle ? [{ ...first, url: result.url }, ...sections] : result.sub_results,
+  };
 }
 
 class VersionedSearch extends HTMLElement {

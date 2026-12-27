@@ -11,9 +11,38 @@ async function until(test, message) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
 }
+async function openSearch(doc) {
+  doc.querySelector('site-search [data-open-modal]').click();
+  await until(() => doc.querySelector('site-search input'), 'Version-local search did not initialize');
+}
+
+async function search(doc, query, route) {
+  const input = doc.querySelector('site-search input');
+  input.value = query;
+  input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  await until(() => doc.querySelector('.pagefind-ui__message')?.textContent.includes(query)
+    && doc.querySelector(`.pagefind-ui__result-link[href*="${route}"]`), `No documentation results for ${query}`);
+}
+
+async function checkGradients(doc) {
+  await search(doc, 'gradients', '/flows/backward-gradients/');
+  for (const result of doc.querySelectorAll('.pagefind-ui__result')) {
+    const [title, ...sections] = result.querySelectorAll('.pagefind-ui__result-link');
+    assert(sections.every(link => title.textContent.replace(/^v\d+\.\d+\.\d+ · /, '') !== link.textContent),
+      'Search repeats the page title as a section link');
+  }
+  await until(() => doc.querySelector('.pagefind-ui__result-nested a[href*="#"]'), 'Distinct section links remain available');
+}
+
 try {
   await until(() => frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('h1'), 'Documentation did not load');
   assert(frame.contentDocument.querySelector('[data-documentation-version]'), 'Documentation version picker is missing');
+  // Without a worker, Pagefind reuses its cached objects across queries in this frame.
+  frame.contentWindow.Worker = undefined;
+  await openSearch(frame.contentDocument);
+  await checkGradients(frame.contentDocument);
+  await search(frame.contentDocument, 'matmul', '/reference/tensor-matmul/');
+  await checkGradients(frame.contentDocument);
   const widths = [];
   for (const width of [1280, 390]) {
     frame.style.width = `${width}px`;
@@ -31,24 +60,13 @@ try {
       assert([...nav.querySelectorAll('a')].some(link => link.textContent.trim() === 'Documentation' && link.pathname === '/docs/0.3.0/'), 'Global navigation changed the selected documentation version');
     }
     assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'Documentation overflows its viewport');
-    doc.querySelector('site-search [data-open-modal]').click();
-    await until(() => doc.querySelector('site-search input'), 'Version-local search did not initialize');
-    const input = doc.querySelector('site-search input');
-    input.value = 'matmul'; input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
-    await until(() => doc.querySelectorAll('.pagefind-ui__result-link').length > 0, 'Search returned no matching documentation');
+    await openSearch(doc);
+    await search(doc, 'matmul', '/reference/tensor-matmul/');
     assert([...doc.querySelectorAll('.pagefind-ui__result-link')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Default search crossed documentation versions');
     assert(doc.querySelector('[data-search-scope] option[value=""]'), 'Explicit cross-version search is missing');
     const dialog = doc.querySelector('site-search dialog');
     assert(dialog.scrollWidth <= dialog.clientWidth, 'Search dialog overflows its viewport');
-    input.value = 'gradients'; input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
-    await until(() => dialog.querySelector('.pagefind-ui__message')?.textContent.includes('gradients')
-      && dialog.querySelector('.pagefind-ui__result-link[href*="/flows/backward-gradients/"]'), 'Gradient documentation did not load');
-    for (const result of dialog.querySelectorAll('.pagefind-ui__result')) {
-      const [title, ...sections] = result.querySelectorAll('.pagefind-ui__result-link');
-      assert(sections.every(link => title.textContent !== 'v0.3.0 · ' + link.textContent),
-        'Search repeats the page title as a section link');
-    }
-    assert(dialog.querySelector('.pagefind-ui__result-nested a[href*="#"]'), 'Distinct section links remain available');
+    await checkGradients(doc);
     assert(doc.querySelector('meta[property="og:title"]').content.includes('0.3.0'), 'Shared documentation lacks its version');
     doc.querySelector('[data-close-modal]').click();
     assert(!dialog.open, 'Search did not close');
