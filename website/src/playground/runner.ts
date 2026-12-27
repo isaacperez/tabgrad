@@ -189,7 +189,7 @@ class Runner {
           await navigator.clipboard.writeText(source);
           message = "Code copied.";
         } catch {
-          message = "Copy unavailable. Select the code to copy it.";
+          message = "Copy unavailable. Select the code.";
         }
         if (generation !== this.generation || key !== this.key() || source !== this.editor.value)
           return;

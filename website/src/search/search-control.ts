@@ -20,12 +20,15 @@ class VersionedSearch extends HTMLElement {
     this.#dialog = this.querySelector("dialog")!;
     this.#opener = this.querySelector("[data-open-modal]")!;
     this.#status = this.querySelector("[data-search-status]")!;
-    this.#opener.addEventListener("click", () => this.#show());
+    this.#opener.addEventListener("click", () => {
+      // The native dialog restores the focused control, including a shortcut's origin.
+      this.#opener.focus({ preventScroll: true });
+      this.#show();
+    });
     this.querySelector("[data-close-modal]")!.addEventListener("click", () => this.#dialog.close());
     this.querySelector("[data-search-scope]")!.addEventListener("change", () => this.#filter());
     this.#dialog.addEventListener("close", () => {
       document.body.removeAttribute("data-search-modal-open");
-      this.#opener.focus();
     });
     this.#dialog.addEventListener("click", event => {
       if (event.target === this.#dialog || event.target instanceof Element && event.target.closest("a")) this.#dialog.close();

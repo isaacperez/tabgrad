@@ -43,6 +43,8 @@ export class SyntaxEditor {
     private notice: HTMLParagraphElement,
   ) {
     input.addEventListener("scroll", () => this.align());
+    // Text spacing and font changes can resize the editor without a window resize.
+    new ResizeObserver(() => this.align()).observe(input);
   }
 
   paint(language: "python" | "javascript"): void {

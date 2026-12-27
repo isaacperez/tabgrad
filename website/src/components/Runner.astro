@@ -72,6 +72,7 @@ const source = exampleSource(initial, "python", "cpu");
         </div>
       </div>
       <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
+      {compact && <p class="editor-hint">Edit the code, then press Run.</p>}
       {compact && <RunnerInput {id} {source} {compact} />}
       <RunControls />
       <p class="run-provenance" data-run-provenance role="status" hidden>Code changed. Output and measurements are from the previous run.</p>

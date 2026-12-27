@@ -212,8 +212,9 @@ their own layout meaning and are not arbitrary offsets to conceal in tokens.
 
 Let content wrap or cards auto-fit before adding a breakpoint. Home pairs its
 introduction and editor at 48rem. The 50rem transition follows Starlight's
-sidebar/menu and 70rem reserves space for full navigation and paired
-Playground panes. Header height and menu clearance derive
+sidebar/menu and 70rem allows paired Playground panes. Full navigation
+also requires 64rem inside the header at that viewport width, so increasing
+text size can bring back the compact menu. Header height and menu clearance derive
 from the same controls and framework dimensions. The shared outer frame matches
 Starlight's splash-page measure. Avoid manual
 pixel corrections and additional device-specific shrinking. Inspect changed
@@ -224,6 +225,8 @@ difference between the button and tab heights or on a per-page offset.
 When text or available width requires it, the tools wrap to another row rather
 than covering or clipping a control.
 Desktop search shows its label and keyboard shortcut in an outlined control.
+Closing search returns focus to the button or to the shortcut's original
+control, preserving a selection in the editor.
 The compact header keeps the accessible search icon and the same control size.
 GitHub and the theme picker use a transparent surface with the shared underline
 and keyboard focus tokens. Compact navigation
@@ -231,8 +234,11 @@ uses native auto-popovers, as does Starlight's documentation index: the browser
 owns keyboard dismissal, outside clicks and focus return. The site menu and
 documentation index use distinct labelled controls and cannot stay open over
 each other. A stable scrollbar gutter keeps the header in place when the index
-locks page scrolling. Resize closes a navigation whose trigger has become hidden.
-The footer groups exploration and project links. Package versions belong to
+locks page scrolling. A menu closes when its trigger becomes hidden or keyboard
+focus leaves the menu and its trigger.
+The footer groups exploration and project links. The footer and documentation
+overview choose their columns from the space left by the sidebar.
+Package versions belong to
 Versions, the Home compatibility link and runnable examples. Documentation source and local-preview
 information belong to the documentation overview, where their distinct meaning
 is explained. Source links pin a published revision; an unpublished local commit
@@ -296,6 +302,9 @@ The `ink-surface` role supplies foregrounds, diagnostics and controls for the
 code workspace and release panel. The shared runner frame separates its toolbar,
 editable source, output and supporting information. Example choices remain
 ordinary buttons at every width. The native textarea owns the source and selection.
+It requests no automatic correction or capitalization from mobile keyboards.
+The syntax layer follows changes in the textarea's size even when the window
+does not resize.
 The decorative syntax layer numbers logical lines, including blank lines,
 without counting soft wraps or adding text to the source. Static Markdown
 and integration code use Expressive Code's installed GitHub Dark High Contrast
@@ -308,7 +317,9 @@ retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
 Home puts the complete editable catalogue example immediately below the
 actions on narrow screens. Its compact toolbar keeps the first lines of
-code in view at 320 × 640. A hidden copy of the initial source measures its
+code in view at 320 × 640. Copy feedback replaces the editing hint directly
+under the toolbar, keeping it visible beside the action on narrow screens.
+A hidden copy of the initial source measures its
 wrapped height at the current width and text spacing. Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
 controls in place. Playground continues to grow with the edited source.

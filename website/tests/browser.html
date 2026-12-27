@@ -195,6 +195,8 @@ function checkHeader(document, context) {
 async function checkNavigation(document, context) {
   const trigger = document.querySelector('.site-menu-toggle');
   const menu = document.getElementById('tabgrad-site-menu');
+  assert(trigger.getAttribute('aria-label').toLowerCase().includes(trigger.querySelector('span').textContent.toLowerCase()),
+    'the accessible name includes the visible Menu label');
   if (!trigger.getBoundingClientRect().width) {
     assert(!menu.matches(':popover-open'), `hidden trigger leaves no open navigation: ${context}`);
     return;
@@ -203,6 +205,10 @@ async function checkNavigation(document, context) {
   assert(menu.matches(':popover-open'), `Menu opens the native navigation: ${context}`);
   const bounds = menu.getBoundingClientRect();
   assert(bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth && bounds.top >= 0 && bounds.bottom <= document.documentElement.clientHeight, `navigation fits the viewport: ${context}`);
+  assert(menu.scrollWidth <= menu.clientWidth, `navigation requires no horizontal scrolling: ${context}`);
+  const version = document.createRange();
+  version.selectNodeContents(menu.querySelector('.site-menu-heading a'));
+  assert(version.getClientRects().length === 1, `the menu version stays on one line: ${context}`);
   const links = [...menu.querySelectorAll('.site-menu-links a')];
   const projectLinks = [...menu.querySelectorAll('.site-menu-secondary a')];
   const destinations = [...links, ...projectLinks];
@@ -364,6 +370,27 @@ async function checkCompactDrafts(frame) {
   frame.style.width = savedWidth;
 }
 
+async function checkCompactCopy(document) {
+  const runner = document.querySelector('.compact-runner');
+  const input = runner.querySelector('textarea');
+  const copy = runner.querySelector('[data-copy-editor]');
+  const feedback = runner.querySelector('[data-editor-feedback]');
+  const clipboard = document.defaultView.navigator.clipboard;
+  const original = clipboard.writeText;
+  const positions = compactControlPositions(runner);
+  const top = input.getBoundingClientRect().top;
+  try {
+    for (const denied of [false, true]) {
+      clipboard.writeText = async () => { if (denied) throw new Error('expected clipboard denial'); };
+      copy.click();
+      await until(() => !feedback.hidden && feedback.textContent.includes(denied ? 'unavailable' : 'copied'), 'Home Copy feedback');
+      assert(feedback.getBoundingClientRect().height > 0 && compactControlPositions(runner) === positions
+        && input.getBoundingClientRect().top === top, 'Copy feedback leaves the Home editor and controls in place');
+      assert(feedback.getBoundingClientRect().bottom <= top, 'Home Copy feedback stays next to the tools above the source');
+    }
+  } finally { clipboard.writeText = original; }
+}
+
 function compactControlPositions(runner) {
   const view = runner.ownerDocument.defaultView;
   const positions = [...runner.querySelectorAll('.run-controls button')].map(button => {
@@ -387,6 +414,7 @@ async function checkCompactRunStates(frame, preset) {
   runner.querySelector('[data-run-language="javascript"]').click();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   checkResultPlacement(document, 'compact initial state');
+  await checkCompactCopy(document);
   const positions = compactControlPositions(runner);
   const controlHeight = runner.querySelector('.run-controls').clientHeight;
   for (const scenario of [
@@ -548,6 +576,18 @@ async function checkSearch(document, path) {
     searchChecks.push({ path, results: document.querySelectorAll('.pagefind-ui__result-link').length, workers });
   } finally {
     dialog.close(); win.Worker = NativeWorker; win.console.warn = originalWarn;
+  }
+  if (path === '/') {
+    await until(() => !document.body.hasAttribute('data-search-modal-open'), 'initial search closed');
+    const editor = document.querySelector('.run-editor');
+    editor.focus();
+    editor.setSelectionRange(2, 7);
+    win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    assert(dialog.open && dialog.contains(document.activeElement), 'the shortcut focuses search');
+    dialog.querySelector('[data-close-modal]').click();
+    await until(() => !document.body.hasAttribute('data-search-modal-open'), 'shortcut search closed');
+    assert(document.activeElement === editor && editor.selectionStart === 2 && editor.selectionEnd === 7,
+      'closing shortcut search returns to the editor selection');
   }
 }
 
@@ -1413,6 +1453,8 @@ async function checkInteractive() {
         }
         checkResourceStrip(document, `${path} at ${width}px`);
         const input = document.querySelector('.run-editor');
+        assert(input.getAttribute('autocapitalize') === 'off' && input.getAttribute('autocorrect') === 'off',
+          'mobile keyboards should preserve code spelling and case');
         const editor = input.getBoundingClientRect();
         const paint = document.querySelector('[data-syntax-layer]');
         const inputStyle = frame.contentWindow.getComputedStyle(input);
@@ -1620,7 +1662,7 @@ async function checkInteractive() {
           element.style.setProperty('word-spacing', '0.16em', 'important');
           if (element.tagName === 'P') element.style.setProperty('margin-bottom', '2em', 'important');
         }
-        frame.contentWindow.dispatchEvent(new Event('resize'));
+        if (path !== '/') frame.contentWindow.dispatchEvent(new Event('resize'));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `text spacing must not cause page overflow: ${path} at ${width}px`);
         checkHeader(document, `${path} at ${width}px with increased text spacing`);
@@ -1657,6 +1699,20 @@ async function checkInteractive() {
   for (const path of ['/', '/docs/']) {
     frame.src = path;
     await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('.site-menu-toggle'), 'navigation resize page');
+    const doc = frame.contentDocument;
+    doc.documentElement.style.fontSize = '150%';
+    for (const width of [320, 800, 1120, 1280]) {
+      frame.style.width = `${width}px`;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      checkHeader(doc, `${path} at ${width}px with larger text`);
+      await checkNavigation(doc, `${path} at ${width}px with larger text`);
+      assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, `large text fits ${path} at ${width}px`);
+    }
+    const mobileMenu = doc.querySelector('.site-menu-toggle');
+    mobileMenu.click();
+    assert(mobileMenu.popoverTargetElement.matches(':popover-open'), 'larger type uses compact navigation');
+    doc.documentElement.style.removeProperty('font-size');
+    await until(() => !mobileMenu.popoverTargetElement.matches(':popover-open'), 'changing text size closes a hidden navigation');
     for (const selector of ['.site-menu-toggle', ...(path === '/docs/' ? ['.docs-menu-toggle'] : [])]) {
       frame.style.width = '390px';
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1664,6 +1720,13 @@ async function checkInteractive() {
       const menu = trigger.popoverTargetElement;
       trigger.click();
       assert(menu.matches(':popover-open'), `navigation opens before resize: ${selector}`);
+      menu.querySelector('a').focus();
+      assert(menu.matches(':popover-open'), 'focus can enter navigation');
+      doc.querySelector('.tabgrad-brand').focus();
+      assert(!menu.matches(':popover-open') && doc.activeElement.matches('.tabgrad-brand'),
+        'leaving navigation reveals the next focused destination');
+      trigger.click();
+      assert(menu.matches(':popover-open'), 'navigation can reopen after focus leaves');
       frame.style.width = '1280px';
       await until(() => !menu.matches(':popover-open'), `resize closes a hidden navigation: ${selector}`);
     }

@@ -19,6 +19,8 @@ const { id, source, compact } = Astro.props;
         id={`${id}-code`}
         class="run-editor"
         aria-label="Python code"
+        autocapitalize="off"
+        autocorrect="off"
         spellcheck="false"
         rows={compact ? 7 : 8}
       >{source}</textarea>
