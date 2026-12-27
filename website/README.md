@@ -317,9 +317,9 @@ retain their natural line breaks on narrow screens. Explicit `wrap` blocks use
 the shared wrapping rule when a longer line still needs it.
 Home puts the complete editable catalogue example immediately below the
 actions on narrow screens. Its compact toolbar keeps the first lines of
-code in view at 320 × 640. In the single-column opening, a Run controls
-shortcut above the code centers and focuses the available action without
-starting or stopping a program. It stays available alongside Copy feedback,
+code in view at 320 × 640. The Run controls shortcut above the code centers
+and focuses the available action without starting or stopping a program.
+It stays available across layout changes and alongside Copy feedback,
 which replaces the editing hint directly under the toolbar.
 Editor tools keep their labels at every width and add icons when the toolbar
 has room. When the device and action groups stack, both rows use the full

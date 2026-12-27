@@ -432,7 +432,7 @@ async function checkCompactCopy(document) {
         assert(feedback.getBoundingClientRect().bottom + ring <= top, 'the editor focus outline leaves Copy feedback legible');
       }
       assert(runner.querySelector('[data-jump-run]').getBoundingClientRect().height >= 44,
-        'the mobile shortcut is still available after Copy succeeds or fails');
+        'the shortcut is still available after Copy succeeds or fails');
     }
   } finally { clipboard.writeText = original; }
 }
@@ -468,9 +468,10 @@ async function checkCompactRunStates(frame, preset) {
   jump.focus();
   frame.style.width = '1280px';
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  assert(document.activeElement === jump && jump.getClientRects().length, 'resizing keeps the focused shortcut available');
+  assert(document.activeElement === jump && jump.getBoundingClientRect().height >= 44, 'resizing keeps the focused shortcut available');
   input.focus();
-  assert(!jump.getClientRects().length, 'the wide layout retires the mobile shortcut when focus leaves');
+  assert(document.activeElement === input && jump.getBoundingClientRect().height >= 44,
+    'the same shortcut stays in place on wide screens when focus enters the editor');
   frame.style.width = '390px';
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const announcement = runner.querySelector('.run-controls [role="status"]');
@@ -1472,7 +1473,8 @@ async function checkInteractive() {
         if (width === 320 || width === 390) assert(frame.contentWindow.scrollY === 0 && jump.height >= 44 && jump.top >= 0
           && jump.bottom <= Math.min(sourceTop, width === 320 ? 640 : 844),
           `the touch target is above the editor in the first viewport at ${width}px: ${JSON.stringify({ jump, sourceTop, scroll: frame.contentWindow.scrollY })}`);
-        if (width >= 768) assert(!jump.height, 'the two-column opening keeps its editing hint without the mobile shortcut');
+        if (width >= 768) assert(jump.height >= 44 && jump.top >= panel.top && jump.bottom <= source.getBoundingClientRect().top,
+          'the two-column opening keeps the same shortcut between the tools and the editor');
         if (width === 320) assert(sourceTop + 2 * lineHeight <= 640, 'the first two lines of code are visible at 320 × 640');
         if (width === 390) assert(copy.bottom <= panel.top && firstLines <= 844, 'mobile visitors see editable code below the actions on arrival');
         if (width >= 768) assert(copy.right <= panel.left && copy.bottom > panel.top && copy.top < panel.bottom,

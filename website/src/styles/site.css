@@ -321,7 +321,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 .compact-runner .editor-guidance { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--tg-space-2); padding: 0 var(--tg-runner-gutter) var(--tg-space-2); }
 .compact-runner :is(.editor-hint, .editor-feedback) { flex: 1 1 7rem; margin: 0; font-size: var(--tg-text-interface); line-height: 1.5; overflow-wrap: anywhere; }
 .compact-runner .editor-feedback { color: var(--ink); }
-.editor-feedback:not([hidden]) + .editor-hint, .editor-hint span { display: none; }
+.editor-feedback:not([hidden]) + .editor-hint { display: none; }
 .editor-guidance button { display: inline-flex; align-items: center; gap: var(--tg-space-1); min-height: var(--tg-control-size); border: 0; padding: 0; background: none; color: var(--violet); font-size: var(--tg-text-interface); font-weight: 600; }
 .editor-guidance svg { flex: none; }
 .compact-runner :is(.code-top, .editor-tools, .run-actions) { gap: var(--tg-space-2); }
@@ -419,10 +419,6 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
   .hero-actions { width: min(100%, var(--tg-intro-measure)); }
 }
 @media (min-width: 48rem) {
-  /* A resize must not hide the shortcut while it has keyboard focus. */
-  .compact-runner .editor-guidance:not(:focus-within) { padding-top: var(--tg-space-2); }
-  .editor-guidance:not(:focus-within) .editor-hint span { display: inline; }
-  .editor-guidance button:not(:focus) { display: none; }
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }
   .hero-copy { gap: var(--tg-space-6); margin-bottom: 0; }
   .hero-mesh { grid-row: 1 / 2; }
