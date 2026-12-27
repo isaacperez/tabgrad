@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="A linked example with a Run button inside an article">
+  <path class="art-guides" d="M21 76H239M129 8V146M28 112H234"/>
+  <path class="art-spark" d="M199 42h10m-5-5v10M38 104h9m-4.5-4.5v9"/>
+  <g class="art-shadow">
+    <rect transform="rotate(-8 122 78)" x="64" y="24" width="113" height="104" rx="9" class="art-soft art-rim" stroke-width="1.2"/>
+    <rect x="79" y="16" width="111" height="119" rx="10" class="art-panel art-outline"/>
+    <path d="M95 32h52" class="art-accent" stroke-width="5"/>
+    <path d="M95 44h75m-75 8h56m-56 67h68" class="art-muted" stroke-width="3.6"/>
+    <rect x="93" y="63" width="82" height="46" rx="6" class="art-code"/>
+    <path d="M104 76h11m5 10h22m-38 10h16" class="art-lavender" stroke-width="3.5"/>
+    <path d="M122 76h23m-34 10h3m12 10h16" class="art-light" opacity=".8" stroke-width="3.5"/>
+  </g>
+  <g class="art-shadow art-foreground">
+    <circle cx="181" cy="87" r="25" class="art-badge"/>
+    <path d="M176 76q-2-1-2 1v20q0 2 2 1l16-10q2-1 0-2z" class="art-chalk"/>
+    <rect x="44" y="37" width="45" height="34" rx="10" class="art-panel art-outline"/>
+    <path d="M63 48h-4a6 6 0 0 0 0 12h4m7 0h4a6 6 0 0 0 0-12h-4m-9 6h11" transform="rotate(-38 66.5 54)" class="art-accent" stroke-width="2.7"/>
+  </g>
+</svg>

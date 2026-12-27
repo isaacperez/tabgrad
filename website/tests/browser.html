@@ -612,6 +612,21 @@ function checkQuestionLayout(document, context) {
 
 const searchChecks = [];
 function checkSharedTextLinks(document, context) {
+  for (const link of document.querySelectorAll('.hero-scope a, .link-card')) {
+    link.focus({ preventScroll: true });
+    if (link.matches(':focus-visible')) {
+      const style = document.defaultView.getComputedStyle(link);
+      assert(style.textDecorationLine === 'none' && style.outlineStyle !== 'none',
+        `compound links use a focus ring without underlining the entire control: ${context}`);
+      if (link.matches('.link-card')) {
+        const marked = [...link.querySelectorAll('h2, h3, p, strong, span')].filter(child =>
+          document.defaultView.getComputedStyle(child).textDecorationLine.includes('underline'));
+        assert(marked.length === 1 && marked[0] === link.lastElementChild,
+          `only the final action is underlined in a focused card: ${context}`);
+      }
+    }
+    link.blur();
+  }
   const targets = [...new Set(document.querySelectorAll('.tabgrad-navigation a[href="/blog/"], .site-menu-links a[href="/blog/"], .tabgrad-footer nav a, .tabgrad-header-actions button[data-open-modal] > span, .blog-article header > a, .post-body p a, .post-card [data-link-title], .marketing a.text-link, .sl-markdown-content p a, #starlight__sidebar a'))];
   const root = document.documentElement.style;
   const properties = ['--tg-link-underline-offset', '--tg-link-underline-thickness'];
@@ -1339,6 +1354,8 @@ async function checkInteractive() {
       const input = document.querySelector('textarea');
       const cases = [...document.querySelectorAll('.use-cases .example-gallery > a')];
       assert(cases.length === 3 && cases.every(article => article.querySelector('h3') && article.querySelector('p') && article.getAttribute('href')), 'Home connects three current uses to actual examples or integration');
+      const artwork = cases.map(card => card.querySelector('[data-illustration]').dataset.illustration);
+      assert(artwork.join(',') === 'language-files,website-integration,shared-example', 'Home illustrates writing, embedding and sharing code in reading order');
       const hero = document.querySelector('.hero-copy');
       assert(hero.querySelector('h1').innerText === 'PyTorch code\nin your browser.' && hero.querySelector('.hero-description').textContent === 'Run Python or JavaScript on your device with CPU or WebGPU. Nothing to install.', 'Home presents the accepted browser and no-install promise');
       assert(document.querySelectorAll('.hero-features li svg').length === 3 && document.querySelector('.hero-mesh[aria-hidden="true"]'), 'Home illustrates the three capabilities and keeps the mesh decorative');
@@ -1409,7 +1426,7 @@ async function checkInteractive() {
       document.querySelector('[data-run-language="python"]').click();
       results.push({ name: 'Home warnings and errors retain text, failure state and contrast in both themes', passed: true, compactStates });
     }
-    for (const width of [320, 390, 768, 799, 800, 801, 1119, 1120, 1121, 1280]) {
+    for (const width of [320, 390, 640, 768, 799, 800, 801, 1119, 1120, 1121, 1280]) {
       frame.style.width = `${width}px`;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
@@ -1456,6 +1473,9 @@ async function checkInteractive() {
         const mesh = document.querySelector('.hero-mesh').getBoundingClientRect();
         const features = document.querySelector('.hero-features').getBoundingClientRect();
         const scale = frame.contentWindow.devicePixelRatio;
+        if (width < 768) assert(paintedPixel(scale, actions[0].left) === paintedPixel(scale, panel.left)
+          && paintedPixel(scale, actions[1].right) === paintedPixel(scale, panel.right),
+          `Home actions line up with the editor in a single column at ${width}px`);
         if (stacked) assert(actions.every(action => paintedPixel(scale, action.width) === paintedPixel(scale, copy.width)),
           `stacked Home actions span the introduction at ${width}px`);
         if (width >= 390) {
@@ -1843,7 +1863,7 @@ async function checkInteractive() {
   const sponsorshipNavigation = await checkSponsorshipNavigation(frame);
   frame.src = selectedExampleUrl;
   await until(() => frame.contentDocument?.querySelector('[data-example="matrix-products"][aria-pressed="true"]') && frame.contentDocument.querySelector('[data-run-language="javascript"][aria-selected="true"]') && frame.contentDocument.querySelector('[data-run-device="webgpu"][aria-pressed="true"]'), 'a fresh page restores selection from the address');
-  results.push({ name: "primary/project pages and documentation at ten widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });
+  results.push({ name: "primary/project pages and documentation at eleven widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });
   await phase("runtime-finished");
   return { passed: true, cases: results };
 }

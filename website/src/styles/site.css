@@ -134,13 +134,15 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .marketing .hero { display: grid; position: relative; isolation: isolate; grid-template-columns: minmax(0, 1fr); column-gap: var(--tg-space-8); padding-bottom: var(--tg-space-6); }
 .hero-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); justify-items: start; min-width: 0; align-self: center; margin-bottom: var(--tg-space-4); overflow-wrap: anywhere; }
 .marketing .hero-copy p { margin: 0; }
-.hero-scope, .hero-scope a { max-width: 100%; }
+.hero-scope, .badge-link { max-width: 100%; }
 .hero-description { font-size: var(--tg-text-lead); line-height: 1.55; letter-spacing: -.015em; max-width: 37ch; text-wrap: balance; }
-.hero-scope a { display: inline-flex; gap: var(--tg-space-2); align-items: center; border: 1px solid var(--line); padding: var(--tg-space-1) var(--tg-space-2) var(--tg-space-1) var(--tg-space-1); background: var(--surface); border-radius: 2rem; font-size: var(--tg-text-interface); font-weight: 500; text-decoration: none; }
-.hero-scope strong { background: var(--tint); color: var(--accent-text); border-radius: inherit; padding-inline: var(--tg-space-2); font: 600 1em/1.8 var(--tg-font-mono); }
-.hero-mesh { position: absolute; z-index: -1; pointer-events: none; grid-area: 1 / 1 / 3 / -1; inset: 0 min(0px, calc(50% - 50vw + var(--tg-space-4))) calc(-1 * var(--tg-space-12)); color: var(--violet); background: radial-gradient(ellipse 56% 80% at 78% 80%, color-mix(in srgb, currentColor 22%, transparent), transparent); mask-image: linear-gradient(90deg, transparent, black 12% 94%, transparent); }
-.hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .28; mask-image: linear-gradient(115deg, transparent 30%, black 90%); }
-.hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(65%, 38rem); opacity: .65; }
+.badge-link { display: inline-flex; gap: var(--tg-space-2); align-items: center; border: 1px solid var(--line); padding: var(--tg-space-1) var(--tg-space-2) var(--tg-space-1) var(--tg-space-1); background: var(--surface); border-radius: 2rem; font-size: var(--tg-text-interface); font-weight: 500; text-decoration: none; }
+.badge-link strong { background: var(--tint); color: var(--accent-text); border-radius: inherit; padding-inline: var(--tg-space-2); font: 600 1em/1.8 var(--tg-font-mono); }
+.badge-link svg { flex: none; }
+.marketing .badge-link:is(:hover, :focus-visible) { color: var(--accent-text); border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); background: color-mix(in srgb, var(--tint) 35%, var(--surface)); }
+.hero-mesh { position: absolute; z-index: -1; pointer-events: none; grid-area: 1 / 1 / 3 / -1; inset: 0 min(0px, calc(50% - 50vw + var(--tg-space-4))) calc(-1 * var(--tg-space-12)); color: var(--violet); background: radial-gradient(ellipse 56% 80% at 78% 80%, color-mix(in srgb, currentColor 14%, transparent), transparent); mask-image: linear-gradient(90deg, transparent, black 12% 94%, transparent); }
+.hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .19; mask-image: linear-gradient(115deg, transparent 30%, black 90%); }
+.hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(65%, 38rem); opacity: .46; }
 .hero-features { grid-column: 1 / -1; display: grid; gap: var(--tg-space-6); border-block: 1px solid var(--line); margin: var(--tg-space-12) 0; padding: var(--tg-space-8) 0; list-style: none; }
 .hero:has(.compact-runner[data-state="idle"]) .hero-features { grid-row: 3; }
 .hero-features li { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--tg-space-1) var(--tg-space-4); align-content: start; }
@@ -153,7 +155,7 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 :is(.marketing, .tabgrad-footer) .button.primary { background: var(--violet); color: var(--paper); border-color: var(--violet); box-shadow: inset 0 1px #ffffff38, 0 3px 8px #5535c224; }
 :is(.marketing, .tabgrad-footer) .button.secondary { background: var(--surface); color: var(--ink); }
 .marketing .button.primary:is(a, :enabled):hover { filter: brightness(.92); }
-.marketing .button.secondary:is(a, :enabled):hover, .hero-scope a:hover { border-color: var(--violet); }
+.marketing .button.secondary:is(a, :enabled):hover { border-color: var(--violet); }
 .marketing .hero-actions { gap: var(--tg-space-3); }
 .hero-actions .button { flex-grow: 1; min-height: var(--tg-space-12); gap: var(--tg-space-2); }
 .hero-actions .button span { font-size: var(--sl-text-xl); line-height: 1; }
@@ -164,13 +166,19 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .section-heading p { margin-block: var(--tg-space-4) 0; }
 .example-gallery { --card-inset: var(--tg-space-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); }
 :is(.example-gallery, .post-list) .link-card { min-width: 0; padding: var(--tg-space-6); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); text-decoration: none; }
-:is(.example-gallery, .post-list) .link-card:hover { border-color: var(--violet); }
+:is(.example-gallery, .post-list) .link-card:hover { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); box-shadow: 0 6px 18px #24155812; }
 .example-gallery .link-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: var(--tg-space-4); overflow: hidden; padding: 0 0 var(--card-inset); }
 .example-gallery h3 { font-size: var(--sl-text-lg); margin: 0 var(--card-inset); text-wrap: balance; }
 .example-gallery p { font-size: var(--sl-text-base); margin: 0 var(--card-inset); text-wrap: pretty; }
 .example-gallery strong { color: var(--accent-text); font-size: var(--sl-text-base); margin-inline: var(--card-inset); text-wrap: balance; }
-.example-card-art { padding: var(--tg-space-4) var(--card-inset); border-bottom: 1px solid var(--line); background: radial-gradient(color-mix(in srgb, var(--violet) 16%, transparent) .75px, transparent 1px) center / 16px 16px, linear-gradient(120deg, var(--surface), color-mix(in srgb, var(--tint) 48%, var(--surface))); }
+.example-card-art { padding: var(--tg-space-4) var(--card-inset); border-bottom: 1px solid var(--line); background: radial-gradient(color-mix(in srgb, var(--violet) 13%, transparent) .7px, transparent 1px) center / 18px 18px, radial-gradient(ellipse at 52% 66%, var(--tg-art-faint), transparent 72%), var(--paper); }
 .example-card-art .illustration { max-width: var(--tg-art-support-size); margin-inline: auto; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .badge-link, :is(.example-gallery, .post-list) .link-card { transition: border-color .18s, background-color .18s, color .18s, box-shadow .18s; }
+  .badge-link svg, .example-card-art .art-foreground { transition: transform .22s ease-out; }
+  .badge-link:hover svg { transform: translateX(2px); }
+  .example-gallery .link-card:hover .art-foreground { transform: translateY(-4px); }
+}
 .text-link { font-size: var(--sl-text-base); font-weight: 600; }
 .next-section { padding: var(--tg-space-8) 0; border-top: 1px solid var(--line); }
 .build-next { display: flex; justify-content: space-between; align-items: center; gap: var(--tg-space-8); }
@@ -416,7 +424,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 
 /* The Home editor can share a row before the full Playground and navigation fit. */
 @media (width < 48rem) {
-  .hero-actions { width: min(100%, var(--tg-intro-measure)); }
+  .hero-actions { width: 100%; }
 }
 @media (min-width: 48rem) {
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }
@@ -489,7 +497,7 @@ starlight-tabs [role="tab"] { font-size: var(--tg-text-interface); min-height: v
 #starlight__sidebar a,
 .tabgrad-header-actions button[data-open-modal] > span,
 .link-card [data-link-title] { text-decoration-thickness: var(--tg-link-underline-thickness); text-underline-offset: var(--tg-link-underline-offset); text-underline-position: under; text-decoration-skip-ink: auto; }
-:is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content) a:not(:where(.button, .link-card)):is(:hover, :focus-visible),
+:is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content) a:not(:where(.button, .link-card, .badge-link)):is(:hover, :focus-visible),
 #starlight__sidebar a:is(:hover, :focus-visible),
 .tabgrad-navigation a[aria-current], .site-menu-links a[aria-current],
 .tabgrad-header-actions button[data-open-modal]:is(:hover, :focus-visible) > span,

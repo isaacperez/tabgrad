@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="Python and JavaScript files open side by side">
+  <path class="art-guides" d="M17 76H243M130 5V149M67 18V133M204 18V133"/>
+  <g class="art-spark"><path d="M18 45h8m-4-4v8m197 66h9m-4.5-4.5v9"/><circle cx="202" cy="33" r="3"/></g>
+  <g class="art-shadow">
+    <rect x="36" y="21" width="118" height="90" rx="10" class="art-panel art-outline"/>
+    <path d="M37 50h116" class="art-rule"/>
+    <path d="M50 34l-4 3 4 3m9-6 4 3-4 3m-3-9-3 12" class="art-accent" stroke-width="1.8"/>
+    <text class="art-extension art-ink" x="69" y="42">.py</text>
+    <path d="M50 63h19m-19 20h9m-9 10h34" class="art-accent" stroke-width="4"/>
+    <path d="M77 63h29M59 73h15m-8 10h28" class="art-muted" stroke-width="4"/>
+    <path d="M81 73h14" class="art-spark" stroke-width="4"/>
+  </g>
+  <g class="art-shadow art-foreground">
+    <rect x="103" y="46" width="119" height="87" rx="10" class="art-code art-outline"/>
+    <path d="M104 75h117" class="art-rim" opacity=".55"/>
+    <path d="M120 56c-5 0 0 5-6 5 6 0 1 5 6 5m5-10c5 0 0 5 6 5-6 0-1 5-6 5" class="art-lavender" stroke-width="1.9"/>
+    <text class="art-extension art-chalk" x="137" y="67">.js</text>
+    <path d="M117 88h22m35 0h19m-65 10h17m-28 20h14" class="art-lavender" stroke-width="4"/>
+    <path d="M147 88h19m-13 10h28m-51 10h11m-2 10h32" class="art-light" stroke-width="4" opacity=".8"/>
+    <path d="M149 108h26" class="art-lavender" stroke-width="4"/>
+    <path d="M180 114v9" class="art-light" stroke-width="1.6"/>
+  </g>
+</svg>

@@ -194,9 +194,10 @@ Spacing follows a short quarter-rem scale; corner radii and comfortable control
 sizes are shared. Measures in `ch` constrain introductions and prose. These are
 explicit design choices, not values mandated by an accessibility standard.
 Grouped actions share a minimum interaction size. Home pairs the primary
-Playground action with Get started. When the actions wrap, each fills the
-width of the introduction. The version above the headline links to
-compatibility for the same runtime as the example.
+Playground action with Get started. In a single column the pair spans the
+editor width. When the actions wrap, each fills the width of the introduction.
+The version badge above the headline links to compatibility for the same
+runtime as the example.
 The brand link owns the home destination in the shared header.
 The brand violet is used for large display text and decoration; small accent
 text and links use the theme's contrasting text accent. The secondary theme
@@ -290,11 +291,10 @@ the narrow layout keeps each route's natural reading order.
 Text-link metrics and interaction states have one shared owner in `site.css`, using
 the underline tokens in `tokens.css`. Native underlining is positioned below
 descenders and skips glyph ink. The same base rule covers always-underlined
-prose/actions, navigation, search text and card title targets; interaction
-states only choose when to show the line. Ordinary navigation and text links underline; linked
-cards mark their title targets, so hovering a card does not underline its whole
-description. Buttons retain their control role. Individual page and navigation
-selectors leave interaction states to that shared owner.
+prose/actions, navigation, search text and card actions. Ordinary navigation
+and text links underline. Linked cards underline only their final action.
+The version badge uses its border and background for feedback so the version
+and label remain a single visual target. Keyboard focus also shows a ring.
 Text navigation keeps the same underline/color treatment for hover and the
 current page; it does not also paint a hover or active background.
 
@@ -348,8 +348,9 @@ disclosures put their indicator at the right and use separators only between
 questions; execution details retain their compact operational label. The hero
 keeps one compatibility link; the footer groups the open-source and license
 facts using the secondary text role and retains ordinary source navigation.
-Home's three illustrated use cases link to existing examples or integration;
-the complete four-example catalogue remains in Playground. Console results
+Home's three illustrated use cases link to the documentation, integration guide
+and a runnable example. The complete four-example catalogue remains in
+Playground. Console results
 use the shared larger text role so the outcome is distinct from editable source.
 Title and frame share the corner radius so the title
 background cannot cover the outer curve. The existing CSS color adapter maps the theme to the
@@ -373,9 +374,11 @@ aloud. Run and Stop identify the focusable output region they control.
 Home's illustrated use cases have a full-width section boundary and heading
 before the card grid. The three cards share a row from 48rem and stack below
 that width. Each illustration sits on a dotted canvas that echoes the opening
-mesh and uses the card's text insets. Subgrid aligns the artwork, headings, descriptions
-and actions within each row while text keeps its natural height. The quadratic drawing shares
-the family's optical width while keeping its curve, points and tangent coherent.
+mesh and uses the card's text insets. The scenes show language files, a browser
+integration and a linked example. On devices with hover, the foreground of
+each scene lifts slightly unless the reader prefers reduced motion. Subgrid
+aligns the artwork, headings, descriptions and actions within each row while
+text keeps its natural height.
 
 Versions separates available capability groups, execution requirements,
 versioned limits and release history. Its native rows stack on narrow screens;

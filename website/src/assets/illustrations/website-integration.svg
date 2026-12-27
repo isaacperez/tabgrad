@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="An embedded calculation and gradient curve inside a website">
+  <path class="art-guides" d="M14 80H246M127 8V146M28 115H238"/>
+  <g class="art-spark"><path d="M23 51h8m-4-4v8m195-23h9m-4.5-4.5v9"/><circle cx="223" cy="108" r="3"/></g>
+  <g class="art-shadow">
+    <rect x="44" y="22" width="164" height="106" rx="11" class="art-panel art-outline"/>
+    <path d="M45 43h162" class="art-rule"/>
+    <g class="art-side"><circle cx="57" cy="32.5" r="2.6"/><circle cx="66" cy="32.5" r="2.6"/><circle cx="75" cy="32.5" r="2.6"/></g>
+    <rect x="95" y="29" width="98" height="7" rx="3.5" class="art-faint"/>
+    <path d="M60 59h34" class="art-accent" stroke-width="5"/>
+    <path d="M60 70h40m-40 8h29" class="art-muted" stroke-width="3.5"/>
+    <rect x="114" y="54" width="81" height="62" rx="6" class="art-faint"/>
+    <path d="M121 105h67m-38 4V61" class="art-rim" stroke-width="1"/>
+    <path d="M122 69Q152 135 185 63" class="art-accent" stroke-width="3"/>
+    <path d="M159 104l26-36" class="art-spark" stroke-width="1.5"/>
+    <circle cx="172" cy="86" r="4.3" class="art-panel art-accent" stroke-width="2.6"/>
+  </g>
+  <g class="art-shadow art-foreground">
+    <rect x="31" y="88" width="70" height="47" rx="10" class="art-code art-outline"/>
+    <path d="M55 103l-9 8 9 8m22-16 9 8-9 8" class="art-light" stroke-width="3.4"/>
+    <path d="M70 99l-8 24" class="art-lavender" stroke-width="3.4"/>
+    <path d="M94 111l23 9-9 3 6 8-4 3-6-8-3 9z" class="art-badge"/>
+  </g>
+</svg>

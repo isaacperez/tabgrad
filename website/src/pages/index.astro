@@ -25,7 +25,14 @@ const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
   <div class="not-content marketing">
     <section class="hero">
       <div class="hero-copy">
-        <p class="hero-scope"><a href="/versions/"><strong>v{runtimeVersion}</strong> PyTorch compatibility<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" /></svg></a></p>
+        <p class="hero-scope">
+          <a class="badge-link" href="/versions/">
+            <strong>v{runtimeVersion}</strong> PyTorch compatibility
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </a>
+        </p>
         <h1>PyTorch code<br /><span>in your browser.</span></h1>
         <p class="hero-description">{description}</p>
         <div class="action-links hero-actions">
@@ -56,7 +63,7 @@ const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
             <path d="m27 25-6 6 6 6m14-12 6 6-6 6m-5-14-4 16" stroke-width="2" />
           </svg>
           <h2>Runs locally</h2>
-          <p>Run your code in the browser on your device.</p>
+          <p>Code runs on your device.</p>
         </li>
         <li>
           <svg viewBox="0 0 68 54" aria-hidden="true">
@@ -68,7 +75,7 @@ const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
             <path d="M34 10 50 18 34 26 18 18Z" fill="currentColor" />
           </svg>
           <h2>CPU &amp; WebGPU</h2>
-          <p>Start on CPU or choose a supported GPU.</p>
+          <p>Use the CPU or a supported GPU.</p>
         </li>
         <li>
           <svg viewBox="0 0 68 54" aria-hidden="true">
@@ -92,26 +99,26 @@ const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
       <div class="example-gallery">
         <a class="link-card" href="/docs/">
           <div class="example-card-art">
-            <Illustration name="first-gradient" />
+            <Illustration name="language-files" />
           </div>
-          <h3 data-link-title>Write Python or JavaScript</h3>
-          <p>Use supported PyTorch operations in Python, or work directly in JavaScript. Explore the guides and references for both languages.</p>
+          <h3>Write Python or JavaScript</h3>
+          <p>Explore supported PyTorch operations in Python or use the JavaScript API directly.</p>
           <strong data-link-title>Read the docs →</strong>
         </a>
         <a class="link-card" href="/start/">
           <div class="example-card-art">
-            <Illustration name="backends" />
+            <Illustration name="website-integration" />
           </div>
-          <h3 data-link-title>Add Tabgrad to your website</h3>
-          <p>Use Tabgrad in a static page or an existing application. Your visitors’ browsers do the computation.</p>
+          <h3>Add Tabgrad to your website</h3>
+          <p>Run calculations in your visitors’ browsers from a static page or an existing app.</p>
           <strong data-link-title>Get started →</strong>
         </a>
         <a class="link-card" href="/playground/?example=weighted-sum&language=javascript">
           <div class="example-card-art">
-            <Illustration name="weighted-sum" />
+            <Illustration name="shared-example" />
           </div>
-          <h3 data-link-title>Share runnable examples</h3>
-          <p>Include a working example in an article, a lesson or a demo. Readers can change the code and see the results for themselves.</p>
+          <h3>Share runnable examples</h3>
+          <p>Link to an example your readers can edit and run as they follow a lesson or article.</p>
           <strong data-link-title>See an example →</strong>
         </a>
       </div>
