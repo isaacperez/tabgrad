@@ -82,6 +82,7 @@
   .marketing .runner-toolbar .copy-editor { padding-inline: var(--tg-space-2); }
 }
 @media (min-width: 70rem) {
+  .runner-result .output-header { min-height: var(--tg-control-size); align-items: center; }
   .runner-input .run-editor { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-control-size) + var(--tg-space-4)); }
   .runner-introduction { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
   .runner-introduction > p { grid-column: 1; padding-inline-end: var(--tg-space-6); }
