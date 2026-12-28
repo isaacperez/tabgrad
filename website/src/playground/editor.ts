@@ -37,14 +37,31 @@ function appendToken(document: Document, parent: Node, token: string | Token, li
 
 /** The textarea owns source, selection and input. This view only paints the code. */
 export class SyntaxEditor {
+  private readonly measureHeight: boolean;
+
   constructor(
     private input: HTMLTextAreaElement,
     private layer: HTMLPreElement,
     private notice: HTMLParagraphElement,
   ) {
-    input.addEventListener("scroll", () => this.align());
-    // Text spacing and font changes can resize the editor without a window resize.
-    new ResizeObserver(() => this.align()).observe(input);
+    const compact = input.closest(".compact-runner");
+    this.measureHeight = !compact && !CSS.supports("field-sizing", "content");
+    if (compact) {
+      // Only Home scrolls inside the editor. Its borderless textarea may
+      // lose usable width to a scrollbar as a draft grows.
+      input.addEventListener("scroll", () => {
+        layer.scrollTop = input.scrollTop;
+        layer.scrollLeft = input.scrollLeft;
+      });
+      new ResizeObserver(() => {
+        const scrollbar = input.offsetWidth - input.clientWidth;
+        layer.style.width = scrollbar ? `calc(100% - ${scrollbar}px)` : "";
+        layer.scrollTop = input.scrollTop;
+      }).observe(input);
+    } else if (this.measureHeight) {
+      // Changing height during resize delivery would trigger another resize.
+      new ResizeObserver(() => requestAnimationFrame(() => this.fitHeight())).observe(input);
+    }
   }
 
   paint(language: "python" | "javascript"): void {
@@ -68,36 +85,11 @@ export class SyntaxEditor {
       this.notice.title = String(error);
       this.notice.hidden = false;
     }
-    this.resize();
+    if (this.measureHeight) this.fitHeight();
   }
 
-  resize(): void {
-    // Home reserves the wrapped preset's height so changing drafts never moves the controls.
-    if (!this.input.closest(".compact-runner")) {
-      this.input.style.height = "auto";
-      const style = getComputedStyle(this.input);
-      const borderHeight = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-      this.input.style.height = `${this.input.scrollHeight + borderHeight}px`;
-    }
-    this.align();
-  }
-
-  private align(): void {
-    const style = getComputedStyle(this.input);
-    const bounds = this.input.getBoundingClientRect();
-    const verticalScrollbar =
-      this.input.offsetWidth -
-      this.input.clientWidth -
-      parseFloat(style.borderLeftWidth) -
-      parseFloat(style.borderRightWidth);
-    const horizontalScrollbar =
-      this.input.offsetHeight -
-      this.input.clientHeight -
-      parseFloat(style.borderTopWidth) -
-      parseFloat(style.borderBottomWidth);
-    this.layer.style.width = `${bounds.width - verticalScrollbar}px`;
-    this.layer.style.height = `${bounds.height - horizontalScrollbar}px`;
-    this.layer.scrollTop = this.input.scrollTop;
-    this.layer.scrollLeft = this.input.scrollLeft;
+  private fitHeight(): void {
+    this.input.style.height = "auto";
+    this.input.style.height = `${this.input.scrollHeight}px`;
   }
 }

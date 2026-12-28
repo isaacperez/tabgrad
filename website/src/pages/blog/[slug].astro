@@ -40,6 +40,10 @@ const head = [
   </article>
 </StarlightPage>
 <style>
+  .blog-article { width: 100%; max-width: var(--tg-reading-measure); margin-inline: auto; padding-top: var(--tg-space-8); }
+  .blog-article > header { border-bottom: 1px solid var(--line); padding-bottom: var(--tg-space-6); margin-bottom: var(--tg-space-6); }
+  .post-body { overflow-wrap: anywhere; }
+  .post-body > :global(:first-child) { margin-top: 0; }
   .post-body :global(.gradient-example) {
     display: flex;
     flex-wrap: wrap;

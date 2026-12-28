@@ -1655,6 +1655,17 @@ async function checkInteractive() {
       }
     }
   }
+  const editor = code.closest('.syntax-editor');
+  code.value = '# ' + 'wrap '.repeat(100);
+  code.dispatchEvent(new Event('input', { bubbles: true }));
+  const originalHeight = code.clientHeight;
+  editor.style.width = '12rem';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(code.clientHeight > originalHeight && code.clientHeight >= code.scrollHeight && paint.clientHeight === code.clientHeight,
+    'Playground fits wrapped source and its colors when the panel narrows without a window resize');
+  editor.style.removeProperty('width');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(code.clientHeight === originalHeight, 'Playground reclaims the extra lines when the panel widens');
   const tokenizer = frame.contentWindow.Prism.tokenize;
   try {
     frame.contentWindow.Prism.tokenize = () => { throw new Error('expected coloring failure'); };

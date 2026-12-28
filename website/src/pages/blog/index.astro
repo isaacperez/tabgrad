@@ -31,3 +31,17 @@ const description = "Notes on Tabgrad and working with AI in the browser.";
     </div>
   </div>
 </StarlightPage>
+<style is:global>
+  .post-list { display: grid; gap: var(--tg-space-6); }
+  .post-card { display: grid; gap: var(--tg-space-6); }
+  .post-card-copy { min-width: 0; }
+  .post-card-action { align-self: start; justify-self: start; color: var(--accent-text); }
+  .post-card-copy h2 { text-wrap: balance; }
+  .post-card-art { width: 100%; max-width: var(--tg-art-scene-size); align-self: center; justify-self: center; }
+  @media (min-width: 48rem) {
+    .post-card.illustrated-post { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: var(--tg-space-12); row-gap: var(--tg-space-4); }
+    .post-card.illustrated-post .post-card-copy { grid-column: 1; grid-row: 1; align-self: end; }
+    .post-card.illustrated-post .post-card-art { grid-column: 2; grid-row: 1 / span 2; }
+    .post-card.illustrated-post .post-card-action { grid-column: 1; grid-row: 2; }
+  }
+</style>

@@ -7,3 +7,11 @@ interface Props {
 const { author, date } = Astro.props;
 ---
 <p class="post-meta"><span>{author}</span><time datetime={date}>{formatPostDate(date)}</time></p>
+<style is:global>
+  .marketing p.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-1) var(--tg-space-3); font-size: var(--tg-text-interface); color: var(--muted); }
+  .post-meta > span { color: var(--ink); font-weight: 500; }
+  @media (min-width: 48rem) {
+    .post-meta time { display: inline-flex; align-items: center; gap: var(--tg-space-3); }
+    .post-meta time::before { content: ""; width: var(--tg-space-1); height: var(--tg-space-1); border-radius: 50%; background: var(--violet); }
+  }
+</style>

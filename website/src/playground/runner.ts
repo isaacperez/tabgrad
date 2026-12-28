@@ -415,10 +415,7 @@ class Runner {
     link?.addEventListener("click", transfer);
     link?.addEventListener("auxclick", transfer);
     addEventListener("pagehide", () => this.stop(false));
-    addEventListener("resize", () => {
-      this.syntax.resize();
-      this.syncExampleChooser();
-    });
+    addEventListener("resize", () => this.syncExampleChooser());
   }
 
   private syncExampleChooser(): void {

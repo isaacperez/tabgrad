@@ -117,6 +117,13 @@ export default defineConfig({
   vite: {
     plugins: [documentationRefresh()],
     server: { fs: { strict: true, allow: [websiteRoot] } },
-    build: { sourcemap: false },
+    build: {
+      sourcemap: false,
+      // Inline small page styles in cascade order. Keep the larger shared
+      // stylesheet cacheable and preserve Astro's defaults for other assets.
+      assetsInlineLimit(name, bytes) {
+        if (name.endsWith(".css")) return bytes.length < 14 * 1024;
+      },
+    },
   },
 });

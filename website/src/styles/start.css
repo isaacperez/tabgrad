@@ -28,3 +28,8 @@
 .map-connector::after { content: ""; position: absolute; left: 50%; top: 50%; bottom: 0; border-left: 2px solid currentColor; transform: translateX(-50%); }
 .map-connector-outgoing { transform: rotate(180deg); }
 .integration-map figcaption { margin-top: var(--tg-space-4); text-align: center; font-size: var(--tg-text-interface); color: var(--muted); }
+starlight-tabs [role="tablist"] { border-color: var(--line); }
+/* The file strip scrolls, so focus must be painted inside each tab. */
+starlight-tabs [role="tab"] { --tg-focus-offset: var(--sl-outline-offset-inside); font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; box-shadow: none; }
+starlight-tabs [role="tab"]:is(:hover, [aria-selected="true"]) { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
+starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--violet); }

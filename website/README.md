@@ -178,10 +178,10 @@ navigation and text-spacing checks. These geometry checks complement native
 visual inspection; they do not establish complete accessibility conformance.
 
 `src/styles/tokens.css` extends the installed Starlight theme; `site.css` applies
-it to the shared components. Home and Playground import the shared runner
-styles. Playground inlines its page-specific layout in the head to avoid a
-separate blocking request. Start and Versions load their own
-page styles. The documentation middleware adds reading styles to documentation
+it to the shared components. The build inlines small page styles in cascade
+order, including the runner on Home and Playground. The larger shared sheet
+stays cacheable across routes. Start, Versions, the blog and Licenses load
+their own page styles. The documentation middleware adds reading styles to documentation
 routes and matrix styles only to pages with operation compatibility data.
 Inter is self-hosted under the OFL;
 its pin, origin and notices are recorded in the dependency documentation.
@@ -329,7 +329,8 @@ readable and selectable while scripts load. Editing and the toolbar become
 available after the chosen example or transferred draft is in place.
 It requests no automatic correction or capitalization from mobile keyboards.
 The syntax layer follows changes in the textarea's size even when the window
-does not resize.
+does not resize. Playground uses native content sizing with an eight-line
+minimum. Only browsers without that feature measure the source height on edits.
 The decorative syntax layer numbers logical lines, including blank lines,
 without counting soft wraps or adding text to the source. Static Markdown
 and integration code use Expressive Code's installed GitHub Dark High Contrast

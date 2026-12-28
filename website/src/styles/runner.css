@@ -49,7 +49,7 @@
 .syntax-editor { position: relative; border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); }
 .marketing :is(.run-editor, .syntax-layer, .editor-measure) { display: block; box-sizing: border-box; width: 100%; margin: 0; border: 1px solid var(--tg-code-border); border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); color: var(--tg-code-text); padding: var(--tg-space-4); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); font-variant-ligatures: none; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
 .run-editor { position: relative; z-index: 1; resize: none; }
-.marketing .syntax-layer { position: absolute; inset: 0 auto auto 0; pointer-events: none; overflow: hidden; }
+.marketing .syntax-layer { position: absolute; inset: 0; height: 100%; pointer-events: none; overflow: hidden; }
 .syntax-layer::after { content: " "; }
 .marketing .run-editor.syntax-ready { background: transparent; color: transparent; caret-color: var(--tg-code-text); }
 .run-editor.syntax-ready::selection { background: var(--tg-code-selection); color: transparent; }

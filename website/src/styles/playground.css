@@ -1,3 +1,7 @@
+/* Match the textarea's eight rows even when the browser sizes it to its contents. */
+@supports (field-sizing: content) {
+  .run-editor { field-sizing: content; min-height: 8lh; }
+}
 .example-chooser { --tg-example-picker-mode: compact; }
 .disclosure.content-disclosure.example-chooser > summary { width: 100%; align-items: center; padding: var(--tg-space-3) var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); background: var(--surface); }
 .example-chooser[open] > summary { margin-bottom: var(--tg-space-2); }

@@ -18,7 +18,15 @@ function point(u: number, v: number) {
   const x = u + v * (140 + u * 0.06);
   const y = 520 + 130 * v + 38 * v ** 3 + 24 * Math.sin(x / 107 - 3.1 * v)
     - 97 * bump(x, 569 + 165 * v, 133 + 46 * v) - 276 * bump(x, 1250 - 128 * v, 167 + 66 * v);
-  return `${Math.round(x)},${Math.round(y)}`;
+  return [Math.round(x), Math.round(y)] as const;
+}
+
+// Relative SVG segments keep every sample but repeat fewer bytes in the HTML.
+function curve(points: ReturnType<typeof point>[]) {
+  const [x, y] = points[0];
+  const segments = points.slice(1).map(([nextX, nextY], i) =>
+    `${nextX - points[i][0]} ${nextY - points[i][1]}`);
+  return `M${x} ${y}l${segments.join(" ").replaceAll(" -", "-")}`;
 }
 const rows = Array.from({ length: 28 }, (_, i) => i / 27);
 const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
@@ -52,8 +60,8 @@ const crossSections = rows.filter((_, i) => i % 2 === 0 || i === rows.length - 1
       <Runner compact id="home" />
       <div class="hero-mesh" aria-hidden="true">
         <svg viewBox="0 0 1280 600" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width=".8">
-          {rows.map(v => <polyline points={columns.map(u => point(u, v)).join(" ")} opacity={(0.55 - v * 0.4).toFixed(3)} />)}
-          <path d={columns.map(u => "M" + crossSections.map(v => point(u, v)).join(" ")).join("")} opacity=".26" />
+          {rows.map(v => <path d={curve(columns.map(u => point(u, v)))} opacity={(0.55 - v * 0.4).toFixed(3)} />)}
+          <path d={columns.map(u => curve(crossSections.map(v => point(u, v)))).join("")} opacity=".26" />
           {[[340, 0], [560, 0], [600, 0.33], [760, 0.15], [1160, 0]].map(([u, v]) =>
             <circle transform={`translate(${point(u, v)})`} r="2.5" fill="currentColor" />)}
         </svg>
