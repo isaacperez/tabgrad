@@ -8,8 +8,8 @@ const { id } = Astro.props;
   <div class="execution-options">
     <span class="execution-label">Run on</span>
     <div class="device-choice" role="group" aria-label="Execution device">
-      <button type="button" data-run-device="cpu" aria-pressed="true">CPU</button>
-      <button type="button" data-run-device="webgpu" aria-pressed="false">GPU</button>
+      <button type="button" data-run-device="cpu" aria-pressed="true" disabled>CPU</button>
+      <button type="button" data-run-device="webgpu" aria-pressed="false" disabled>GPU</button>
     </div>
   </div>
   <div class="run-actions" role="group" aria-label="Run controls" tabindex="-1">

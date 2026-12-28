@@ -119,7 +119,7 @@ try {
     assert(staticDocument.querySelector("#operation-matmul a")?.getAttribute("href")
       ?.startsWith(matrixRoute.replace(/compatibility\/$/, "reference/")),
       "The operation reference crosses release versions");
-    for (const width of widths) {
+    for (const width of [...widths, 320]) {
       frame.style.width = `${width}px`;
       const viewportQuery = `?compatibilityWidth=${width}`;
       frame.src = matrixRoute + viewportQuery;
@@ -147,6 +147,12 @@ try {
       assert(doc.activeElement === summary, "Operation detail does not receive keyboard focus");
       summary.click();
       assert(rows()[0].open, "Operation detail did not open");
+      await doc.fonts.ready;
+      const end = rows()[0].querySelector(".operation-detail a").lastChild;
+      const pair = doc.createRange();
+      pair.setStart(end, end.length - 3);
+      pair.setEnd(end, end.length);
+      assert(pair.getClientRects().length === 1, "The reference arrow stays with the last word");
       input(type, "float32");
       assert(rows().length === 1, "The dtype filter removed supported matrix multiplication");
       const back = rows()[0].closest("[data-operation-module]").querySelector(".operation-return");

@@ -4,9 +4,10 @@
 .example-picker-label { display: block; color: var(--muted); font-size: var(--tg-text-meta); font-weight: 400; }
 .example-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-3); }
 .live-runner .example-picker button { display: flex; flex-direction: column; align-items: center; min-height: var(--tg-control-size); text-align: center; font-size: var(--tg-text-interface); font-weight: 550; line-height: 1.5; text-wrap: balance; padding: var(--tg-space-3); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); color: var(--muted); }
-.example-picker button:enabled:hover, .disclosure.content-disclosure.example-chooser > summary:hover { color: var(--accent-text); border-color: var(--violet); }
+.example-picker button:enabled:not([aria-disabled]):hover, .disclosure.content-disclosure.example-chooser > summary:hover { color: var(--accent-text); border-color: var(--violet); }
 .example-picker button[aria-pressed="true"] { background: color-mix(in srgb, var(--tint) 55%, var(--surface)); border-color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); color: var(--accent-text); }
-.example-picker button:disabled[aria-pressed="true"] { opacity: 1; }
+.example-picker button[aria-disabled] { cursor: default; opacity: 0.5; }
+.example-picker button:is(:disabled, [aria-disabled])[aria-pressed="true"] { opacity: 1; }
 .example-picker .illustration { width: min(100%, var(--tg-art-symbol-size)); margin: 0 auto var(--tg-space-2); }
 /* Small symbols retain their silhouettes without full-scene guides or blur. */
 .example-picker .art-shadow { filter: none; }
@@ -15,9 +16,9 @@
 .example-picker :is(.art-arrow, .art-return) { stroke-width: 7; }
 @keyframes trace-gradient { from { stroke-dashoffset: .9; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .example-picker button:enabled:is(:hover, :focus-visible) .art-return { stroke-dasharray: 1; animation: trace-gradient .55s ease-out; }
+  .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) .art-return { stroke-dasharray: 1; animation: trace-gradient .55s ease-out; }
   .example-picker .art-result { transform-box: fill-box; transform-origin: center; transition: transform .2s ease-out; }
-  .example-picker button:enabled:is(:hover, :focus-visible) .art-result { transform: scale(1.12); }
+  .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) .art-result { transform: scale(1.12); }
 }
 .live-runner .runner-introduction h2 { font-size: var(--sl-text-2xl); margin: 0 0 var(--tg-space-2); }
 .live-runner .runner-introduction p { margin: 0; text-wrap: pretty; }

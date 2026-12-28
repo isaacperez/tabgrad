@@ -23,6 +23,7 @@ const { id, source, compact } = Astro.props;
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
+        readonly
         rows={compact ? 7 : 8}
       >{source}</textarea>
     </div>

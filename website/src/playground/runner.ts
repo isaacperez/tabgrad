@@ -97,8 +97,9 @@ class Runner {
       }
     }
     this.render();
+    this.setBusy(false);
     this.syncExampleChooser();
-    this.runButton.disabled = false;
+    this.root.querySelector("[data-jump-run]")?.removeAttribute("disabled");
   }
 
   private key(): string {
@@ -175,6 +176,8 @@ class Runner {
       });
     }
     for (const button of this.root.querySelectorAll<HTMLButtonElement>("button[data-example]")) {
+      // Cards stay focusable if the native chooser is opened before startup.
+      button.removeAttribute("aria-disabled");
       button.addEventListener("click", () => {
         const example = examples.get(button.dataset.example ?? "");
         if (example && example !== this.example) {

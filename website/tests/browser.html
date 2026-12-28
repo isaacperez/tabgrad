@@ -1136,6 +1136,12 @@ async function checkInitialChooser() {
     document.body.append(probe);
     await loaded;
     const chooser = probe.contentDocument.querySelector('[data-example-chooser]');
+    const source = probe.contentDocument.querySelector('.run-editor');
+    const tools = probe.contentDocument.querySelectorAll('[data-run-language], [data-run-device], [data-restore], [data-copy-editor], [data-example]');
+    assert(source.readOnly && !source.disabled && source.value.length > 0,
+      'The source can be read and selected without accepting edits that startup would overwrite');
+    assert([...tools].every(button => button.disabled || button.ariaDisabled === 'true'),
+      'Editor controls are unavailable while their handlers load');
     const explain = probe.contentDocument.querySelector('[data-explore-example]');
     const cells = probe.contentDocument.querySelectorAll('button[data-calculation]');
     assert(explain.disabled && cells.length && [...cells].every(cell => cell.disabled),
@@ -1156,6 +1162,8 @@ async function checkInitialChooser() {
         probe.contentDocument.body.append(script);
       }
       await until(() => !probe.contentDocument.querySelector('[data-run]').disabled, 'delayed editor startup');
+      assert(!source.readOnly && [...tools].every(button => !button.disabled && button.ariaDisabled !== 'true'),
+        'The editor and tools become available together');
       assert(chooser.open && probe.contentDocument.activeElement === choice,
         'editor startup preserves an example chooser opened and focused during loading');
     }
