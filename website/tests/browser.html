@@ -1392,18 +1392,24 @@ async function checkRecoveryAndSearch() {
       && input.selectionDirection === 'backward' && input.scrollTop === top;
     assert(restored(), 'Switching languages retains selection and scroll on ' + url);
     reset.click();
-    assert(input.value === preset && find('[data-undo-reset]'), 'Edited code offers Undo after Reset on ' + url);
+    assert(input.value === preset && find('[data-undo-reset]:not([hidden])'), 'Edited code offers Undo after Reset on ' + url);
+    find('[data-run]').click();
+    await until(() => find('[data-runner]').dataset.state === 'complete', 'Run the restored preset');
+    assert(reset.getClientRects().length && !reset.disabled, 'Reset is available to clear a fresh result');
+    reset.click();
+    assert(input.value === preset && !find('.run-output').textContent && find('[data-undo-reset]:not([hidden])'),
+      'Repeating Reset clears results without restoring or discarding the draft');
     find('[data-run-device="webgpu"]').click();
-    assert(!find('[data-undo-reset]'), 'Reset recovery belongs to one device');
+    assert(!find('[data-undo-reset]:not([hidden])'), 'Reset recovery belongs to one device');
     find('[data-run-device="cpu"]').click();
-    find('[data-undo-reset]').click();
-    assert(restored() && !find('[data-undo-reset]'), 'Undo restores only the matching draft and position');
+    find('[data-undo-reset]:not([hidden])').click();
+    assert(restored() && !find('[data-undo-reset]:not([hidden])'), 'Undo restores only the matching draft and position');
     reset.click();
     input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }));
     assert(restored(), 'Undo shortcut recovers the reset');
     reset.click();
     type(input, 'print(1)');
-    assert(!find('[data-undo-reset]') && input.dispatchEvent(new win.KeyboardEvent('keydown',
+    assert(!find('[data-undo-reset]:not([hidden])') && input.dispatchEvent(new win.KeyboardEvent('keydown',
       { key: 'z', metaKey: true, cancelable: true })), 'New input returns undo to the browser');
   }
 
@@ -1465,6 +1471,26 @@ async function checkRecoveryAndSearch() {
   assert(find('.expected-output').open && find('[data-example="matrix-products"]').ariaPressed === 'true',
     'Opening the fragment directly reveals the requested example');
 
+  for (const [width, height] of [[320, 480], [640, 320]]) {
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
+    await visit('/playground/?language=javascript');
+    const code = find('textarea');
+    type(code, '// note\n'.repeat(80) + 'console.log(42)');
+    find('[data-example-chooser]').open = true;
+    await tick();
+    assert(find('.run-actions').getBoundingClientRect().top > height, 'The open picker puts Run below the screen');
+    code.focus({ preventScroll: true });
+    code.scrollIntoView({ block: 'end' });
+    code.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+    await until(() => find('[data-runner]').dataset.state === 'complete', 'Run after jumping past the toolbar');
+    await tick();
+    const bounds = find('[data-editor-action]').getBoundingClientRect();
+    assert(bounds.height >= 44 && bounds.top >= find('header').getBoundingClientRect().bottom && bounds.bottom <= height,
+      'A direct jump past the entire toolbar still reveals the result action at ' + width);
+  }
+  frame.style.width = '390px';
+  frame.style.height = '844px';
   await visit('/docs/');
   const dialog = find('site-search dialog');
   const trigger = find('.site-menu-toggle');

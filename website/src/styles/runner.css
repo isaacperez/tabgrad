@@ -6,7 +6,7 @@
 .code-tabs button { --tg-focus-offset: var(--sl-outline-offset-inside); display: inline-flex; align-items: center; font-size: var(--tg-text-interface); min-height: var(--tg-control-size); line-height: 1.5; padding: var(--tg-space-3) var(--tg-space-1); margin-inline: calc(-1 * var(--tg-space-1)); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
 .code-tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--violet); }
 .editor-tools { display: flex; align-items: center; gap: var(--tg-space-3); margin-inline-start: auto; padding-block: var(--tg-space-3); }
-.editor-tools button, .output-header strong { display: inline-flex; align-items: center; gap: var(--tg-space-2); }
+.editor-tools button:not([hidden]), .output-header strong { display: inline-flex; align-items: center; gap: var(--tg-space-2); }
 .editor-tools svg, .output-header svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .editor-tools button:enabled:hover, .code-tabs button:enabled:hover, .device-choice button:enabled:hover { color: var(--violet); }
 .editor-tools .copy-editor:enabled:hover { border-color: var(--violet); background: var(--tint); }

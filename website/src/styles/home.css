@@ -61,7 +61,6 @@
   color: var(--muted);
 }
 .compact-runner .editor-tools svg { display: block; width: 17px; height: 17px; }
-.compact-runner .editor-tools [data-undo-reset] svg { display: none; }
 .compact-runner .editor-tools [data-undo-reset] { color: var(--accent-text); font-size: var(--tg-text-meta); }
 .compact-runner .editor-tools button:enabled:hover { background: var(--tint); color: var(--ink); }
 @container editor-toolbar (width < 20rem) {

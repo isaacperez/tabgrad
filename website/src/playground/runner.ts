@@ -75,6 +75,7 @@ class Runner {
   private runButton: HTMLButtonElement;
   private stopButton: HTMLButtonElement;
   private restoreButton: HTMLButtonElement;
+  private undoButton: HTMLButtonElement;
   private details: HTMLParagraphElement;
   private provenance: HTMLSpanElement;
   private copyRequest = 0;
@@ -115,6 +116,7 @@ class Runner {
     this.runButton = required(root, "[data-run]", HTMLButtonElement);
     this.stopButton = required(root, "[data-stop]", HTMLButtonElement);
     this.restoreButton = required(root, "[data-restore]", HTMLButtonElement);
+    this.undoButton = required(root, "[data-undo-reset]", HTMLButtonElement);
     this.summary = new RunSummary(required(root, "[data-run-summary]", HTMLElement));
   }
 
@@ -185,29 +187,18 @@ class Runner {
   }
 
   private syncReset(): void {
-    const undo = this.resets.has(this.key());
-    this.restoreButton.toggleAttribute("data-undo-reset", undo);
-    this.restoreButton.setAttribute("aria-label", undo ? "Undo reset" : "Reset example code");
-    this.restoreButton.title = undo ? "Undo reset" : "Restore the original example";
-    const label = required(this.restoreButton, "span", HTMLSpanElement);
-    label.textContent = undo ? "Undo" : "Reset";
-    label.classList.toggle("sr-only", Boolean(this.continuation) && !undo);
+    // Once there is a new result, Reset must be available to clear it.
+    this.restoreButton.hidden = this.root.dataset.state === "idle" && this.resets.has(this.key());
+    this.undoButton.hidden = !this.restoreButton.hidden;
   }
 
-  private resetOrUndo(): void {
+  private undoReset(): void {
     const key = this.key();
     const draft = this.resets.get(key);
-    if (draft) {
-      this.resets.delete(key);
-      this.edits.set(key, draft.source);
-      this.positions.set(key, draft.position);
-    } else {
-      const source = this.editor.value;
-      if (source !== exampleSource(this.example, this.language, this.device))
-        this.resets.set(key, { source, position: this.position() });
-      this.edits.delete(key);
-      this.positions.delete(key);
-    }
+    if (!draft || this.busy) return;
+    this.resets.delete(key);
+    this.edits.set(key, draft.source);
+    this.positions.set(key, draft.position);
     this.editor.focus({ preventScroll: true });
     this.render();
   }
@@ -242,12 +233,14 @@ class Runner {
         this.syncEditorAction();
       };
       const headerHeight = required(document, "header", HTMLElement).offsetHeight;
-      // Include controls just below a short viewport so a direct jump to the
-      // last line still crosses the observer boundary, even in an iframe.
-      new IntersectionObserver(([entry]) => {
-        this.root.toggleAttribute("data-controls-above", entry.boundingClientRect.top < headerHeight);
+      // A direct jump to the last line can skip the controls entirely. The
+      // sticky heading still enters the viewport when the editor appears.
+      const observer = new IntersectionObserver(() => {
+        this.root.toggleAttribute("data-controls-above", this.actions.getBoundingClientRect().top < headerHeight);
         sync();
-      }, { root: document, rootMargin: `-${headerHeight}px 0px 100%`, threshold: [0, 1] }).observe(this.actions);
+      }, { root: document, rootMargin: `-${headerHeight}px 0px 0px`, threshold: [0, 1] });
+      observer.observe(this.actions);
+      observer.observe(required(this.root, ".editor-header", HTMLElement));
       compact.addEventListener("change", sync);
       jump.addEventListener("blur", sync);
       action.addEventListener("blur", sync);
@@ -278,7 +271,17 @@ class Runner {
       void this.run();
     });
     this.stopButton.addEventListener("click", () => this.stop());
-    this.restoreButton.addEventListener("click", () => this.resetOrUndo());
+    this.restoreButton.addEventListener("click", () => {
+      const key = this.key();
+      const source = this.editor.value;
+      if (source !== exampleSource(this.example, this.language, this.device))
+        this.resets.set(key, { source, position: this.position() });
+      this.edits.delete(key);
+      this.positions.delete(key);
+      this.editor.focus({ preventScroll: true });
+      this.render();
+    });
+    this.undoButton.addEventListener("click", () => this.undoReset());
     this.editor.addEventListener("input", () => {
       this.clearCopyFeedback();
       if (this.resets.delete(this.key())) this.syncReset();
@@ -294,7 +297,7 @@ class Runner {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
         event.key.toLowerCase() === "z" && !this.busy && this.resets.has(this.key())) {
         event.preventDefault();
-        if (!event.repeat) this.resetOrUndo();
+        if (!event.repeat) this.undoReset();
       }
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
@@ -450,6 +453,7 @@ class Runner {
     this.runButton.disabled = busy;
     this.stopButton.disabled = !busy;
     this.restoreButton.disabled = busy;
+    this.syncReset();
     this.editor.readOnly = busy;
     this.syncEditorAction();
     for (const control of this.root.querySelectorAll<HTMLButtonElement>(
@@ -472,7 +476,6 @@ class Runner {
     if (this.displayedKey && this.displayedKey !== key)
       this.positions.set(this.displayedKey, this.position());
     this.displayedKey = key;
-    this.syncReset();
     this.editor.value =
       this.edits.get(key) ?? exampleSource(this.example, this.language, this.device);
     this.editor.setAttribute(
@@ -515,6 +518,7 @@ class Runner {
     this.clearResult();
     this.status.textContent = "Ready to run.";
     this.root.dataset.state = "idle";
+    this.syncReset();
     this.syncEditorAction();
     this.syntax.paint(this.language);
     const position = this.positions.get(key);
