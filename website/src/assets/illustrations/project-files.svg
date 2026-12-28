@@ -13,12 +13,12 @@
     <text class="art-ink" font-family="monospace" font-size="10" x="162" y="88">[-2.0, 4.0]</text>
   </g>
   <g class="art-shadow">
-    <path class="art-side" d="M16 58q0-9 9-9h29l10 10h67q9 0 9 9v59H16Z"/>
-    <rect class="art-panel art-outline" x="16" y="65" width="130" height="74" rx="10"/>
+    <path class="art-side" d="M16 58q0-9 9-9h29l10 10h81q9 0 9 9v59H16Z"/>
+    <rect class="art-panel art-outline" x="16" y="65" width="144" height="74" rx="10"/>
     <path class="art-rim" d="M29 79v39h9M29 88h9" stroke-width="1.5"/>
     <g class="art-ink" font-size="9.5" font-weight="600" font-family="monospace">
       <text x="59" y="91">index.html</text>
-      <text x="59" y="121">python-worker.js</text>
+      <text x="59" y="121" textLength="91" lengthAdjust="spacingAndGlyphs">python-worker.js</text>
     </g>
     <path class="art-faint art-outline" d="M42 81h7l5 5v9H42ZM42 111h7l5 5v9H42Z"/>
     <path class="art-accent" stroke-width="1.3" d="M49 81v5h5m-9 5h5m-1 20v5h5m-9 5h5"/>

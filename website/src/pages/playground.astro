@@ -4,11 +4,12 @@ import Runner from "../components/Runner.astro";
 import PageIntro from "../components/PageIntro.astro";
 import NextStep from "../components/NextStep.astro";
 import "../styles/runner.css";
-import "../styles/playground.css";
+import playgroundStyles from "../styles/playground.css?inline";
 const description =
   "Choose an example, edit the code and run it in Python or JavaScript.";
 ---
-<StarlightPage frontmatter={{ title: "Playground", description, template: "splash", editUrl: false }}>
+<StarlightPage frontmatter={{ title: "Playground", description, template: "splash", editUrl: false,
+  head: [{ tag: "style", content: playgroundStyles }] }}>
   <div class="not-content marketing">
     <PageIntro compact title="Playground" description={description} />
     <Runner />

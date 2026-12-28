@@ -57,7 +57,10 @@ try {
     if (width === 390) { assert(menu, 'Mobile docs navigation is missing'); menu.click(); }
     const selector = doc.querySelector('[data-documentation-version]');
     assert(selector.selectedOptions[0].textContent.includes('0.3.0'), 'Selector differs from document version');
-    assert(selector.selectedOptions[0].textContent.includes('(Playground)') && !selector.textContent.includes('(latest)'), 'The runtime version is identified independently from release order');
+    const runtime = new URLSearchParams(location.search).get("runtime");
+    const labels = [...selector.options].filter(option => option.textContent.includes('(Playground)'));
+    assert(labels.length === 1 && labels[0].textContent.trim() === `v${runtime} (Playground)`
+      && !selector.textContent.includes('(latest)'), 'Only the configured runtime is labeled as the Playground version');
     assert([...doc.querySelectorAll('.sidebar-content a[href^="/docs/"]')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Sidebar crossed documentation versions');
     for (const nav of doc.querySelectorAll('.tabgrad-navigation, .site-menu-links, .tabgrad-footer nav[aria-label="Explore"]')) {
       assert([...nav.querySelectorAll('a')].some(link => link.textContent.trim() === 'Documentation' && link.pathname === '/docs/0.3.0/'), 'Global navigation changed the selected documentation version');
@@ -75,6 +78,23 @@ try {
     assert(!dialog.open, 'Search did not close');
     widths.push(width);
   }
+  frame.style.width = '390px';
+  frame.src = '/docs/0.3.0/reference/backward-gradients/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/0.3.0/reference/backward-gradients/'
+    && frame.contentDocument.querySelector('.wrap-lines'), 'Mobile code wrapping control is missing');
+  const sample = frame.contentDocument.querySelector('.wrap-lines').closest('.expressive-code');
+  const wrap = () => sample.querySelector('.wrap-lines');
+  wrap().focus();
+  frame.style.width = '1280px';
+  await until(() => !wrap(), 'A block that fits no longer needs the wrapping control');
+  assert(frame.contentDocument.activeElement === sample.querySelector('pre'), 'The original sample retains keyboard focus on resize');
+  frame.style.width = '390px';
+  await until(wrap, 'Narrowing the page restores the control');
+  wrap().click();
+  frame.style.width = '1280px';
+  await until(() => frame.contentWindow.innerWidth === 1280, 'Wider document did not lay out');
+  wrap().click();
+  assert(!wrap(), 'Returning to lines that now fit removes the control');
   frame.src = '/docs/0.3.0/?page=missing';
   await until(() => frame.contentWindow.location.search === '?page=missing' && frame.contentDocument?.readyState === 'complete', 'Missing-page overview did not load');
   await until(() => frame.contentDocument.querySelector('[data-version-missing]:not([hidden])'), 'Missing-page explanation is not shown');

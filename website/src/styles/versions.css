@@ -42,6 +42,9 @@
 }
 .release-nav { display: flex; flex-wrap: wrap; gap: 0 var(--tg-space-4); }
 .release-nav a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
+@media (width < 30rem) {
+  .release-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .release-timeline { font: 600 12px var(--tg-font-mono); }
 .version-section h2[id] { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .environment-intro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-6); }

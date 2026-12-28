@@ -9,6 +9,15 @@ const matrix = id === "matrix-products";
 const functional = id === "functional-gradients";
 const [a, b, result] = diagram.terms.map(term => term.value);
 
+function operands(row: number, col: number) {
+  if (matrix) return [row, col];
+  if (id === "weighted-sum") return [null, col];
+  if (functional && row === 0) return [col, col];
+  return [col, null];
+}
+
+const initial = operands(0, 0);
+
 function calculation(row: number, col: number) {
   const x = a[0][col];
   const y = b[0][col];
@@ -22,17 +31,17 @@ function calculation(row: number, col: number) {
 <figure class="example-diagram">
   <p class="diagram-formula">{diagram.formula}</p>
   <p class="diagram-prompt">{matrix ? "Select a product cell to trace its row and column." : "Select a gradient to trace its inputs."}</p>
-  <dl class="diagram-terms">
+  <dl class:list={["diagram-terms", { "matrix-terms": matrix }]}>
     {diagram.terms.map((term, index) => <div>
       <dt><InlineText text={term.label} /></dt>
       <dd>
         {term.value.map((row, i) => <span class="term-row">
           {functional && index === 2 && (i === 0 ? "dx" : "dy")}
           {row.map((n, j) => index === 2
-            ? <button type="button" aria-label={`${term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
+            ? <button type="button" aria-label={`${functional ? (i === 0 ? "dx" : "dy") : term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
                 aria-pressed={i === 0 && j === 0 ? "true" : "false"} data-calculation={calculation(i, j)}
-                data-pair={`${matrix ? i : j} ${j}`}>{n}</button>
-            : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === 0 || undefined}>{n}</span>)}
+                data-pair={operands(i, j).join(" ")}>{n}</button>
+            : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === initial[index] || undefined}>{n}</span>)}
         </span>)}
       </dd>
     </div>)}

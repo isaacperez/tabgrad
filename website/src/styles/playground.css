@@ -43,12 +43,25 @@
   .live-runner:not(.compact-runner) :is(.device-choice, .run-actions button) { flex: 1; }
   .live-runner:not(.compact-runner) .device-choice button { flex: 1; }
 }
-.example-diagram { margin: var(--tg-space-6) 0; }
+.example-diagram { container: example / inline-size; margin: var(--tg-space-6) 0; }
 .marketing .diagram-formula { color: var(--ink); font-size: var(--sl-text-lg); font-weight: 600; overflow-wrap: anywhere; }
-.diagram-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tg-card-min)), 1fr)); gap: var(--tg-space-3); margin: var(--tg-space-4) 0; }
-.diagram-terms > div { min-width: 0; padding: var(--tg-space-4); border: 1px solid var(--line); border-radius: var(--tg-radius-md); background: var(--paper); }
-.diagram-terms dt { color: var(--muted); font-size: var(--tg-text-interface); margin: 0 0 var(--tg-space-2); }
-.diagram-terms dd { margin: 0; color: var(--ink); font: var(--sl-text-base)/var(--sl-line-height) var(--tg-font-mono); display: grid; gap: var(--tg-space-1); overflow-wrap: anywhere; }
+.diagram-terms { display: grid; gap: var(--tg-space-3); margin: var(--tg-space-4) 0; }
+.diagram-terms > div { display: grid; grid-template-rows: auto 1fr; min-width: 0; padding: var(--tg-space-3); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+.diagram-terms dt { color: var(--muted); text-align: center; font-size: var(--tg-text-interface); margin: 0 0 var(--tg-space-2); }
+.diagram-terms dd { align-self: center; margin: 0; color: var(--ink); font: var(--sl-text-base)/var(--sl-line-height) var(--tg-font-mono); display: grid; gap: var(--tg-space-1); overflow-wrap: anywhere; }
+.matrix-terms dd { position: relative; padding-inline: var(--tg-space-2); width: min(100%, 12rem); justify-self: center; }
+.matrix-terms dd::before, .matrix-terms dd::after { content: ""; position: absolute; inset-block: 0; width: var(--tg-space-2); border-block: 1px solid var(--muted); }
+.matrix-terms dd::before { left: 0; border-left: 1px solid var(--muted); }
+.matrix-terms dd::after { right: 0; border-right: 1px solid var(--muted); }
+@container example (min-width: 16rem) and (width < 41rem) {
+  .diagram-terms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-2); }
+  .matrix-terms { grid-template-columns: minmax(0, 3fr) minmax(0, 2.4fr); }
+  .diagram-terms > div { padding: var(--tg-space-2); }
+  .diagram-terms > div:last-child { grid-column: 1 / -1; }
+}
+@container example (min-width: 41rem) {
+  .diagram-terms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .example-diagram figcaption { color: var(--muted); font-size: var(--tg-text-interface); }
 .expected-output-label { display: block; margin-bottom: var(--tg-space-3); font-size: var(--tg-text-interface); }
 .output-header { align-items: center; flex-wrap: wrap; gap: var(--tg-space-2); }
@@ -56,10 +69,10 @@
 .output-header .text-button:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
 .expected-output summary { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .diagram-prompt { color: var(--muted); font-size: var(--tg-text-interface); }
-.term-row { display: flex; align-items: center; gap: var(--tg-space-1); }
+.term-row { display: flex; justify-content: center; align-items: center; gap: var(--tg-space-1); }
 .term-row > * { flex: 1; min-width: 0; max-width: 5rem; border-radius: var(--tg-radius-sm); background: var(--surface); padding: var(--tg-space-2) 0; text-align: center; }
 .term-row [data-highlight] { color: var(--accent-text); background: var(--tint); font-weight: 700; box-shadow: inset 0 -2px var(--violet); }
 .term-row button { min-height: var(--tg-control-size); border: 1px solid var(--line); font: inherit; color: var(--ink); }
 .term-row button:hover { border-color: var(--violet); color: var(--accent-text); }
 .term-row button[aria-pressed="true"] { border-color: var(--accent-text); background: var(--accent-text); color: var(--paper); font-weight: 700; }
-.marketing .diagram-calculation { font: 600 var(--sl-text-base)/1.6 var(--tg-font-mono); color: var(--accent-text); overflow-wrap: anywhere; }
+.marketing .diagram-calculation { font: 600 var(--sl-text-base)/1.6 var(--tg-font-mono); color: var(--accent-text); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }

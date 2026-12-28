@@ -32,7 +32,7 @@ try {
   for (const browser of selectBrowserDefinitions(process.env.TABGRAD_BROWSER)) {
     const executable = await resolveBrowser(browser), version = browserVersion(executable);
     const result = await runBrowserPage({ server, browser, executable, version, page: fixture,
-      parameters: { compatibility: compatibility ? documentRoute(compatibilitySource, compatibility.version) : "" },
+      parameters: { runtime: siteData.runtimeVersion, compatibility: compatibility ? documentRoute(compatibilitySource, compatibility.version) : "" },
       validateResult(report) {
         assert.equal(report.passed, true, report.error);
         assert.deepEqual(report.widths, [1280, 390]);

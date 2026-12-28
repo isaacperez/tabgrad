@@ -1193,7 +1193,16 @@ async function checkInteractive() {
       cell.click();
       assert(diagram.querySelectorAll('[aria-pressed=true]').length === 1 && cell.ariaPressed === 'true', 'Only the chosen result is selected');
       assert(diagram.querySelector('[role=status]').textContent === cell.dataset.calculation, 'The arithmetic follows the selected result');
-      assert(diagram.querySelectorAll('[data-highlight]').length === (matrix ? 6 : 2), 'The corresponding operands are highlighted');
+      const inputs = [...diagram.querySelectorAll('dd')].slice(0, 2).map(term =>
+        [...term.querySelectorAll('[data-highlight]')].map(node => Number(node.textContent)));
+      const [a, b] = example.diagram.terms.map(term => term.value);
+      const index = [...cells].indexOf(cell);
+      const col = index % 2;
+      const expected = matrix ? [a[Math.floor(index / 2)], b.map(row => row[col])]
+        : [[a[0][col]], [b[0][col]]];
+      if (example.id === 'weighted-sum') expected[0] = [];
+      if (example.id === 'first-gradient' || (example.id === 'functional-gradients' && index >= 2)) expected[1] = [];
+      assert(JSON.stringify(inputs) === JSON.stringify(expected), 'Only the operands used for this result are highlighted');
     }
     if (matrix) {
       assert(diagram.querySelector('[role=status]').textContent === '4 × 8 + 5 × 10 + 6 × 12 = 154', 'The last cell uses the second row and column');
@@ -1383,6 +1392,13 @@ async function checkInteractive() {
       assert(drawing.getAttribute('aria-hidden') === 'true' && drawing.querySelector('svg'), 'contextual illustration does not duplicate surrounding accessible text');
     }
     if (path === '/playground/') frame.contentDocument.querySelector('.expected-output').open = true;
+    if (path === '/start/') {
+      const folder = frame.contentDocument.querySelector('[data-illustration="project-files"] .art-shadow:last-of-type');
+      for (const name of folder.querySelectorAll('text')) {
+        const bounds = name.getBoundingClientRect();
+        assert(bounds.right < folder.querySelector('rect').getBoundingClientRect().right, 'File names fit inside the illustrated folder');
+      }
+    }
     const footerLinks = [...frame.contentDocument.querySelectorAll('.tabgrad-footer a')];
     checkSharedTextLinks(frame.contentDocument, path);
     assert(frame.contentDocument.querySelector('.tabgrad-navigation a[href="/blog/"]') && footerLinks.some(link => link.getAttribute('href') === '/blog/'), 'Blog is discoverable from the shared header and footer');

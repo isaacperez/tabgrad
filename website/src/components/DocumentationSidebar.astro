@@ -17,25 +17,32 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
 <script>
   const blocks = document.querySelectorAll<HTMLElement>(".sl-markdown-content .expressive-code pre:not(.wrap)");
   if (blocks.length) {
-    const observer = new ResizeObserver(entries => {
-      for (const { target } of entries) {
-        const frame = target.closest(".frame")!;
-        const toggle = frame.parentElement!.querySelector(".wrap-lines");
-        if (target.classList.contains("wrap")) continue;
-        if (target.scrollWidth <= target.clientWidth) {
-          toggle?.remove();
-        } else if (!toggle) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "wrap-lines";
-          button.dataset.pagefindIgnore = "";
-          button.textContent = "Wrap lines";
-          button.addEventListener("click", () => {
-            button.textContent = target.classList.toggle("wrap") ? "Show original lines" : "Wrap lines";
-          });
-          frame.after(button);
+    function updateWrapControl(pre: HTMLElement) {
+      if (pre.classList.contains("wrap")) return;
+      const frame = pre.closest(".frame")!;
+      const toggle = frame.parentElement!.querySelector(".wrap-lines");
+      if (pre.scrollWidth <= pre.clientWidth) {
+        if (toggle === document.activeElement) {
+          if (!pre.hasAttribute("tabindex")) pre.tabIndex = -1;
+          pre.focus({ preventScroll: true });
         }
+        toggle?.remove();
+      } else if (!toggle) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "wrap-lines";
+        button.dataset.pagefindIgnore = "";
+        button.textContent = "Wrap lines";
+        button.addEventListener("click", () => {
+          button.textContent = pre.classList.toggle("wrap") ? "Show original lines" : "Wrap lines";
+          // After a resize the original lines can fit without changing the box size.
+          updateWrapControl(pre);
+        });
+        frame.after(button);
       }
+    }
+    const observer = new ResizeObserver(entries => {
+      for (const { target } of entries) if (target instanceof HTMLElement) updateWrapControl(target);
     });
     for (const pre of blocks) observer.observe(pre);
   }
