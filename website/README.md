@@ -341,11 +341,10 @@ Home puts the complete editable catalogue example immediately below the
 actions on narrow screens. Its compact toolbar keeps the first lines of
 code in view at 320 × 640. The Run controls shortcut above the code centers
 and focuses the available action without starting or stopping a program.
-It stays available across layout changes and alongside Copy feedback,
-which replaces the editing hint directly under the toolbar.
-Editor tools keep their labels at every width and add icons when the toolbar
-has room. When the device and action groups stack, both rows use the full
-available width.
+It stays available across layout changes and alongside Copy feedback in the
+space above the source. Home groups Reset, Copy and the shortcut into a row
+of named icon buttons. Playground keeps visible labels on its editor tools.
+When the device and action groups stack, both rows use the available width.
 A hidden copy of the initial source measures its
 wrapped height at the current width and text spacing. Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
@@ -354,14 +353,14 @@ The example hint sits beside its description on wide screens. The keyboard
 hint matches the editor's Control+Enter and Command+Enter shortcuts. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
-A decorative mesh is drawn at build time. The illustrated feature row follows the idle
-editor. Starting a run moves that row below the results so actual output and
-measurements follow the run controls. Reset restores the initial layout.
-The full-width Home result panel follows the page theme while idle. At 48rem
-of available panel width the waiting console and the original calculation
-share a row. Starting a run gives the console the full width and the editor's
-high-contrast colors for output and diagnostics. The original calculation
-remains separate from the actual output.
+A decorative mesh is drawn at build time. Home keeps the source, execution
+controls and output together on one high-contrast surface. The console stays
+directly below the controls at the same width, including before the first
+run, after a failure or stop, and after Reset. The illustrated feature row
+always follows the entire example. Opening Details reveals the original
+calculation, measurements and execution context below the actual output
+without displacing the editor. Warnings and error messages stay visible
+when Details is closed.
 Both editors keep a focusable line for the console even when a program prints
 nothing. The empty-state label is presentation only and leaves stdout intact.
 Result and measurement controls stay available when resizing or moving focus.
@@ -390,9 +389,10 @@ the labelled device selector and separate Run/Stop actions below it. Segmented
 device choices select a setting; language tabs and text links keep their own
 roles. These groups wrap intrinsically with the shared control size and spacing,
 without changing enabled states or execution lifetimes.
-On Home the status appears below both groups so longer messages cannot move
-Run or Stop during execution. Narrow controls reserve two lines for the Stop
-confirmation and allow longer notices to wrap.
+On Home the status fits between the two groups or wraps below them.
+Run and Stop share a single position, with the current action visible and
+the other unavailable. The live announcement includes the output state
+even when the visible status can rely on the adjacent console.
 One polite, atomic status announces the outcome, distinguishing a completed
 run with output from one that printed nothing. It does not read each write
 aloud. Run and Stop identify the focusable output region they control.
@@ -517,8 +517,8 @@ The shared Runner owns the device choice, independent drafts and execution
 lifetime. Playground shows output beside the source on wide screens and before
 the source in the single-column layout. Home places the editor above the run
 controls. In both layouts the output follows the controls in keyboard order.
-Home keeps real resource observations in its output panel. Playground places
-them after the workspace.
+Home keeps real resource observations in Details below the output.
+Playground places them after the workspace.
 Execution does not scroll the page. If Run or Stop has focus when it becomes
 disabled, focus stays on the action group. Tab reaches the available action
 without a held key activating it. Otherwise focus stays where the visitor left

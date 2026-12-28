@@ -410,7 +410,7 @@ class Runner {
     this.summary.finish("stopped", performance.now() - this.started);
     this.details.textContent =
       "The running environment was discarded; completion of interrupted work is unconfirmed.";
-    if (announce) this.status.textContent = "Stopped. The next run starts in a new environment.";
+    if (announce) this.status.textContent = "Stopped. Next run starts fresh.";
     if (lease) {
       this.setBusy(true);
       this.stopButton.disabled = true;

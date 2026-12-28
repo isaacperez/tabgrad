@@ -121,6 +121,9 @@ async function checkSponsorshipNavigation(frame) {
 }
 function checkResourceStrip(document, context) {
   const runner = document.querySelector('[data-runner]');
+  const details = runner.querySelector('.demo-info');
+  const collapsed = details && !details.open;
+  if (collapsed) details.querySelector('summary').click();
   const icon = runner.querySelector('.run-feedback svg[aria-hidden="true"]');
   const visible = [...icon.children].filter(shape => document.defaultView.getComputedStyle(shape).display !== 'none');
   assert(visible.length === 1 && visible[0].classList.contains(runner.dataset.state),
@@ -151,6 +154,7 @@ function checkResourceStrip(document, context) {
     if (!columns) assert(paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().left) >= paintedPixel(scale, cell.querySelector('dt').getBoundingClientRect().right), `metric values remain beside their labels: ${context}`);
   }
   if (columns) assert(new Set(cells.map(cell => paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().top))).size === 1, `wide metric values align below wrapped labels: ${context}`);
+  if (collapsed) details.querySelector('summary').click();
 }
 function relativeLuminance(color) {
   const channels = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
@@ -288,7 +292,11 @@ function checkRunControls(document, context) {
     assert(!overlap, `device settings and run actions retain distinct space: ${context}`);
     if (runner.classList.contains('compact-runner')) {
       const status = runner.querySelector('.run-status').getBoundingClientRect();
-      assert(status.top >= Math.max(settings.bottom, actions.bottom), `Home status has its own line below the controls: ${context}`);
+      assert(status.top >= Math.max(settings.bottom, actions.bottom)
+        || (status.left >= settings.right && status.right <= actions.left), `Home status fits between or below the controls: ${context}`);
+      const visibleActions = [...runner.querySelectorAll('.run-actions button')].filter(button => document.defaultView.getComputedStyle(button).visibility === 'visible');
+      assert(visibleActions.length === 1 && visibleActions[0].matches(runner.dataset.busy === 'true' ? '[data-stop]' : '[data-run]'),
+        `the Home action switches between Run and Stop in a single position: ${context}`);
       if (actions.top >= settings.bottom) {
         const choice = runner.querySelector('.device-choice').getBoundingClientRect();
         const scale = document.defaultView.devicePixelRatio;
@@ -320,28 +328,30 @@ function checkResultPlacement(document, context) {
       assert(paintedPixel(scale, tools.bottom) <= paintedPixel(scale, input.top)
         && paintedPixel(scale, input.bottom) === paintedPixel(scale, controls.top)
         && paintedPixel(scale, controls.bottom) <= paintedPixel(scale, toolbar.bottom), `the live example sits between language and run controls: ${context}`);
-      assert(result.height > 0 && summary.height > 0 && features.height > 0, `the demo retains its entire result, measurements and features: ${context}`);
-      assert(paintedPixel(scale, result.width) === paintedPixel(scale, document.querySelector('.hero').getBoundingClientRect().width), `the demo gives results the full page measure: ${context}`);
-      if (runner.dataset.state === 'idle') {
-        assert(paintedPixel(scale, toolbar.bottom) <= paintedPixel(scale, features.top) && paintedPixel(scale, features.bottom) <= paintedPixel(scale, body.top), `the feature row follows the opening example: ${context}`);
-        const explanation = runner.querySelector('.demo-context').getBoundingClientRect();
-        const console = runner.querySelector('.run-console').getBoundingClientRect();
-        const rem = parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize);
-        assert(body.width >= 48 * rem
-          ? paintedPixel(scale, explanation.left) >= paintedPixel(scale, console.right)
-          : paintedPixel(scale, explanation.top) >= paintedPixel(scale, console.bottom),
-          `the original explanation uses a separate column or row from the waiting console: ${context}`);
-        if (summary.width >= 50 * rem) {
-          const time = runner.querySelector('[data-resource-time]').getBoundingClientRect();
-          const title = runner.querySelector('.demo-context strong').getBoundingClientRect();
-          assert(paintedPixel(scale, time.left) === paintedPixel(scale, title.left),
-            `the explanation lines up with the second measurement: ${context}`);
-        }
-      } else {
-        assert(paintedPixel(scale, toolbar.bottom) === paintedPixel(scale, body.top) && features.top >= result.bottom, `running brings the output directly below its controls: ${context}`);
-      }
-      assert(runner.querySelector('[data-run-summary]').parentElement === runner.querySelector('.runner-result'), `the compact demo keeps its complete measurements with the result: ${context}`);
-      assert(Math.round(summary.top * scale) >= Math.round(runner.querySelector('.run-console').getBoundingClientRect().bottom * scale) && Math.round(summary.bottom * scale) <= Math.round(result.bottom * scale), `compact metrics follow actual output within its panel: ${context}`);
+      const details = runner.querySelector('.demo-info');
+      const toggle = details.querySelector('summary');
+      assert(result.height > 0 && toggle.getBoundingClientRect().height >= 44 && features.height > 0, `the demo retains its result, measurement disclosure and features: ${context}`);
+      // Measure the gap itself. The same edge can be reported just above and
+      // below a half-pixel when Firefox adds a fractional height to the top.
+      assert(paintedPixel(scale, result.left - toolbar.left) === 0
+        && paintedPixel(scale, result.right - toolbar.right) === 0
+        && paintedPixel(scale, body.top - toolbar.bottom) === 0
+        && features.top >= runner.querySelector('.runner-workspace').getBoundingClientRect().bottom,
+        `Home output stays attached to the editor above the features: ${context} ${JSON.stringify({ toolbar, result, body, features, scale })}`);
+      const closed = !details.open;
+      if (closed) toggle.click();
+      const explanation = runner.querySelector('.demo-context').getBoundingClientRect();
+      const metrics = details.querySelector('[data-run-summary]').getBoundingClientRect();
+      const shell = runner.querySelector('.runner-workspace').getBoundingClientRect();
+      assert(details.open && explanation.height > 0 && metrics.height > 0 && explanation.top >= result.bottom
+        && paintedPixel(scale, metrics.top) >= paintedPixel(scale, explanation.bottom)
+        && paintedPixel(scale, metrics.bottom) <= paintedPixel(scale, shell.bottom)
+        && paintedPixel(scale, shell.bottom) <= paintedPixel(scale, document.querySelector('.hero-features').getBoundingClientRect().top),
+        `the original explanation and actual measurements open below the result inside the same panel: ${context}`);
+      assert(runner.querySelector('.runner-toolbar').getBoundingClientRect().top === toolbar.top
+        && runner.querySelector('.runner-result').getBoundingClientRect().top === result.top,
+        `unfolding Home measurements never moves the editor or its output: ${context}`);
+      if (closed) toggle.click();
       continue;
     }
     assert(paintedPixel(scale, body.top) === paintedPixel(scale, toolbar.bottom), `the workspace follows its execution controls: ${context}`);
@@ -502,6 +512,7 @@ async function checkCompactRunStates(frame, preset) {
     assert(document.activeElement === actions && actions.tabIndex === -1 && document.defaultView.scrollY === scroll,
       'disabling the focused Run keeps focus on its actions without scrolling or activating Stop');
     assert(runner.dataset.state !== 'idle' && result.getClientRects().length, 'starting a compact run keeps its full result and measurement panel visible');
+    checkRunControls(document, 'Home during execution');
     assert(compactControlPositions(runner) === positions, 'starting a run keeps the Home device and action buttons in place');
     if (scenario.state === 'stopped') {
       await until(() => output.textContent.includes('compact pending'), 'compact pending output');
@@ -520,7 +531,7 @@ async function checkCompactRunStates(frame, preset) {
     assert(compactControlPositions(runner) === positions, `Home controls stay in place after ${scenario.state}`);
     assert(runner.querySelector('.run-controls').clientHeight === controlHeight,
       `the ${scenario.state} message fits without moving the Home output`);
-    assert(runner.querySelector('[data-run-summary]') === summary && summary.getClientRects().length, 'all compact run states retain the same complete measurement component');
+    assert(runner.querySelector('[data-run-summary]') === summary && !summary.closest('details').open, 'each run keeps the same measurements without automatically expanding them');
     if (scenario.state !== 'stopped') {
       assert(output.textContent.includes('[-2,4]'), 'success and failure preserve the actual computed compact output');
       assert(summary.querySelector('[data-resource-memory]').textContent !== 'No run yet', 'settled compact runs retain their observations');
@@ -556,7 +567,7 @@ async function checkCompactRunStates(frame, preset) {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   assert(document.activeElement === console && result.getClientRects().length, 'narrowing preserves a focused initial result');
   input.focus();
-  assert(document.activeElement === input && result.getClientRects().length && summary.getClientRects().length, 'moving focus to the initial editor preserves all result and measurement controls');
+  assert(document.activeElement === input && result.getClientRects().length && summary.closest('details').querySelector('summary').getClientRects().length, 'moving focus to the initial editor preserves all result and measurement controls');
   runner.querySelector('[data-run-language="python"]').click();
   frame.style.width = savedWidth;
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1779,6 +1790,8 @@ async function checkInteractive() {
         }
       }
       if (path === '/' || path === '/playground/') {
+        const details = document.querySelector('.demo-info');
+        if (details) details.querySelector('summary').click();
         for (const control of document.querySelectorAll('.device-choice button, .resource-details summary')) {
           assert(control.getBoundingClientRect().height >= 44, 'device and details controls retain shared touch targets');
         }
@@ -1808,6 +1821,7 @@ async function checkInteractive() {
           assert([...context.querySelectorAll('[data-context-language][hidden]')].every(note => note.getClientRects().length === 0), 'the other language caption remains hidden');
           assert(frame.contentWindow.getComputedStyle(active.querySelector('code')).fontFamily === inputStyle.fontFamily, 'inline code uses the shared monospace family');
         }
+        if (details) details.querySelector('summary').click();
       }
       if (path === '/versions/') {
         for (const paragraph of document.querySelectorAll('.version-section > p')) {
