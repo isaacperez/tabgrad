@@ -8,14 +8,20 @@ const description = "The open-source components behind Tabgrad and this website.
   <div class="not-content marketing">
     <div class="license-content">
       <PageIntro compact title="Licenses and sources" description={description} />
+      <nav class="action-links" aria-label="Licenses by component">
+        <a class="text-link" href="#tabgrad">Tabgrad</a>
+        <a class="text-link" href="#pyodide">Pyodide</a>
+        <a class="text-link" href="#website">Website</a>
+        <a class="text-link" href="#typography">Typography</a>
+      </nav>
       <p>The playground serves unmodified Tabgrad and Pyodide files. The versions, licenses and source links are listed below.</p>
-      <h2>Tabgrad</h2>
+      <h2 id="tabgrad">Tabgrad</h2>
       <p>Version {data.runtimeVersion}, Apache-2.0.</p>
       <div class="action-links">
         <a class="text-link" href={`/vendor/tabgrad/${data.runtimeVersion}/LICENSE`}>License<span class="sr-only"> for Tabgrad</span> →</a>
         <a class="text-link" href={`https://github.com/isaacperez/tabgrad/tree/v${data.runtimeVersion}`}>Source<span class="sr-only"> for Tabgrad</span> ↗</a>
       </div>
-      <h2>Python through Pyodide</h2>
+      <h2 id="pyodide">Python through Pyodide</h2>
       <p>Pyodide {data.pyodideVersion}, MPL-2.0. No upstream runtime files were modified.</p>
       <div class="action-links">
         <a class="text-link" href={`/vendor/pyodide/${data.pyodideVersion}/PYODIDE-LICENSE`}>License<span class="sr-only"> for Pyodide</span> →</a>
@@ -26,9 +32,9 @@ const description = "The open-source components behind Tabgrad and this website.
       <a class="text-link" href={`/vendor/pyodide/${data.pyodideVersion}/PYTHON-LICENSE`}>Python and incorporated-software licenses&nbsp;→</a>
       <h3>Emscripten 5.0.3</h3>
       <a class="text-link" href={`/vendor/pyodide/${data.pyodideVersion}/EMSCRIPTEN-LICENSE`}>Emscripten license&nbsp;→</a>
-      <h2>Website components</h2>
+      <h2 id="website">Website components</h2>
       <p>Astro, Starlight, Pagefind and Expressive Code supply the static-site and documentation presentation. Prism provides syntax colors in the editable playground. The <a href="/licenses/website-components.txt">included component notices</a> identify their licenses and sources. Mermaid renders documentation diagrams during the website build; visitors receive SVG images.</p>
-      <h2>Typography</h2>
+      <h2 id="typography">Typography</h2>
       <p>Inter 4.1 is served from this site under the SIL Open Font License 1.1. Its copyright and full license accompany the font files.</p>
       <div class="action-links">
         <a class="text-link" href="/licenses/website-components.txt">Copyright and full license&nbsp;→</a>
@@ -39,5 +45,10 @@ const description = "The open-source components behind Tabgrad and this website.
 </StarlightPage>
 <style is:global>
   .license-content { max-width: var(--tg-reading-measure); margin-inline: auto; }
+  .license-content .action-links { row-gap: 0; }
+  .license-content p { text-wrap: pretty; }
+  @media (width < 30rem) {
+    .license-content nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .license-content h2 { margin-block: var(--tg-space-8) var(--tg-space-3); padding-top: var(--tg-space-6); border-top: 1px solid var(--line); font-size: var(--sl-text-2xl); }
 </style>

@@ -127,6 +127,23 @@ try {
   zoom.click();
   assert(!fit.checked && widest.tabIndex === 0 && frame.contentDocument.activeElement === widest,
     'Keyboard activation returns to a readable scrollable diagram');
+  const expand = widest.parentElement.querySelector('.diagram-expand');
+  const pan = widest.scrollLeft;
+  expand.focus({ preventScroll: true });
+  expand.click();
+  const reader = frame.contentDocument.querySelector('dialog.diagram-reader');
+  const enlarged = reader.querySelector('img');
+  assert(reader.matches(':modal') && enlarged.src === widest.querySelector('img').src,
+    'The enlarged view opens the selected diagram in a modal');
+  const scale = reader.querySelector('input');
+  const initialWidth = enlarged.getBoundingClientRect().width;
+  scale.value = '175';
+  scale.dispatchEvent(new Event('input'));
+  assert(enlarged.getBoundingClientRect().width > initialWidth && reader.scrollWidth === reader.clientWidth,
+    'Magnification stays inside the diagram pan area');
+  reader.querySelector('button').click();
+  assert(!reader.open && frame.contentDocument.activeElement === expand && widest.scrollLeft === pan,
+    'Closing the reader restores the trigger without disturbing the inline diagram');
   frame.src = '/docs/0.3.0/?page=missing';
   await until(() => frame.contentWindow.location.search === '?page=missing' && frame.contentDocument?.readyState === 'complete', 'Missing-page overview did not load');
   await until(() => frame.contentDocument.querySelector('[data-version-missing]:not([hidden])'), 'Missing-page explanation is not shown');

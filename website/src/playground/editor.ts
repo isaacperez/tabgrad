@@ -35,6 +35,29 @@ function appendToken(document: Document, parent: Node, token: string | Token, li
   return line;
 }
 
+// Multiline tokens can change beyond the edited line. Compare the fully
+// tokenized result so unchanged nodes keep their layout on both sides.
+function updateTokens(layer: HTMLPreElement, fragment: DocumentFragment): void {
+  let start = layer.firstChild;
+  while (start && fragment.firstChild?.isEqualNode(start)) {
+    start = start.nextSibling;
+    fragment.firstChild.remove();
+  }
+  let end: ChildNode | null = null;
+  while (start !== end && fragment.lastChild) {
+    const last: ChildNode | null = end ? end.previousSibling : layer.lastChild;
+    if (!last?.isEqualNode(fragment.lastChild)) break;
+    end = last;
+    fragment.lastChild.remove();
+  }
+  while (start && start !== end) {
+    const next = start.nextSibling;
+    start.remove();
+    start = next;
+  }
+  layer.insertBefore(fragment, end);
+}
+
 /** The textarea owns source, selection and input. This view only paints the code. */
 export class SyntaxEditor {
   private readonly measureHeight: boolean;
@@ -74,7 +97,7 @@ export class SyntaxEditor {
       for (const token of Prism.tokenize(this.input.value, grammar))
         line = appendToken(this.input.ownerDocument, fragment, token, line);
       this.input.parentElement?.style.setProperty("--line-digits", `${String(line).length}ch`);
-      this.layer.replaceChildren(fragment);
+      updateTokens(this.layer, fragment);
       this.input.classList.add("syntax-ready");
       this.notice.hidden = true;
       this.notice.removeAttribute("title");

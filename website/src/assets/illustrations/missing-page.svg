@@ -13,13 +13,16 @@
       <path d="M91 61 74 84h24m-6-9v19m65-33-17 23h24m-6-9v19"/>
       <rect x="108" y="61" width="22" height="33" rx="11"/>
     </g>
-    <path d="M88 109h62" stroke-width="3" class="art-muted"/>
+    <path d="M65 112h105" stroke-width="1.5" class="art-rule"/>
+    <path d="M66 107q15 11 36 2t37-1q12 4 28-8" stroke-width="2" class="art-muted"/>
   </g>
   <g class="art-shadow">
     <path d="m210 111 19 19" class="art-rim" stroke-width="12"/>
     <path d="m210 111 19 19" class="art-accent" stroke-width="9"/>
     <circle cx="193" cy="94" r="25" class="art-code art-outline"/>
     <circle cx="193" cy="94" r="20" class="art-rule"/>
-    <path d="m186 87 14 14m0-14-14 14" class="art-lavender" stroke-width="4"/>
+    <path d="M176 94h34M193 77v34" class="art-code-rule" stroke-dasharray="2 3"/>
+    <path d="M177 100q6 0 12-4m8-5q4-3 7-10" class="art-lavender" stroke-width="2.6"/>
+    <circle cx="193" cy="94" r="3.5" class="art-light" stroke-width="2"/>
   </g>
 </svg>

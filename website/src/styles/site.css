@@ -184,7 +184,8 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 @media (48rem <= width < 70rem) {
   .illustrated-intro .page-intro-story { text-align: center; }
   .illustrated-intro .page-intro-copy > p { margin-inline: auto; text-wrap: balance; }
-  .illustrated-intro .project-actions { justify-content: center; }
+  .illustrated-intro :is(.project-actions, .action-links) { justify-content: center; }
+  .illustrated-intro .page-intro-art:has(> .illustration) { max-width: min(45%, var(--tg-art-scene-size)); }
 }
 @media (min-width: 70rem) {
   /* The full navigation must also fit at the reader's chosen text size. */

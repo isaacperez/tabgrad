@@ -48,6 +48,44 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
   }
   const diagrams = document.querySelectorAll<HTMLElement>(".diagram-viewport");
   if (diagrams.length) {
+    // Keep the inline image, pan position and Fit setting intact while reading.
+    const reader = document.createElement("dialog");
+    reader.className = "diagram-reader";
+    const controls = document.createElement("div");
+    const scale = document.createElement("input");
+    scale.type = "range";
+    scale.min = "50";
+    scale.max = "250";
+    scale.step = "25";
+    scale.setAttribute("aria-label", "Diagram zoom");
+    const percentage = document.createElement("span");
+    percentage.setAttribute("aria-hidden", "true");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Close";
+    close.addEventListener("click", () => reader.close());
+    controls.append(scale, percentage, close);
+    const pan = document.createElement("div");
+    pan.className = "diagram-pan";
+    pan.tabIndex = 0;
+    pan.setAttribute("role", "region");
+    pan.setAttribute("aria-label", "Scrollable diagram");
+    const enlarged = new Image();
+    let originalWidth = 0;
+    pan.append(enlarged);
+    reader.append(controls, pan);
+    document.body.append(reader);
+    scale.addEventListener("input", () => {
+      const factor = scale.valueAsNumber / 100;
+      const x = (pan.scrollLeft + pan.clientWidth / 2 - enlarged.offsetLeft) / enlarged.width;
+      const y = (pan.scrollTop + pan.clientHeight / 2 - enlarged.offsetTop) / enlarged.height;
+      enlarged.width = Math.round(originalWidth * factor);
+      percentage.textContent = scale.value + "%";
+      scale.setAttribute("aria-valuetext", percentage.textContent);
+      pan.scrollLeft = enlarged.offsetLeft + x * enlarged.width - pan.clientWidth / 2;
+      pan.scrollTop = enlarged.offsetTop + y * enlarged.height - pan.clientHeight / 2;
+    });
+
     function updateDiagram(view: HTMLElement) {
       const figure = view.parentElement!;
       const fit = figure.querySelector("input")!;
@@ -74,6 +112,27 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
     for (const view of diagrams) {
       const fit = view.parentElement!.querySelector("input")!;
       const image = view.querySelector("img")!;
+      const expand = document.createElement("button");
+      expand.type = "button";
+      expand.className = "diagram-expand";
+      expand.textContent = "Enlarge";
+      expand.setAttribute("aria-haspopup", "dialog");
+      expand.dataset.pagefindIgnore = "";
+      expand.addEventListener("click", () => {
+        reader.setAttribute("aria-label", image.alt);
+        enlarged.alt = image.alt;
+        enlarged.src = image.src;
+        originalWidth = Number(image.getAttribute("width"));
+        enlarged.style.aspectRatio = originalWidth + " / " + image.getAttribute("height");
+        enlarged.width = originalWidth;
+        scale.value = "100";
+        percentage.textContent = "100%";
+        scale.setAttribute("aria-valuetext", percentage.textContent);
+        reader.showModal();
+        pan.scrollTo(view.scrollLeft, 0);
+        pan.focus({ preventScroll: true });
+      });
+      fit.closest("label")!.after(expand);
       const zoom = document.createElement("button");
       zoom.type = "button";
       zoom.className = "diagram-zoom";

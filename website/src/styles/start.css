@@ -1,13 +1,20 @@
 .setup-steps { display: grid; gap: var(--tg-space-4); margin-block: 0 var(--tg-space-6); padding-inline-start: var(--tg-space-8); color: var(--muted); }
-.setup-steps li { padding-inline-start: var(--tg-space-2); text-wrap: pretty; }
+.setup-steps li { position: relative; padding-inline-start: var(--tg-space-3); text-wrap: pretty; }
 .setup-steps li::marker { content: counter(list-item, decimal-leading-zero); font: 600 var(--tg-text-interface) var(--tg-font-mono); color: var(--accent-text); }
+.setup-steps li:not(:last-child)::before { content: ""; position: absolute; inset-block: 1lh calc(-1 * var(--tg-space-4)); inset-inline-start: -1ch; border-inline-start: 1px solid var(--tg-art-line); }
 .integration-guide { display: grid; }
 .integration-source { margin-block-end: var(--tg-space-6); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); overflow: hidden; }
 .integration-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); padding: var(--tg-space-4) var(--tg-space-6); }
 .integration-file > div { flex: 1; min-width: min(100%, var(--tg-card-min)); }
 .marketing .integration-file h3 { margin: 0 0 var(--tg-space-2); font-size: var(--sl-text-lg); }
 .marketing .integration-file h3 code { background: none; padding: 0; color: var(--ink); }
-.integration-file p { font-size: var(--tg-text-interface); }
+.integration-file p { font-size: var(--tg-text-interface); text-wrap: pretty; }
+.integration-file .section-label { margin-bottom: var(--tg-space-1); }
+.integration-file .button { font-size: var(--tg-text-interface); }
+@media (width < 30rem) {
+  .integration-file, .integration-source > .disclosure.content-disclosure > summary { padding-inline: var(--tg-space-4); }
+  .integration-file .button { width: 100%; }
+}
 .integration-source > .disclosure { border-top: 1px solid var(--line); }
 .integration-source > .disclosure:is([open], :hover) > summary { color: var(--accent-text); background: var(--paper); }
 /* Keep the shared focus ring inside the file card's clipped rounded edge. */
@@ -31,5 +38,6 @@
 starlight-tabs [role="tablist"] { border-color: var(--line); }
 /* The file strip scrolls, so focus must be painted inside each tab. */
 starlight-tabs [role="tab"] { --tg-focus-offset: var(--sl-outline-offset-inside); font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; box-shadow: none; }
-.marketing starlight-tabs [role="tab"]:is(:hover, [aria-selected="true"]) { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
+.marketing starlight-tabs [role="tab"]:hover { color: var(--accent-text); background: var(--paper); }
+.marketing starlight-tabs [role="tab"][aria-selected="true"] { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
 starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--violet); }

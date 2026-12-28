@@ -10,7 +10,11 @@ const { author, date } = Astro.props;
 <style is:global>
   .marketing p.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-1) var(--tg-space-3); font-size: var(--tg-text-interface); color: var(--muted); }
   .post-meta > span { color: var(--ink); font-weight: 500; }
-  @media (min-width: 48rem) {
+  .post-meta time { font-variant-numeric: tabular-nums; }
+  @media (width < 26rem) {
+    .marketing p.post-meta { flex-direction: column; align-items: start; gap: 0; }
+  }
+  @media (min-width: 26rem) {
     .post-meta time { display: inline-flex; align-items: center; gap: var(--tg-space-3); }
     .post-meta time::before { content: ""; width: var(--tg-space-1); height: var(--tg-space-1); border-radius: 50%; background: var(--violet); }
   }

@@ -18,6 +18,7 @@ export function responsiveTables() {
       const headers = [];
       let columns = 1;
       let longProse = false;
+      let shortKeys = true;
       visit(node, "element", cell => {
         if (cell.tagName === "th") headers.push(textContent(cell));
         // A compact column holds roughly six lines of 16 characters before
@@ -27,16 +28,23 @@ export function responsiveTables() {
           const count = cell.children.reduce((total, child) => {
             if (child.type !== "element" || !["td", "th"].includes(child.tagName)) return total;
             const span = Number(child.properties.colSpan);
+            // A narrow key column has space for about two lines of ten characters.
+            if (span > 1 || Number(child.properties.rowSpan) > 1 ||
+              (total === 0 && textContent(child).trim().length > 20)) shortKeys = false;
             return total + (Number.isInteger(span) && span > 0 ? span : 1);
           }, 0);
+          if (count !== 2) shortKeys = false;
           columns = Math.max(columns, count);
         }
       });
       const title = (caption ? textContent(caption) : headers.join(" / ")).replace(/\s+/g, " ").trim();
+      const className = ["table-viewport"];
+      if (longProse) className.push("table-prose");
+      if (columns === 2 && shortKeys) className.push("table-pairs");
       parent.children[index] = {
         type: "element", tagName: "div",
         properties: {
-          className: longProse ? ["table-viewport", "table-prose"] : ["table-viewport"],
+          className,
           tabIndex: 0, role: "group", ariaLabel: title ? `Scrollable table: ${title}` : "Scrollable table",
           style: `--tg-table-columns: ${columns}`,
         },

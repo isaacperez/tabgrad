@@ -94,7 +94,7 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
         <a class="link-card" href={`https://github.com/isaacperez/tabgrad/releases/tag/v${previous.version}`}>
           <strong>{previous.version}</strong><span>{previous.title}</span><span data-link-title>Release notes ↗</span>
         </a>
-        <div class="action-links">
+        <div class="action-links" role="group" aria-label={`Resources for Tabgrad ${previous.version}`}>
           <a class="text-link" href={previous.available ? `/docs/${previous.version}/` : `https://github.com/isaacperez/tabgrad/tree/${previous.sourceRevision}/docs`}>
             {previous.available ? "Documentation →" : "Source documentation ↗"}
           </a>

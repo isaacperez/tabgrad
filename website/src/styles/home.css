@@ -8,11 +8,11 @@
 .badge-link svg { flex: none; }
 .marketing .badge-link:is(:hover, :focus-visible) { color: var(--accent-text); border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); background: color-mix(in srgb, var(--tint) 35%, var(--surface)); }
 .hero-mesh { position: absolute; z-index: -1; pointer-events: none; grid-area: 1 / 1 / 3 / -1; inset: 0 min(0px, calc(50% - 50vw + var(--tg-space-4))) calc(-1 * var(--tg-space-12)); color: var(--violet); background: radial-gradient(ellipse 56% 80% at 78% 80%, color-mix(in srgb, currentColor 8%, transparent), transparent); mask-image: linear-gradient(90deg, transparent, black 12% 94%, transparent); }
-.hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .19; mask-image: linear-gradient(115deg, transparent 30%, black 90%); }
-.hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(65%, 38rem); opacity: .28; }
+.hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .16; mask-image: linear-gradient(115deg, transparent 39%, black 94%); }
+.hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(65%, 38rem); opacity: .25; mask-image: linear-gradient(transparent, black 44%, black 80%, transparent); }
 .hero-features { grid-column: 1 / -1; display: grid; gap: var(--tg-space-6); border-block: 1px solid var(--line); margin: var(--tg-space-12) 0; padding: var(--tg-space-8) 0; list-style: none; }
 .hero-features li { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--tg-space-1) var(--tg-space-4); align-content: start; }
-.hero-features svg { grid-row: span 2; width: 100%; color: var(--violet); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.hero-features svg { grid-row: span 2; align-self: center; width: 100%; color: var(--violet); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .hero-features h2 { font-size: var(--sl-text-xl); letter-spacing: -.025em; margin: 0; }
 .hero-features p { line-height: 1.5; text-wrap: pretty; }
 
@@ -46,8 +46,8 @@
 
 /* One continuous workspace keeps the source, controls and output together. */
 .marketing .hero .compact-runner { min-width: 0; align-self: start; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-3); }
-.compact-runner .runner-workspace { border-radius: var(--tg-radius-lg); box-shadow: 0 12px 30px -14px #19172d45; }
-.compact-runner .code-top { gap: var(--tg-space-2); background: var(--tg-code-panel-bg); }
+.compact-runner .runner-workspace { border-radius: var(--tg-radius-lg); box-shadow: 0 12px 32px -17px #19172d40; }
+.compact-runner .code-top { position: relative; gap: var(--tg-space-2); background: var(--tg-code-panel-bg); }
 .compact-runner .code-tabs { gap: var(--tg-space-4); }
 .compact-runner .editor-tools { gap: 0; }
 .compact-runner .editor-tools button {
@@ -60,9 +60,20 @@
   border-radius: var(--tg-radius-sm);
   color: var(--muted);
 }
-.compact-runner .editor-tools svg { display: block; width: 17px; height: 17px; }
+.compact-runner .editor-tools svg { display: block; width: 18px; height: 18px; }
 .compact-runner .editor-tools [data-undo-reset] { color: var(--accent-text); font-size: var(--tg-text-meta); }
 .compact-runner .editor-tools button:enabled:hover { background: var(--tint); color: var(--ink); }
+/* Use the reserved feedback line for icon labels until there is a message. */
+.compact-runner .code-top:has(+ .editor-guidance [hidden]) .editor-tools button:not([data-undo-reset]):is(:enabled:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  inset-inline-end: var(--tg-runner-gutter);
+  top: 100%;
+  font: 400 var(--tg-text-meta)/1.5 var(--sl-font);
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
 @container editor-toolbar (width < 20rem) {
   .compact-runner .code-top { padding-inline: var(--tg-space-3); }
   .compact-runner .code-tabs { gap: var(--tg-space-2); }
@@ -71,7 +82,7 @@
 .compact-runner .editor-guidance { min-height: calc(1lh + var(--tg-space-2)); padding-bottom: var(--tg-space-2); font-size: var(--tg-text-meta); line-height: 1.5; }
 .compact-runner .editor-feedback { margin-block: 0; color: var(--ink); font-size: inherit; line-height: inherit; }
 .compact-runner .runner-input { padding-block: 0 var(--tg-space-4); }
-.compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { font-size: var(--tg-text-interface); line-height: 1.45; }
+.compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { font-size: var(--tg-text-interface); line-height: 1.4; }
 @media (pointer: coarse) {
   .compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { font-size: var(--sl-text-base); }
 }
@@ -79,30 +90,8 @@
 .compact-runner .syntax-editor { display: grid; grid-template-columns: minmax(0, 1fr); }
 .compact-runner .editor-measure { --line-digits: 2ch; grid-area: 1 / 1; visibility: hidden; }
 .compact-runner .run-editor { position: absolute; inset: 0; height: 100%; overflow-y: auto; }
-.compact-runner .run-controls {
-  container: run-controls / inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--tg-space-2);
-  padding-block: var(--tg-space-2);
-  border-top: 1px solid var(--line);
-}
-.compact-runner .execution-label { display: none; }
-.compact-runner .device-choice { padding: 0; border: 0; background: var(--tg-code-panel-bg); }
-.compact-runner .device-choice button[aria-pressed="true"] { background: var(--line); box-shadow: none; }
-.compact-runner .run-actions { display: grid; }
-.compact-runner .run-actions .button { grid-area: 1 / 1; min-width: 5.5rem; padding-inline: var(--tg-space-3); }
-.compact-runner[data-busy="true"] [data-run], .compact-runner:not([data-busy="true"]) [data-stop] { visibility: hidden; }
-.compact-runner .run-feedback { flex: 1 1 100%; font-size: var(--tg-text-meta); }
-@container run-controls (width >= 26rem) {
-  .compact-runner .run-actions { order: 1; }
-  .compact-runner .run-feedback { flex: 0 1 auto; max-width: calc(100% - 14rem); }
-}
-@container run-controls (width < 14rem) {
-  .compact-runner :is(.execution-options, .device-choice, .run-actions) { width: 100%; }
-  .compact-runner .device-choice button { flex: 1; }
-}
+.compact-runner .run-controls { border-top: 1px solid var(--line); }
+.compact-runner .run-feedback { font-size: var(--tg-text-meta); }
 .compact-runner .runner-body { grid-template-areas: "result"; }
 .compact-runner .runner-result {
   display: grid;
@@ -136,6 +125,8 @@
 
 /* The Home editor can share a row before the full Playground and navigation fit. */
 @media (width < 48rem) {
+  .hero-copy { gap: var(--tg-space-3); }
+  .hero-description { font-size: var(--sl-text-lg); line-height: 1.45; }
   .hero-actions { width: 100%; }
 }
 @media (min-width: 48rem) {

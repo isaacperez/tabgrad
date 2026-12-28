@@ -37,6 +37,21 @@ test("an authored caption supplies the accessible name without changing it", () 
   assert.equal(tree.children[0].children[0], table);
 });
 
+test("only simple two-column tables with short keys can share a narrow screen", () => {
+  for (const [keys, compact] of [
+    [["Type", "float32"], true],
+    [["Signature", "model.parameters(recurse=True)"], true],
+    [["model.parameters(recurse=True)", "Iterator"], false],
+    [["Type", "float32", "float64"], false],
+  ]) {
+    const row = { type: "element", tagName: "tr", properties: {}, children: keys.map(value =>
+      ({ type: "element", tagName: "td", properties: {}, children: [{ type: "text", value }] })) };
+    const tree = { type: "root", children: [{ type: "element", tagName: "table", properties: {}, children: [row] }] };
+    responsiveTables()(tree);
+    assert.equal(tree.children[0].properties.className.includes("table-pairs"), compact);
+  }
+});
+
 test("short values use compact columns but long contracts retain a readable measure", () => {
   for (const [value, wide] of [["float32", false], ["A long method description. ".repeat(6), true]]) {
     const table = {type:"element",tagName:"table",properties:{},children:[

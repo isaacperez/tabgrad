@@ -33,11 +33,16 @@ const description = "Notes on Tabgrad and working with AI in the browser.";
 </StarlightPage>
 <style is:global>
   .post-list { display: grid; gap: var(--tg-space-6); }
-  .post-card { display: grid; gap: var(--tg-space-6); }
+  .post-card { display: grid; gap: var(--tg-space-4); }
   .post-card-copy { min-width: 0; }
   .post-card-action { align-self: start; justify-self: start; color: var(--accent-text); }
   .post-card-copy h2 { text-wrap: balance; }
+  .post-card-copy p { text-wrap: pretty; }
   .post-card-art { width: 100%; max-width: var(--tg-art-scene-size); align-self: center; justify-self: center; }
+  @media (width < 48rem) {
+    .post-card-art { max-width: var(--tg-art-support-size); }
+    .post-card-action { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
+  }
   @media (min-width: 48rem) {
     .post-card.illustrated-post { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: var(--tg-space-12); row-gap: var(--tg-space-4); }
     .post-card.illustrated-post .post-card-copy { grid-column: 1; grid-row: 1; align-self: end; }

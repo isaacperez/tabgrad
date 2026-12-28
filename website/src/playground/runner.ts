@@ -75,6 +75,7 @@ class Runner {
   private runButton: HTMLButtonElement;
   private stopButton: HTMLButtonElement;
   private restoreButton: HTMLButtonElement;
+  private copyButton: HTMLButtonElement;
   private undoButton: HTMLButtonElement;
   private details: HTMLParagraphElement;
   private provenance: HTMLSpanElement;
@@ -116,6 +117,7 @@ class Runner {
     this.runButton = required(root, "[data-run]", HTMLButtonElement);
     this.stopButton = required(root, "[data-stop]", HTMLButtonElement);
     this.restoreButton = required(root, "[data-restore]", HTMLButtonElement);
+    this.copyButton = required(root, "[data-copy-editor]", HTMLButtonElement);
     this.undoButton = required(root, "[data-undo-reset]", HTMLButtonElement);
     this.summary = new RunSummary(required(root, "[data-run-summary]", HTMLElement));
   }
@@ -205,6 +207,7 @@ class Runner {
 
   private clearCopyFeedback(): void {
     this.copyRequest++;
+    this.copyButton.removeAttribute("data-copied");
     this.editorFeedback.hidden = true;
     this.editorFeedback.textContent = "";
     if (this.linkFeedback) this.linkFeedback.textContent = "";
@@ -357,20 +360,21 @@ class Runner {
         }
       });
     }
-    required(this.root, "[data-copy-editor]", HTMLButtonElement).addEventListener(
+    this.copyButton.addEventListener(
       "click",
       async () => {
         this.clearCopyFeedback();
         const request = this.copyRequest;
-        let message;
+        let copied;
         try {
           await navigator.clipboard.writeText(this.editor.value);
-          message = "Code copied.";
+          copied = true;
         } catch {
-          message = "Copy unavailable. Select code.";
+          copied = false;
         }
         if (request !== this.copyRequest) return;
-        this.editorFeedback.textContent = message;
+        this.copyButton.toggleAttribute("data-copied", copied);
+        this.editorFeedback.textContent = copied ? "Code copied." : "Copy unavailable. Select code.";
         this.editorFeedback.hidden = false;
       },
     );

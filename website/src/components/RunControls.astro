@@ -1,9 +1,8 @@
 ---
 interface Props {
   id: string;
-  compact: boolean;
 }
-const { id, compact } = Astro.props;
+const { id } = Astro.props;
 ---
 <div class="run-controls">
   <div class="execution-options">
@@ -31,6 +30,6 @@ const { id, compact } = Astro.props;
       <rect class="stopped" x="3" y="3" width="10" height="10" rx="2" />
     </svg>
     <span class="run-provenance" data-run-provenance hidden>Previous run<span class="sr-only">. Code changed. Output and measurements are from the previous run.</span></span>
-    <span class="run-status">Preparing the example…</span><span data-output-notice class:list={{ "sr-only": compact }}></span>
+    <span class="run-status">Preparing the example…</span><span data-output-notice class="sr-only"></span>
   </p>
 </div>

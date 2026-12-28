@@ -290,13 +290,13 @@ function checkRunControls(document, context) {
     assert(settings.top >= toolbar.bottom && actions.top >= toolbar.bottom, `execution controls have their own row below editor tools: ${context}`);
     const overlap = settings.left < actions.right && settings.right > actions.left && settings.top < actions.bottom && settings.bottom > actions.top;
     assert(!overlap, `device settings and run actions retain distinct space: ${context}`);
+    const visibleActions = [...runner.querySelectorAll('.run-actions button')].filter(button => document.defaultView.getComputedStyle(button).visibility === 'visible');
+    assert(visibleActions.length === 1 && visibleActions[0].matches(runner.dataset.busy === 'true' ? '[data-stop]' : '[data-run]'),
+      `the action switches between Run and Stop in a single position: ${context}`);
     if (runner.classList.contains('compact-runner')) {
       const status = runner.querySelector('.run-status').getBoundingClientRect();
       assert(status.top >= Math.max(settings.bottom, actions.bottom)
         || (status.left >= settings.right && status.right <= actions.left), `Home status fits between or below the controls: ${context}`);
-      const visibleActions = [...runner.querySelectorAll('.run-actions button')].filter(button => document.defaultView.getComputedStyle(button).visibility === 'visible');
-      assert(visibleActions.length === 1 && visibleActions[0].matches(runner.dataset.busy === 'true' ? '[data-stop]' : '[data-run]'),
-        `the Home action switches between Run and Stop in a single position: ${context}`);
       if (actions.top >= settings.bottom) {
         const choice = runner.querySelector('.device-choice').getBoundingClientRect();
         const scale = document.defaultView.devicePixelRatio;
@@ -442,6 +442,7 @@ async function checkCompactCopy(document) {
       clipboard.writeText = async () => { if (denied) throw new Error('expected clipboard denial'); };
       copy.click();
       await until(() => !feedback.hidden && feedback.textContent.includes(denied ? 'unavailable' : 'copied'), 'Home Copy feedback');
+      assert(copy.hasAttribute('data-copied') === !denied, 'Copy displays a check only after the clipboard accepts the code');
       assert(feedback.getBoundingClientRect().height > 0 && compactControlPositions(runner) === positions
         && input.getBoundingClientRect().top === top, 'Copy feedback leaves the Home editor and controls in place');
       assert(feedback.getBoundingClientRect().bottom <= top, 'Home Copy feedback stays next to the tools above the source');
@@ -1126,6 +1127,7 @@ async function checkBusyChooserFocus(frame) {
   run.focus();
   run.click();
   await until(() => run.disabled && !stop.disabled, 'controlled pending program is busy');
+  checkRunControls(document, 'Playground running');
   assert(document.activeElement === document.querySelector('.run-actions'), 'Playground retains keyboard focus when Run becomes unavailable');
   frame.style.width = '390px';
   await until(() => !chooser.open, 'busy chooser enters compact layout');
@@ -1637,6 +1639,23 @@ async function checkInteractive() {
   const paint = page.querySelector('[data-syntax-layer]');
   for (const language of ['javascript', 'python']) {
     page.querySelector(`[data-run-language="${language}"]`).click();
+    const edit = text => {
+      code.value = text;
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(paint.textContent === text, 'the colored source follows insertions and deletions');
+    };
+    const source = 'x = 1\ny = 2\nz = 3';
+    edit(source);
+    const first = paint.firstChild, last = paint.lastChild;
+    edit(source.replace('2', '43'));
+    assert(first === paint.firstChild && last === paint.lastChild, 'a local edit retains unchanged leading and trailing tokens');
+    const delimiter = language === 'python' ? '"""' : '`';
+    const quoted = source.replace('y', delimiter + 'y') + delimiter;
+    edit(quoted);
+    const highlighted = paint.innerHTML;
+    edit('');
+    edit(quoted);
+    assert(paint.innerHTML === highlighted, 'changing multiline boundaries matches coloring the complete source from scratch');
     for (const source of ['\t"<img src=x onerror=alert(1)> café 😀"\n\n', '"unfinished', '# comment\n\t\n', '"""' + 'wrap '.repeat(100) + '\nend"""']) {
       code.value = source;
       code.setSelectionRange(1, Math.min(7, source.length));
@@ -2101,6 +2120,15 @@ async function checkInteractive() {
       if (path === '/playground/') {
         const chooser = document.querySelector('[data-example-chooser]');
         const summary = chooser.querySelector('summary');
+        if (width === 390 || width === 320) {
+          const cpu = document.querySelector('[data-run-device="cpu"]').getBoundingClientRect();
+          const run = document.querySelector('[data-run]').getBoundingClientRect();
+          assert(cpu.bottom > run.top && cpu.top < run.bottom, 'mobile Playground keeps the device and primary action on one row');
+          const input = document.querySelector('.run-editor');
+          const line = parseFloat(frame.contentWindow.getComputedStyle(input).lineHeight);
+          if (width === 390) assert(input.getBoundingClientRect().top + frame.contentWindow.scrollY + 5 * line <= 844,
+            'the mobile Playground shows the first five lines without scrolling');
+        }
         const compact = frame.contentWindow.getComputedStyle(summary).display !== 'none';
         if (compact) {
           assert(!chooser.open, `compact example choices start closed at ${width}px`);

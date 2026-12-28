@@ -81,26 +81,29 @@ const source = exampleSource(initial, "python", "cpu");
             class="text-button"
             type="button"
             aria-label="Reset example code"
-            title="Restore the original example"
+            title={compact ? undefined : "Restore the original example"}
             data-restore
             disabled
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
-              <path d="M3 4v5h5M3 9a7 7 0 1 1 1.1 5" />
+              <path d="M3 3v5h5M3 8a7 7 0 1 1 1 6" />
             </svg>
             <span class:list={{ "sr-only": compact }}>Reset</span>
           </button>
           <button type="button" class="text-button" data-undo-reset aria-label="Undo reset" title="Undo reset" hidden>Undo</button>
-          <button class="copy-editor" type="button" data-copy-editor title="Copy code" disabled>
+          <button class="copy-editor" type="button" data-copy-editor aria-label="Copy code" disabled>
             <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
-              <rect x="7" y="7" width="10" height="11" rx="2" />
-              <path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2" />
+              <g class="copy-glyph">
+                <rect x="7" y="7" width="10" height="11" rx="2" />
+                <path d="M4 13a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2" />
+              </g>
+              <path class="copied-glyph" d="m3 10 5 5 9-10" />
             </svg>
             <span class:list={{ "sr-only": compact }}>Copy</span>
           </button>
-          {compact && <button type="button" data-jump-run aria-label="Jump to Run controls" title="Jump to Run controls" disabled>
+          {compact && <button type="button" data-jump-run aria-label="Jump to Run controls" disabled>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
-              <path d="m5 5 5 5 5-5m-10 6 5 5 5-5" />
+              <path d="M10 2v10m-5-5 5 5 5-5M4 17h12" />
             </svg>
           </button>}
         </div>
@@ -109,7 +112,7 @@ const source = exampleSource(initial, "python", "cpu");
         <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
       </div>
       {compact && <RunnerInput {id} {source} compactSource={exampleSource(initial, "javascript", "cpu")} />}
-      <RunControls {id} {compact} />
+      <RunControls {id} />
     </div>
     <div class="runner-body">
       <div class="runner-result">

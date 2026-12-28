@@ -9,6 +9,8 @@
 .editor-tools button:not([hidden]), .output-header strong { display: inline-flex; align-items: center; gap: var(--tg-space-2); }
 .editor-tools svg, .output-header svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .editor-tools button:enabled:hover, .code-tabs button:enabled:hover, .device-choice button:enabled:hover { color: var(--violet); }
+.runner-toolbar .editor-tools [data-copied] { color: var(--tg-code-string); }
+.editor-tools [data-copied] .copy-glyph, .copy-editor:not([data-copied]) .copied-glyph { display: none; }
 .editor-tools .copy-editor:enabled:hover { border-color: var(--violet); background: var(--tint); }
 .live-runner .disclosure > summary:hover { color: var(--ink); }
 .live-runner .disclosure > summary::before { color: var(--accent-text); }
@@ -20,11 +22,21 @@
 }
 .marketing .editor-feedback { margin: var(--tg-space-2) var(--tg-runner-gutter) 0; color: var(--muted); font-size: var(--tg-text-interface); }
 .marketing .copy-editor { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: var(--tg-radius-sm); min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); font-size: var(--tg-text-interface); }
-.run-actions { display: flex; flex-wrap: wrap; gap: var(--tg-space-3); align-items: center; border-radius: var(--tg-radius-md); }
+.run-actions { display: grid; align-items: center; border-radius: var(--tg-radius-md); }
+.run-actions .button { grid-area: 1 / 1; min-width: 5.5rem; padding-inline: var(--tg-space-3); }
+.live-runner[data-busy="true"] [data-run], .live-runner:not([data-busy="true"]) [data-stop] { visibility: hidden; }
 .marketing .text-button { border: 0; background: none; min-height: var(--tg-control-size); font-size: var(--tg-text-interface); color: var(--muted); padding: var(--tg-space-2) 0; }
 .live-runner .runner-toolbar { border-bottom: 1px solid var(--line); }
-.live-runner .run-controls { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--tg-space-4); padding: var(--tg-space-4) var(--tg-runner-gutter); }
-.live-runner .run-feedback { grid-column: 1 / -1; position: relative; margin: 0; padding-inline-start: var(--tg-space-6); line-height: 1.5; font-size: var(--tg-text-interface); overflow-wrap: anywhere; }
+.live-runner .run-controls { container: run-controls / inline-size; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-2); padding: var(--tg-space-2) var(--tg-runner-gutter); }
+.live-runner .run-feedback { flex: 1 1 100%; position: relative; margin: 0; padding-inline-start: var(--tg-space-6); line-height: 1.5; font-size: var(--tg-text-interface); overflow-wrap: anywhere; }
+@container run-controls (width >= 26rem) {
+  .run-actions { order: 1; }
+  .live-runner .run-feedback { flex: 0 1 auto; max-width: calc(100% - 14rem); }
+}
+@container run-controls (width < 14rem) {
+  .run-controls :is(.execution-options, .device-choice, .run-actions) { width: 100%; }
+  .device-choice button { flex: 1; }
+}
 .run-feedback svg { position: absolute; inset-inline-start: 0; top: calc((1lh - 1em) / 2); width: 1em; height: 1em; }
 .run-feedback svg > * { display: none; }
 [data-state="idle"] .run-feedback .idle,
@@ -82,6 +94,10 @@
 .syntax-layer .line-number::before { content: attr(data-line); }
 .run-console { min-block-size: 1lh; max-block-size: 50svh; overflow: auto; scrollbar-gutter: stable; scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .marketing .run-output { margin: 0; background: var(--tg-code-panel-bg); color: var(--ink); padding: 0; font: var(--sl-text-lg)/var(--sl-line-height) var(--tg-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-failure { min-width: 0; }
+.run-failure .output-error::first-line { font-weight: 600; }
+.run-failure .error-details > summary { color: var(--muted); }
+.run-failure .error-details pre { padding: var(--tg-space-3); background: var(--paper); border-radius: var(--tg-radius-sm); }
 .marketing .run-failure > p { max-height: 10lh; overflow: auto; margin: var(--tg-space-3) 0; padding-inline-start: var(--tg-space-3); border-inline-start: 2px solid currentColor; color: var(--error); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); overflow-wrap: anywhere; }
 .error-details pre:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--tg-space-1); }
 .error-details { font-size: var(--tg-text-interface); }
@@ -112,10 +128,10 @@
 
 /* Shared execution feedback: the same controls and ink surface on Home and Playground. */
 .execution-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-3); min-width: 0; }
-.execution-label { font-size: var(--tg-text-interface); color: var(--muted); }
-.device-choice { display: inline-flex; align-items: stretch; max-width: 100%; padding: var(--tg-space-1); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
+.execution-label { display: none; font-size: var(--tg-text-interface); color: var(--muted); }
+.device-choice { display: inline-flex; align-items: stretch; max-width: 100%; border-radius: var(--tg-radius-md); background: var(--tg-code-panel-bg); }
 .device-choice button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); background: none; border: 0; border-radius: var(--tg-radius-sm); color: var(--muted); font-size: var(--tg-text-interface); }
-.device-choice button[aria-pressed="true"] { color: var(--ink); background: var(--tint); box-shadow: inset 0 0 0 1px var(--tg-art-detail); }
+.device-choice button[aria-pressed="true"] { color: var(--ink); background: var(--line); }
 .run-summary { container: run-summary / inline-size; padding: var(--tg-space-4) var(--tg-runner-gutter); border-top: 1px solid var(--line); }
 .resource-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--tg-space-4); row-gap: var(--tg-space-3); margin: 0; }
 .resource-strip > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; min-width: 0; }
