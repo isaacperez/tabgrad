@@ -118,7 +118,6 @@ const source = exampleSource(initial, "python", "cpu");
             </svg>
             Output
           </strong>
-          {!compact && <button type="button" class="text-button" data-explore-example>Explore example ↓</button>}
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
@@ -130,6 +129,7 @@ const source = exampleSource(initial, "python", "cpu");
             </details>
           </div>
         </div>
+        {!compact && <button type="button" class="text-button" data-explore-example>Explore example ↓</button>}
         {compact && <>
           <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
           <RunSummary />

@@ -1145,6 +1145,9 @@ async function checkInteractive() {
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");
   const explanation = frame.contentDocument.querySelector('.expected-output');
+  const cardStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.example-picker button'));
+  const controlStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.code-tabs button'));
+  assert(cardStyle.fontSize === controlStyle.fontSize && cardStyle.fontWeight === '550', 'The example picker retains the interface type size and emphasis');
   frame.contentDocument.querySelector('[data-explore-example]')?.click();
   assert(explanation.open && frame.contentDocument.activeElement === explanation.querySelector('summary'), 'The output shortcut opens and focuses the original example without running it');
   assert(!frame.contentDocument.querySelector('.run-output').textContent, 'Exploring leaves the console empty');
@@ -1214,6 +1217,7 @@ async function checkInteractive() {
     assert(new Set([...paint.querySelectorAll('.token')].map((span) => frame.contentWindow.getComputedStyle(span).color)).size > 1, `tokens have distinct syntax colors for ${language}`);
     const actual = await execute();
     assert(actual === example[language].expected, `${example.id}/${language}: ${actual}`);
+    assert(!page.querySelector('[data-explore-example]').getClientRects().length, 'The illustration shortcut leaves completed results clear');
     const summary = page.querySelector('[data-run-summary]');
     const measurements = summary.textContent;
     const disclosure = summary.querySelector('details');

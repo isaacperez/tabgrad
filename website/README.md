@@ -179,7 +179,8 @@ visual inspection; they do not establish complete accessibility conformance.
 
 `src/styles/tokens.css` extends the installed Starlight theme; `site.css` applies
 it to the shared components. Home and Playground import the shared runner
-styles before their own layout rules. Start and Versions load their own
+styles. Playground inlines its page-specific layout in the head to avoid a
+separate blocking request. Start and Versions load their own
 page styles. The documentation middleware adds reading styles to documentation
 routes and matrix styles only to pages with operation compatibility data.
 Inter is self-hosted under the OFL;
