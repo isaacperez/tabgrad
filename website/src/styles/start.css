@@ -10,7 +10,7 @@
 .marketing .integration-file h3 code { background: none; padding: 0; color: var(--ink); }
 .integration-file p { font-size: var(--tg-text-interface); text-wrap: pretty; }
 .integration-file .section-label { margin-bottom: var(--tg-space-1); }
-.integration-file .button { font-size: var(--tg-text-interface); }
+.marketing .integration-file .button { font-size: var(--tg-text-interface); }
 @media (width < 30rem) {
   .integration-file, .integration-source > .disclosure.content-disclosure > summary { padding-inline: var(--tg-space-4); }
   .integration-file .button { width: 100%; }

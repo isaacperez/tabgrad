@@ -32,7 +32,7 @@
 .edit-jump, .original-jump { display: none; }
 .runner-toolbar .editor-guidance { min-height: 1lh; line-height: 1.5; font-size: var(--tg-text-meta); }
 .runner-toolbar .editor-guidance .editor-feedback { margin-block: 0; text-align: end; font: inherit; }
-.live-runner .run-controls { padding-block: var(--tg-space-3); }
+.live-runner .runner-toolbar .run-controls { padding-block: var(--tg-space-3); }
 .live-runner .runner-toolbar { background: var(--tg-code-bg); }
 .live-runner .runner-workspace { overflow: clip; }
 .runner-input .editor-header {
@@ -64,12 +64,12 @@
 .marketing .link-feedback { font-size: var(--tg-text-interface); margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 @media (width < 70rem) {
   .marketing .live-runner:not(.compact-runner) { gap: var(--tg-space-3); }
-  .marketing .workspace-intro { gap: var(--tg-space-1); }
+  .marketing .page-intro.workspace-intro { gap: var(--tg-space-1); }
   .marketing .workspace-intro .page-intro-copy > p { font-size: var(--tg-text-interface); line-height: 1.5; }
   .live-runner .runner-result { padding-block: var(--tg-space-1) var(--tg-space-3); }
   .live-runner .output-header { margin-bottom: 0; }
   .live-runner .editor-header { margin-bottom: var(--tg-space-1); }
-  .live-runner .run-feedback { font-size: var(--tg-text-meta); }
+  .live-runner .run-controls .run-feedback { font-size: var(--tg-text-meta); }
   .example-chooser > summary > span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--tg-space-3); }
   .example-chooser [data-example-selection] { flex: 1 1 8rem; line-height: 1.4; text-wrap: balance; }
   .marketing .workspace-intro:not(:last-child) { padding-top: var(--tg-space-1); margin-bottom: var(--tg-space-3); }
@@ -81,7 +81,7 @@
   .example-tip .edit-jump { display: inline-flex; align-items: center; min-height: var(--tg-control-size); margin-inline-start: auto; padding-inline-start: var(--tg-space-1); color: var(--accent-text); font-weight: 600; white-space: nowrap; }
   /* Keep Run above the editor, reserving room for code in landscape. */
   .live-runner .run-editor { scroll-margin-block-start: min(calc(var(--sl-nav-height) + 11.5rem), 100svh - var(--sl-nav-height) - 5.5rem); }
-  .live-runner:not(.compact-runner) .run-controls { padding-block: 0 var(--tg-space-3); }
+  .live-runner .runner-toolbar .run-controls { padding-block-start: 0; }
   .live-runner .runner-input { padding-block-start: var(--tg-space-1); }
   .live-runner .syntax-editor :is(.run-editor, .syntax-layer) { line-height: 1.5; }
   .live-runner[data-state="idle"] .runner-result { flex-flow: row wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); padding-block: var(--tg-space-1) var(--tg-space-3); }
@@ -92,6 +92,11 @@
 }
 @media (width < 30rem) {
   .example-chooser [data-example-selection] { min-height: 2lh; align-content: center; }
+}
+@container editor-toolbar (width < 26rem) {
+  .editor-tools .copy-editor[data-copied] { position: relative; }
+  .copy-editor[data-copied] span { visibility: hidden; }
+  .editor-tools .copy-editor[data-copied] svg { display: block; position: absolute; inset: 0; margin: auto; }
 }
 @container editor-toolbar (width < 22rem) {
   .runner-toolbar .code-top, .runner-toolbar .editor-tools, .runner-toolbar .code-tabs { gap: var(--tg-space-2); }
@@ -111,7 +116,7 @@
 }
 @container run-controls (width >= 36rem) {
   .live-runner .execution-label { display: inline; }
-  .live-runner .run-feedback { max-width: calc(100% - 18rem); }
+  .live-runner .run-controls .run-feedback { max-width: calc(100% - 18rem); }
 }
 .example-diagram { container: example / inline-size; margin: var(--tg-space-6) 0; }
 .marketing .diagram-formula { color: var(--ink); font-size: var(--sl-text-lg); font-weight: 600; overflow-wrap: anywhere; }

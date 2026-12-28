@@ -443,6 +443,8 @@ async function checkCompactCopy(document) {
       copy.click();
       await until(() => !feedback.hidden && feedback.textContent.includes(denied ? 'unavailable' : 'copied'), 'Home Copy feedback');
       assert(copy.hasAttribute('data-copied') === !denied, 'Copy displays a check only after the clipboard accepts the code');
+      assert((copy.querySelector('.copied-glyph').getBoundingClientRect().width > 0) === !denied,
+        'the Home check mark is visible after success and disappears on denial');
       assert(feedback.getBoundingClientRect().height > 0 && compactControlPositions(runner) === positions
         && input.getBoundingClientRect().top === top, 'Copy feedback leaves the Home editor and controls in place');
       assert(feedback.getBoundingClientRect().bottom <= top, 'Home Copy feedback stays next to the tools above the source');
@@ -838,14 +840,26 @@ async function checkPresentation(page, execute, examples) {
     const original = clipboard.writeText;
     const copy = page.querySelector('[data-copy-editor]');
     const feedback = page.querySelector('[data-editor-feedback]');
+    const previousWidth = frame.style.width;
     try {
       clipboard.writeText = async text => { assert(text === input.value, 'Copy uses the actual edited source'); };
-      copy.click();
-      await until(() => feedback && !feedback.hidden, 'independent Copy feedback');
-      assert(feedback.textContent === 'Code copied.' && status.textContent === outcome, 'Copy success leaves the failed outcome intact');
+      for (const width of [320, 390, 1280]) {
+        frame.style.width = `${width}px`;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const before = copy.getBoundingClientRect();
+        copy.click();
+        await until(() => feedback && !feedback.hidden, 'independent Copy feedback');
+        assert(feedback.textContent === 'Code copied.' && status.textContent === outcome, 'Copy success leaves the failed outcome intact');
+        const mark = copy.querySelector('.copied-glyph').getBoundingClientRect();
+        const after = copy.getBoundingClientRect();
+        assert(mark.width > 0 && mark.height > 0 && mark.left >= after.left && mark.right <= after.right,
+          `the check mark fits inside Copy at ${width}px`);
+        assert(before.width === after.width && before.height === after.height, 'copy feedback preserves the button dimensions');
+      }
       clipboard.writeText = async () => { throw new Error('expected clipboard denial'); };
       copy.click();
       await until(() => feedback.textContent.startsWith('Copy unavailable.'), 'clipboard denial feedback');
+      assert(!copy.hasAttribute('data-copied'), 'denied copy removes the success mark');
       assert(status.textContent === outcome && !page.querySelector('[data-run-failure]').hidden, 'clipboard denial does not replace a run failure');
       let release;
       clipboard.writeText = () => new Promise(resolve => { release = resolve; });
@@ -853,7 +867,7 @@ async function checkPresentation(page, execute, examples) {
       const result = await execute('console.log("new result");');
       release(); await Promise.resolve();
       assert(status.textContent === 'Finished.' && feedback.hidden && result === 'new result', 'late clipboard completion cannot overwrite the newer run');
-    } finally { clipboard.writeText = original; }
+    } finally { clipboard.writeText = original; frame.style.width = previousWidth; }
   });
   await presentationCase('reference table prose remains readable in narrow viewports', async () => {
     const probe = document.createElement('iframe');

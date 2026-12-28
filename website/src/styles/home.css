@@ -74,6 +74,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
+.compact-runner .editor-tools:has(button:enabled:hover) button:not(:hover)::after { display: none; }
 @container editor-toolbar (width < 20rem) {
   .compact-runner .code-top { padding-inline: var(--tg-space-3); }
   .compact-runner .code-tabs { gap: var(--tg-space-2); }
