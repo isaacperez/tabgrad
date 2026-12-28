@@ -1282,8 +1282,20 @@ async function checkEditorJourneys() {
   assert(page.activeElement === input && action.getBoundingClientRect().top >= page.querySelector('header').getBoundingClientRect().bottom
     && input.getBoundingClientRect().top < win.innerHeight, 'Edit code keeps Run and the editor visible together');
   const height = frame.style.height;
-  frame.style.height = '500px';
   const jump = page.querySelector('[data-jump-run]');
+  for (const [width, shortHeight] of [[320, 568], [640, 320]]) {
+    frame.style.width = width + 'px';
+    frame.style.height = shortHeight + 'px';
+    await until(() => jump.getBoundingClientRect().height >= 44, 'Run shortcut after rotation');
+    page.querySelector('.edit-jump').click();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const header = page.querySelector('header').getBoundingClientRect().bottom;
+    const line = input.getBoundingClientRect().top + parseFloat(win.getComputedStyle(input).lineHeight);
+    assert(line < win.innerHeight && jump.getBoundingClientRect().top >= header, 'The first line and shortcut are visible after Edit code at ' + width);
+    if (width === 320) assert(action.getBoundingClientRect().top >= header, 'The header does not cover Run on a narrow phone');
+  }
+  frame.style.width = '390px';
+  frame.style.height = '500px';
   await until(() => jump.getBoundingClientRect().height >= 44, 'Run shortcut on short screens');
   jump.click();
   assert(page.activeElement === action && !action.disabled && !page.querySelector('.run-output').textContent,

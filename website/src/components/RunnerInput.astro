@@ -10,7 +10,7 @@ const compact = compactSource !== undefined;
 <div class="runner-input">
   {!compact && <div class="panel-header editor-header">
     <label for={`${id}-code`}>Code</label>
-    <button class="text-button run-jump" type="button" data-jump-run disabled>Run controls ↑</button>
+    <button class="text-button run-jump" type="button" data-jump-run disabled hidden>Run controls ↑</button>
     <span class="editor-shortcut">Run with <kbd>Ctrl</kbd> + <kbd>Enter</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
   </div>}
   <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-python`} aria-busy="false">

@@ -134,7 +134,16 @@ class Runner {
   }
 
   private bind(): void {
-    this.root.querySelector("[data-jump-run]")?.addEventListener("click", () => {
+    const jump = this.root.querySelector<HTMLButtonElement>("[data-jump-run]");
+    if (jump && !this.continuation) {
+      const compact = matchMedia("(width < 70rem) and ((height < 42rem) or (hover: none))");
+      // In an inactive tab, Firefox retains activeElement but drops :focus.
+      const sync = () => { jump.hidden = !compact.matches && document.activeElement !== jump; };
+      compact.addEventListener("change", sync);
+      jump.addEventListener("blur", sync);
+      sync();
+    }
+    jump?.addEventListener("click", () => {
       const target = this.actions.querySelector<HTMLButtonElement>("button:enabled") ?? this.actions;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "center" });
