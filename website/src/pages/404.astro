@@ -1,5 +1,6 @@
 ---
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Icon } from "@astrojs/starlight/components";
 import PageIntro from "../components/PageIntro.astro";
 import Illustration from "../components/Illustration.astro";
 const description =
@@ -12,12 +13,13 @@ const description =
         <a class="button primary" href="/">Go to homepage →</a>
         <a class="button secondary" href="/docs/">Browse the documentation →</a>
       </div>
-      <button class="text-link" type="button" data-recovery-search aria-haspopup="dialog" hidden>Search Tabgrad</button>
+      <button class="text-link" type="button" data-recovery-search aria-haspopup="dialog" hidden><Icon name="magnifier" />Search Tabgrad</button>
       <Illustration slot="illustration" name="missing-page" />
     </PageIntro>
   </div>
 </StarlightPage>
 <style>
   [data-recovery-search] { min-height: var(--tg-control-size); padding: 0; border: 0; background: transparent; color: var(--accent-text); font-weight: 600; }
+  [data-recovery-search]:not([hidden]) { display: inline-flex; gap: var(--tg-space-2); align-items: center; }
   [data-recovery-search]:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
 </style>

@@ -3,7 +3,7 @@
     "id": "first-gradient",
     "title": "Calculate gradients automatically",
     "summary": "See how changing an input affects the result.",
-    "description": "Use `backward()` to calculate gradients and read them from `x.grad`. In this sum-of-squares example, each gradient is twice the corresponding value in `x`.",
+    "description": "After `backward()`, `x.grad` holds twice each value in `x` for this sum of squares.",
     "reference": "docs/reference/backward-gradients.md",
     "referenceLabel": "Gradient reference",
     "source": "README.md",
@@ -45,7 +45,7 @@
     "id": "weighted-sum",
     "title": "Calculate a weighted sum",
     "summary": "Change the weights and see how they affect the result.",
-    "description": "Weights control how much each value contributes to a sum. This example calculates the total and a gradient for each input.",
+    "description": "Multiply each input by its weight, then add the products. Each gradient equals its weight.",
     "reference": "docs/reference/functional-gradients.md",
     "referenceLabel": "Functional gradients reference",
     "source": "docs/reference/browser-package.md",
@@ -87,7 +87,7 @@
     "id": "functional-gradients",
     "title": "Calculate gradients for multiple tensors",
     "summary": "See how two inputs affect the same result.",
-    "description": "Calculate gradients for `x` and `y` in a single call to `autograd.grad()`. The output shows how each tensor affects the result, with its gradients returned separately as `dx` and `dy`.",
+    "description": "Get gradients for `x` and `y` with `autograd.grad()` and compare `dx` with `dy`.",
     "reference": "docs/reference/functional-gradients.md",
     "referenceLabel": "Functional gradients reference",
     "source": "docs/reference/functional-gradients.md",
@@ -98,7 +98,7 @@
     "javascript": {
       "code": "const x = session.tensor([2, 3], {\n  device,\n  requiresGrad: true,\n});\nconst y = session.tensor([5, 7], {\n  device,\n  requiresGrad: true,\n});\n\nconst loss = x.mul(y).add(x.mul(x)).sum();\nconst [dx, dy] = session.grad(loss, [x, y]);\n\nconsole.log(\"dx:\", Array.from(await dx.toArray()));\nconsole.log(\"dy:\", Array.from(await dy.toArray()));",
       "expected": "dx: [9,13]\ndy: [2,3]",
-      "description": "Calculate gradients for `x` and `y` in a single call to `session.grad()`. The output shows how each tensor affects the result, with its gradients returned separately as `dx` and `dy`."
+      "description": "Get gradients for `x` and `y` with `session.grad()` and compare `dx` with `dy`."
     },
     "diagram": {
       "formula": "sum(x × y + x × x) = 44",
@@ -131,7 +131,7 @@
     "id": "matrix-products",
     "title": "Multiply matrices and calculate gradients",
     "summary": "Multiply two tables of numbers and explore the result.",
-    "description": "Multiply `a` by `b`, then calculate gradients for both matrices. The output includes the matrix product and the gradients for each input.",
+    "description": "Multiply `a` by `b` and inspect the product and both input gradients.",
     "reference": "docs/reference/tensor-matmul.md",
     "referenceLabel": "Matrix multiplication reference",
     "source": "docs/reference/tensor-matmul.md",

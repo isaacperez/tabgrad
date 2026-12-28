@@ -911,6 +911,9 @@ async function checkPresentation(page, execute, examples) {
       frame.style.width = `${width}px`;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const console = page.querySelector('.run-console') ?? stdout;
+      const original = page.querySelector('.original-jump');
+      assert(original.hash === '#' + page.querySelector('.expected-output summary').id
+        && Boolean(original.getClientRects().length) === (width < 1120), 'Stacked results link back to the original explanation');
       assert(console.getBoundingClientRect().height <= frame.contentWindow.innerHeight / 2, `console stays within half its viewport at ${width}px`);
       assert(console.scrollHeight > console.clientHeight && console.tabIndex === 0, 'long console has a focusable scroll area');
       assert(stdout.textContent.trim() === Array.from({length:80},(_,i)=>String(i+1)).join('\n'), 'all admitted lines remain intact');
@@ -948,11 +951,25 @@ async function checkPresentation(page, execute, examples) {
     assert(url.searchParams.get('example') === 'matrix-products' && url.searchParams.get('language') === 'javascript' && url.searchParams.get('device') === 'webgpu', 'the address records all three choices');
     assert(url.searchParams.get('other') === 'kept' && url.hash === '#selection' && win.history.state.probe === 'kept', 'unrelated query, fragment and history state survive');
     assert(win.history.length === length && [...url.searchParams.keys()].sort().join(',') === 'device,example,language,other', 'no per-click history or edited source enters the URL');
+    const clipboard = win.navigator.clipboard;
+    const write = clipboard.writeText;
+    const feedback = page.querySelector('[data-link-feedback]');
+    try {
+      let copied;
+      clipboard.writeText = async value => { copied = value; };
+      page.querySelector('[data-copy-example]').click();
+      await until(() => feedback.textContent.includes('Link copied'), 'example link confirmation');
+      assert(copied === win.location.origin + '/playground/?example=matrix-products&language=javascript&device=webgpu', 'The original example link excludes unrelated query data, fragments and edits');
+      clipboard.writeText = async () => { throw new Error('expected clipboard denial'); };
+      page.querySelector('[data-copy-example]').click();
+      await until(() => feedback.textContent.includes(copied), 'copy denial leaves a selectable example URL');
+    } finally { clipboard.writeText = write; }
     selectedExampleUrl = url.href;
     const replace = win.history.replaceState;
     try {
       win.history.replaceState = () => { throw new Error('expected address failure'); };
       page.querySelector('[data-run-device="cpu"]').click();
+      assert(!feedback.textContent, 'Changing the device clears a stale link');
       assert(page.querySelector('.run-status').textContent.includes('address could not be updated') && !page.querySelector('[data-run]').disabled, 'an address failure is visible and does not disable execution');
       assert(await execute('console.log("address failure does not stop work")') === 'address failure does not stop work', 'the real program remains runnable');
     } finally { win.history.replaceState = replace; }
@@ -1014,6 +1031,9 @@ async function checkCompactExampleChooser(frame) {
   frame.style.width = '390px';
   await until(() => !chooser.open && frame.contentWindow.getComputedStyle(summary).display !== 'none', 'compact chooser is initially closed');
   assert(chooser.getBoundingClientRect().height === summary.getBoundingClientRect().height, 'the collapsed chooser occupies only its summary in the mobile page');
+  assert(!document.querySelector('[data-example-title]').getClientRects().length, 'The mobile selector does not repeat the title');
+  const edit = document.querySelector('.edit-jump');
+  assert(edit.getBoundingClientRect().height >= 44 && edit.hash === '#' + source.id, 'The compact edit action points to the editable program');
   assert(frame.contentWindow.getComputedStyle(document.querySelector('.run-output'), '::before').content.includes('Run the code to see the result here.'), 'the initial output explains how to get a result');
   source.value += '\n# Keep this draft';
   source.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
@@ -1116,6 +1136,10 @@ async function checkInitialChooser() {
     document.body.append(probe);
     await loaded;
     const chooser = probe.contentDocument.querySelector('[data-example-chooser]');
+    const explain = probe.contentDocument.querySelector('[data-explore-example]');
+    const cells = probe.contentDocument.querySelectorAll('button[data-calculation]');
+    assert(explain.disabled && cells.length && [...cells].every(cell => cell.disabled),
+      'Original-example controls cannot accept clicks before their actions are connected');
     assert(chooser.open === (width === 1280), `example cards match the initial viewport before editor startup at ${width}px`);
     const visible = chooser.open ? '.example-picker' : 'summary';
     const height = chooser.querySelector(visible).getBoundingClientRect().height;
@@ -1148,7 +1172,9 @@ async function checkInteractive() {
   const cardStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.example-picker button'));
   const controlStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.code-tabs button'));
   assert(cardStyle.fontSize === controlStyle.fontSize && cardStyle.fontWeight === '550', 'The example picker retains the interface type size and emphasis');
-  frame.contentDocument.querySelector('[data-explore-example]')?.click();
+  const explore = frame.contentDocument.querySelector('[data-explore-example]');
+  assert(!explore.disabled && !frame.contentDocument.querySelector('[data-calculation]:disabled'), 'Explanation controls are enabled after startup');
+  explore.click();
   assert(explanation.open && frame.contentDocument.activeElement === explanation.querySelector('summary'), 'The output shortcut opens and focuses the original example without running it');
   assert(!frame.contentDocument.querySelector('.run-output').textContent, 'Exploring leaves the console empty');
   explanation.open = false;
@@ -1323,7 +1349,7 @@ async function checkInteractive() {
   results.push({ name: "editing, errors, partial text, fresh globals, private channel, Stop, recovery, restore", passed: true });
   await checkPresentation(page, execute, examples);
   results.push({name:"provenance, bounded console, readable errors and selection URL",passed:true});
-  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/"]) {
+  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/", "/docs/architecture/webassembly-cpu-backend/"]) {
     frame.src = path;
     await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === "complete" && frame.contentDocument.querySelector("h1"), `page ${path}`);
     await frame.contentDocument.fonts.ready;
@@ -1552,6 +1578,31 @@ async function checkInteractive() {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `horizontal page overflow: ${path} at ${width}px`);
+      if (path === '/blog/introducing-tabgrad/') {
+        const [left, right] = document.querySelectorAll('.gradient-example > span');
+        assert(left.getBoundingClientRect().top === right.getBoundingClientRect().top, 'Both gradient pairs share a row');
+      }
+      if (path === '/playground/' && width === 390) {
+        const editor = document.querySelector('.run-editor');
+        const firstLine = editor.getBoundingClientRect().top + frame.contentWindow.scrollY
+          + parseFloat(frame.contentWindow.getComputedStyle(editor).lineHeight);
+        assert(firstLine <= 844, 'The first editable line fits on the initial mobile screen');
+      }
+      if (path === '/contact/' || path === '/docs/') {
+        for (const link of document.querySelectorAll('#work a, .docs-route li a'))
+          assert(link.getBoundingClientRect().height >= 44, 'Standalone actions retain their touch targets');
+      }
+      if (path === '/licenses/' || path === '/blog/introducing-tabgrad/') {
+        for (const link of document.querySelectorAll('main a')) {
+          const text = link.lastChild;
+          if (text?.nodeType !== 3 || !/\S\s+[→↗]$/.test(text.data)) continue;
+          const range = document.createRange();
+          range.setStart(text, text.data.trimEnd().slice(0, -1).trimEnd().length - 1);
+          range.setEnd(text, text.length);
+          const lines = range.getClientRects();
+          assert(lines[0].top === lines[lines.length - 1].top, `The arrow stays with the last word of ${text.data}`);
+        }
+      }
       if (path === '/blog/introducing-tabgrad/') for (const source of document.querySelectorAll('.post-body pre')) {
         assert(source.scrollWidth <= source.clientWidth, `the introductory example is readable without horizontal panning at ${width}px`);
       }
@@ -1565,6 +1616,7 @@ async function checkInteractive() {
         const sample = pre.closest('.expressive-code');
         const copy = sample.querySelector('[data-code]').dataset.code;
         const toggle = sample.querySelector('.wrap-lines');
+        assert(toggle.getBoundingClientRect().bottom <= pre.getBoundingClientRect().top, 'Wrapping is available before reading long lines');
         toggle.click();
         assert(pre.scrollWidth <= pre.clientWidth && sample.querySelector('[data-code]').dataset.code === copy, 'Wrapping keeps the complete original copy payload');
         toggle.click();
@@ -1575,11 +1627,16 @@ async function checkInteractive() {
       for (const [image, authoredWidth] of diagramSizes) {
         assert(image.getBoundingClientRect().width >= authoredWidth, `technical diagram labels must not shrink below their authored size: ${path} at ${width}px`);
         const viewport = image.parentElement;
-        assert(viewport.classList.contains('diagram-viewport') && viewport.tabIndex === 0 && viewport.getAttribute('aria-label'), 'wide diagrams have a named keyboard-accessible pan viewport');
+        const wide = Math.ceil(authoredWidth) > viewport.clientWidth;
+        assert(viewport.classList.contains('diagram-viewport') && viewport.tabIndex === (wide ? 0 : -1) && viewport.getAttribute('aria-label'), 'Only wide diagrams have a keyboard pan stop');
         assert(frame.contentWindow.getComputedStyle(viewport).overflowX === 'auto' && viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, 'only the diagram viewport can scroll horizontally');
         const fit = viewport.parentElement.querySelector('input[type=checkbox]');
+        const hint = viewport.parentElement.querySelector('.diagram-hint');
+        assert(Boolean(fit.getClientRects().length) === wide && Boolean(hint.getClientRects().length) === wide, 'Only wide diagrams offer fit and panning');
         assert(!fit.checked, 'Fit is opt-in');
+        if (!wide) continue;
         fit.click();
+        assert(viewport.tabIndex === -1 && !hint.getClientRects().length && fit.getClientRects().length, 'Fit removes the pan stop and hint while preserving restore');
         assert(image.getBoundingClientRect().width <= viewport.clientWidth + 1, 'The whole diagram fits on request');
         fit.click();
         assert(image.getBoundingClientRect().width >= authoredWidth, 'Actual size can be restored');

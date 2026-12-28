@@ -53,4 +53,9 @@ const head = [
   }
   .post-body :global(.gradient-example figcaption) { margin: 0 auto 0 0; color: var(--ink); }
   .post-body :global(.gradient-example span) { border-radius: var(--tg-radius-sm); padding: var(--tg-space-2) var(--tg-space-3); font-family: var(--tg-font-mono); background: var(--tint); color: var(--accent-text); }
+  @media (width < 32rem) {
+    .post-body :global(.gradient-example) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .post-body :global(.gradient-example figcaption) { grid-column: 1 / -1; }
+    .post-body :global(.gradient-example span) { text-align: center; padding-inline: var(--tg-space-1); }
+  }
 </style>

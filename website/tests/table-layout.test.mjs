@@ -36,3 +36,16 @@ test("an authored caption supplies the accessible name without changing it", () 
   assert.equal(tree.children[0].properties.ariaLabel, "Scrollable table: Values < 1");
   assert.equal(tree.children[0].children[0], table);
 });
+
+test("short values use compact columns but long contracts retain a readable measure", () => {
+  for (const [value, wide] of [["float32", false], ["A long method description. ".repeat(6), true]]) {
+    const table = {type:"element",tagName:"table",properties:{},children:[
+      {type:"element",tagName:"tr",properties:{},children:[
+        {type:"element",tagName:"td",properties:{},children:[{type:"text",value}]},
+      ]},
+    ]};
+    const tree = {type:"root",children:[table]};
+    responsiveTables()(tree);
+    assert.equal(tree.children[0].properties.className.includes("table-prose"), wide);
+  }
+});

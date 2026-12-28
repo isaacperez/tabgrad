@@ -17,8 +17,12 @@ export function responsiveTables() {
       /** @type {string[]} */
       const headers = [];
       let columns = 1;
+      let longProse = false;
       visit(node, "element", cell => {
         if (cell.tagName === "th") headers.push(textContent(cell));
+        // A compact column holds roughly six lines of 16 characters before
+        // reference paragraphs become easier to read in a wider measure.
+        if (cell.tagName === "td" && textContent(cell).trim().length > 96) longProse = true;
         if (cell.tagName === "tr") {
           const count = cell.children.reduce((total, child) => {
             if (child.type !== "element" || !["td", "th"].includes(child.tagName)) return total;
@@ -31,7 +35,11 @@ export function responsiveTables() {
       const title = (caption ? textContent(caption) : headers.join(" / ")).replace(/\s+/g, " ").trim();
       parent.children[index] = {
         type: "element", tagName: "div",
-        properties: { className: ["table-viewport"], tabIndex: 0, role: "group", ariaLabel: title ? `Scrollable table: ${title}` : "Scrollable table", style: `--tg-table-columns: ${columns}` },
+        properties: {
+          className: longProse ? ["table-viewport", "table-prose"] : ["table-viewport"],
+          tabIndex: 0, role: "group", ariaLabel: title ? `Scrollable table: ${title}` : "Scrollable table",
+          style: `--tg-table-columns: ${columns}`,
+        },
         children: [node],
       };
       return SKIP;

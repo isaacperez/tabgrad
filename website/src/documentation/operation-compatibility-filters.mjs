@@ -8,16 +8,27 @@ if (matrix && form && search && dtype && status) {
   const rows = [...matrix.querySelectorAll("[data-operation-row]")];
   const modules = [...matrix.querySelectorAll("[data-operation-module]")];
   const moduleLinks = [...matrix.querySelectorAll("[data-operation-link]")];
-  const returns = modules.map(module => {
+  function filterButton(label) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "operation-return";
+    button.textContent = label;
     button.addEventListener("click", () => {
       form.scrollIntoView({ block: "start" });
       search.focus({ preventScroll: true });
     });
-    module.append(button);
     return button;
+  }
+  const shortcut = filterButton("Find an operation ↓");
+  shortcut.className = "operation-jump";
+  document.querySelector(".sl-markdown-content .level-h1").after(shortcut);
+  const returns = modules.map(module => {
+    const jump = filterButton("Filters ↑");
+    jump.className = "operation-jump";
+    module.querySelector("h3").after(jump);
+    const back = filterButton("Back to filters ↑");
+    back.className = "operation-return";
+    module.append(back);
+    return back;
   });
 
   function update() {

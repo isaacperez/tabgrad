@@ -95,6 +95,15 @@ try {
   await until(() => frame.contentWindow.innerWidth === 1280, 'Wider document did not lay out');
   wrap().click();
   assert(!wrap(), 'Returning to lines that now fit removes the control');
+  frame.src = '/docs/architecture/webassembly-cpu-backend/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/webassembly-cpu-backend/'
+    && frame.contentDocument?.readyState === 'complete', 'Technical diagrams did not load');
+  const diagrams = [...frame.contentDocument.querySelectorAll('.diagram-viewport')];
+  const small = diagrams.find(view => view.scrollWidth === view.clientWidth);
+  assert(small && small.tabIndex === -1 && !small.parentElement.querySelector('label').getClientRects().length,
+    'A diagram that already fits should not invite scrolling or resizing');
+  frame.style.width = '320px';
+  await until(() => diagrams.some(view => view.scrollWidth > view.clientWidth && view.tabIndex === 0), 'Wide diagrams remain keyboard accessible');
   frame.src = '/docs/0.3.0/?page=missing';
   await until(() => frame.contentWindow.location.search === '?page=missing' && frame.contentDocument?.readyState === 'complete', 'Missing-page overview did not load');
   await until(() => frame.contentDocument.querySelector('[data-version-missing]:not([hidden])'), 'Missing-page explanation is not shown');
@@ -119,6 +128,10 @@ try {
         && frame.contentDocument?.querySelector("[data-operation-filters]:not([hidden])"), "Compatibility filters did not load");
       const doc = frame.contentDocument;
       const filter = doc.querySelector("[data-operation-search]");
+      const jump = doc.querySelector('.operation-jump');
+      assert(jump && jump.getBoundingClientRect().top < filter.getBoundingClientRect().top, 'Compatibility offers a shortcut before the filter');
+      jump.click();
+      assert(doc.activeElement === filter, 'The shortcut focuses the operation search');
       const type = doc.querySelector("[data-operation-dtype]");
       const rows = () => [...doc.querySelectorAll("[data-operation-row]:not([hidden])")];
       const input = (control, value) => {

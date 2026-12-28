@@ -207,15 +207,29 @@ class Runner {
         this.editorFeedback.hidden = false;
       },
     );
+    const share = this.root.querySelector<HTMLButtonElement>("[data-copy-example]");
+    if (share) {
+      const feedback = required(this.root, "[data-link-feedback]", HTMLElement);
+      share.addEventListener("click", async () => {
+        const key = this.key();
+        // Start with a clean URL so page parameters and edits never enter the link.
+        const url = this.selectionUrl(new URL("/playground/", location.origin));
+        let message;
+        try {
+          await navigator.clipboard.writeText(url.href);
+          message = "Link copied. Your edits stay on this device.";
+        } catch {
+          message = `Copy unavailable. Select this link: ${url.href}`;
+        }
+        if (key === this.key()) feedback.textContent = message;
+      });
+      share.disabled = false;
+    }
     this.root
       .querySelector<HTMLAnchorElement>("[data-open-playground]")
       ?.addEventListener("click", (event) => {
         if (!(event.currentTarget instanceof HTMLAnchorElement)) return;
-        const url = new URL("/playground/", location.origin);
-        url.searchParams.set("example", this.example.id);
-        url.searchParams.set("language", this.language);
-        url.searchParams.set("device", this.device);
-        event.currentTarget.href = url.href;
+        event.currentTarget.href = this.selectionUrl(new URL("/playground/", location.origin)).href;
         try {
           sessionStorage.setItem(
             sourceKey,
@@ -327,12 +341,17 @@ class Runner {
     this.rememberSelection();
   }
 
-  private rememberSelection(): void {
-    if (this.root.classList.contains("compact-runner")) return;
-    const url = new URL(location.href);
+  private selectionUrl(url: URL): URL {
     url.searchParams.set("example", this.example.id);
     url.searchParams.set("language", this.language);
     url.searchParams.set("device", this.device);
+    return url;
+  }
+
+  private rememberSelection(): void {
+    if (this.root.classList.contains("compact-runner")) return;
+    required(this.root, "[data-link-feedback]", HTMLElement).textContent = "";
+    const url = this.selectionUrl(new URL(location.href));
     if (url.href === location.href) return;
     try {
       history.replaceState(history.state, "", url);

@@ -54,6 +54,7 @@ const source = exampleSource(initial, "python", "cpu");
           <path d="M7 14c0-3-3-3-3-7a6 6 0 0 1 12 0c0 4-3 4-3 7ZM8 17h4M8 7l2 2 2-2m-2 2v5" />
         </svg>
         <p data-example-hint><InlineText text={initial.hint} /></p>
+        <a class="edit-jump" href={`#${id}-code`}>Edit code ↓</a>
       </div>
     </div>
   </>}
@@ -118,6 +119,7 @@ const source = exampleSource(initial, "python", "cpu");
             </svg>
             Output
           </strong>
+          {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
@@ -129,7 +131,7 @@ const source = exampleSource(initial, "python", "cpu");
             </details>
           </div>
         </div>
-        {!compact && <button type="button" class="text-button" data-explore-example>Explore example ↓</button>}
+        {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
         {compact && <>
           <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
           <RunSummary />
@@ -145,7 +147,7 @@ const source = exampleSource(initial, "python", "cpu");
         <span class="runner-version">v{assets.runtimeVersion}</span>
       </div>
       {!compact && <details class="expected-output disclosure">
-        <summary>How this example works</summary>
+        <summary id="original-example">How this example works</summary>
         <p data-example-scope>Based on the original code.</p>
         {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
           <ExampleDiagram id={example.id} diagram={example.diagram} />
@@ -155,8 +157,16 @@ const source = exampleSource(initial, "python", "cpu");
       </details>}
       <div class="runner-links">
         <a data-example-reference href={"/" + initial.reference.replace(/\.md$/, "/")}>{initial.referenceLabel} →</a>
+        {!compact && <button class="text-button" type="button" disabled data-copy-example>
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="m9 6 3-3a3.54 3.54 0 0 1 5 5l-3 3m-3 3-3 3a3.54 3.54 0 0 1-5-5l3-3" />
+            <path d="m7 13 6-6" />
+          </svg>
+          Copy original example link
+        </button>}
         {compact && <a data-open-playground href="/playground/">Continue in the playground →</a>}
       </div>
+      {!compact && <p class="link-feedback" role="status" data-link-feedback></p>}
     </div>
   </div>
   <p class="runner-note"><span>Runs on your device. Only run code you trust.</span> <a href="/docs/concepts/python-in-the-browser/">How browser Python works →</a></p>

@@ -21,6 +21,9 @@ const diagramDirectory = join(websiteRoot, "public/diagrams");
 const mermaidConfig = {
   theme: "neutral", securityLevel: "strict", fontFamily: "Arial, sans-serif",
   htmlLabels: false,
+  // Keep technical identifiers together while still wrapping prose in long nodes.
+  flowchart: { wrappingWidth: 168 },
+  state: { wrappingWidth: 168 },
 };
 
 /** @param {string} root @returns {Promise<string[]>} */

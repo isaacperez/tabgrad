@@ -264,7 +264,11 @@ starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--viol
 .table-viewport tbody tr:last-child td { border-bottom: 0; }
 /* One compact prose measure per column, capped by the actual pan area. A
    paragraph therefore fits after one pan rather than needing a pan per line. */
-.sl-markdown-content .table-viewport > table { display: table; table-layout: fixed; inline-size: max(100%, calc(var(--tg-table-columns) * min(var(--tg-card-min), 100cqi))); overflow: visible; }
+.table-prose { --tg-column-width: var(--tg-card-min); }
+.sl-markdown-content .table-viewport > table { display: table; table-layout: fixed; inline-size: max(100%, calc(var(--tg-table-columns) * min(var(--tg-column-width, 10rem), 100cqi))); overflow: visible; }
+@container (width < 32rem) {
+  .table-viewport :is(th, td) { padding-inline: var(--tg-space-3); }
+}
 
 .disclosure { border: 0; padding: 0; }
 .disclosure > summary { width: fit-content; cursor: pointer; min-height: var(--tg-control-size); display: flex; align-items: center; gap: var(--tg-space-2); font-size: var(--tg-text-interface); font-weight: 400; list-style: none; margin-inline-start: 0; padding-inline-start: 0; }

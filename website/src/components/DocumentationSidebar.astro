@@ -38,13 +38,36 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
           // After a resize the original lines can fit without changing the box size.
           updateWrapControl(pre);
         });
-        frame.after(button);
+        frame.before(button);
       }
     }
     const observer = new ResizeObserver(entries => {
       for (const { target } of entries) if (target instanceof HTMLElement) updateWrapControl(target);
     });
     for (const pre of blocks) observer.observe(pre);
+  }
+  const diagrams = document.querySelectorAll<HTMLElement>(".diagram-viewport");
+  if (diagrams.length) {
+    function updateDiagram(view: HTMLElement) {
+      const figure = view.parentElement!;
+      const fit = figure.querySelector("input")!;
+      const image = view.querySelector("img")!;
+      // The generated width stays constant even while CSS scales the image.
+      const wide = Number(image.getAttribute("width")) > view.clientWidth;
+      const scrollable = wide && !fit.checked;
+      if ((!wide && document.activeElement === fit) || (!scrollable && document.activeElement === view))
+        figure.querySelector("a")!.focus({ preventScroll: true });
+      figure.toggleAttribute("data-fits", !wide);
+      view.tabIndex = scrollable ? 0 : -1;
+      view.setAttribute("aria-label", scrollable ? `Scrollable diagram: ${image.alt}` : image.alt);
+    }
+    const observer = new ResizeObserver(entries => {
+      for (const { target } of entries) if (target instanceof HTMLElement) updateDiagram(target);
+    });
+    for (const view of diagrams) {
+      view.parentElement!.querySelector("input")!.addEventListener("change", () => updateDiagram(view));
+      observer.observe(view);
+    }
   }
   for (const selector of document.querySelectorAll<HTMLSelectElement>("[data-documentation-version]")) {
     selector.addEventListener("change", () => {

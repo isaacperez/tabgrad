@@ -25,7 +25,8 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .sl-markdown-content .docs-overview .sl-heading-wrapper.level-h2 { margin: 0 0 var(--tg-space-4); }
 .docs-overview h2 { font-size: var(--sl-text-2xl); margin: 0; text-wrap: balance; }
 .docs-route > p { color: var(--muted); margin: 0 0 var(--tg-space-4); text-wrap: pretty; }
-.docs-route ul { display: grid; align-content: start; gap: var(--tg-space-2); list-style: none; padding: 0; margin: 0; font-size: var(--tg-text-interface); }
+.docs-route ul { display: grid; align-content: start; list-style: none; padding: 0; margin: 0; font-size: var(--tg-text-interface); }
+.docs-route li a { display: flex; align-items: center; min-height: var(--tg-control-size); }
 .docs-source { border-top: 1px solid var(--line); margin-top: var(--tg-space-12); padding-top: var(--tg-space-6); font-size: var(--tg-text-interface); color: var(--muted); }
 .docs-source h2 { font-size: var(--sl-text-lg); }
 @container docs-overview (min-width: 26rem) {
@@ -46,13 +47,21 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .documentation-diagram input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent-text); }
 .documentation-diagram .diagram-hint { color: var(--muted); margin: 0; }
 .documentation-diagram .diagram-viewport { max-width: 100%; overflow-x: auto; margin: 0; padding-block: var(--tg-space-3); background: white; border-radius: 0 0 var(--tg-radius-md) var(--tg-radius-md); }
-:root[data-theme="dark"] .diagram-viewport { filter: brightness(.9); }
+/* Mermaid's neutral palette can follow the page without a second SVG download. */
+:root[data-theme="dark"] .diagram-viewport { filter: invert(1) hue-rotate(180deg) contrast(.76); }
 .documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
 .documentation-diagram:has(input:checked) img { max-width: 100%; }
-.documentation-diagram:has(input:checked) .diagram-hint { visibility: hidden; }
+.documentation-diagram[data-fits] figcaption label,
+.documentation-diagram:is([data-fits], :has(input:checked)) .diagram-hint { display: none; }
 
 .sl-markdown-content .wrap-lines { display: block; margin-inline-start: auto; min-height: var(--tg-control-size); background: transparent; padding: 0 var(--tg-space-2); border: 0; color: var(--accent-text); cursor: pointer; font: 500 var(--tg-text-interface)/1.5 var(--sl-font); }
 .sl-markdown-content .wrap-lines:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
+.sl-markdown-content .expressive-code .wrap-lines + .frame { margin-top: 0; }
+.sl-markdown-content .table-viewport {
+  background:
+    linear-gradient(to left, var(--paper) 60%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--violet) 16%, transparent), transparent) right / 1rem 100% no-repeat scroll;
+}
 @container (min-width: 32rem) {
   .sl-markdown-content .table-viewport :is(th, td):first-child { position: sticky; inset-inline-start: 0; background: var(--surface); box-shadow: 1px 0 var(--line); }
 }

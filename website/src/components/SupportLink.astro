@@ -11,4 +11,4 @@ const { inline = false } = Astro.props;
   class:list={[inline ? "text-link" : "button secondary", "project-text-link", "support-link"]}
   data-support-link
   rel="noreferrer"
-><Icon name="heart" />Buy me a coffee <span aria-hidden="true">↗</span></a>
+><Icon name="heart" />{inline ? "Support development" : "Buy me a coffee"} <span aria-hidden="true">↗</span></a>
