@@ -30,7 +30,7 @@
 .runner-links [data-copy-example]:enabled:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
 .marketing .link-feedback { font-size: var(--tg-text-interface); margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 @media (width < 70rem) {
-  .marketing .live-runner { gap: var(--tg-space-4); }
+  .marketing .live-runner:not(.compact-runner) { gap: var(--tg-space-4); }
   .marketing .workspace-intro:not(:last-child) { padding-top: var(--tg-space-2); margin-bottom: var(--tg-space-4); }
   .disclosure.content-disclosure.example-chooser > summary { padding-block: var(--tg-space-2); }
   .live-runner .runner-introduction h2 { display: none; }
@@ -39,7 +39,7 @@
   .example-tip svg { margin: 0; }
   .example-tip .edit-jump { display: inline-flex; align-items: center; min-height: var(--tg-control-size); margin-inline-start: auto; padding-inline-start: var(--tg-space-1); color: var(--accent-text); font-weight: 600; white-space: nowrap; }
   .live-runner .run-editor { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-12)); }
-  .live-runner .run-controls { gap: var(--tg-space-2); padding-block: var(--tg-space-3); }
+  .live-runner:not(.compact-runner) .run-controls { gap: var(--tg-space-2); padding-block: var(--tg-space-3); }
   .live-runner .runner-input { padding-block-start: var(--tg-space-4); }
   .live-runner .editor-header { margin-bottom: var(--tg-space-2); }
   .live-runner[data-state="idle"] .runner-result { flex-flow: row wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); padding-block: var(--tg-space-1) var(--tg-space-3); }
@@ -50,7 +50,7 @@
 }
 @container editor-toolbar (width < 22rem) {
   .runner-toolbar .code-top, .runner-toolbar .editor-tools, .runner-toolbar .code-tabs { gap: var(--tg-space-2); }
-  .runner-toolbar .copy-editor { padding-inline: var(--tg-space-2); }
+  .marketing .runner-toolbar .copy-editor { padding-inline: var(--tg-space-2); }
 }
 @media (min-width: 70rem) {
   .runner-introduction { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
