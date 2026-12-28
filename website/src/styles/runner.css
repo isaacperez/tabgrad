@@ -3,7 +3,7 @@
 .runner-toolbar { container: editor-toolbar / inline-size; }
 .code-top { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--tg-space-3); min-width: 0; padding-inline: var(--tg-runner-gutter); border-bottom: 1px solid var(--line); }
 .code-tabs { display: flex; gap: var(--tg-space-4); }
-.code-tabs button { display: inline-flex; align-items: center; font-size: var(--tg-text-interface); min-height: var(--tg-control-size); line-height: 1.5; padding: var(--tg-space-3) 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+.code-tabs button { --tg-focus-offset: var(--sl-outline-offset-inside); display: inline-flex; align-items: center; font-size: var(--tg-text-interface); min-height: var(--tg-control-size); line-height: 1.5; padding: var(--tg-space-3) var(--tg-space-1); margin-inline: calc(-1 * var(--tg-space-1)); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
 .code-tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--violet); }
 .editor-tools { display: flex; align-items: center; gap: var(--tg-space-3); margin-inline-start: auto; padding-block: var(--tg-space-3); }
 .editor-tools button, .output-header strong { display: inline-flex; align-items: center; gap: var(--tg-space-2); }

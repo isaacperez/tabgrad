@@ -331,6 +331,11 @@ function checkResultPlacement(document, context) {
       const details = runner.querySelector('.demo-info');
       const toggle = details.querySelector('summary');
       assert(result.height > 0 && toggle.getBoundingClientRect().height >= 44 && features.height > 0, `the demo retains its result, measurement disclosure and features: ${context}`);
+      const footer = runner.querySelector('.runner-footer');
+      const rootStyle = document.defaultView.getComputedStyle(document.documentElement);
+      const focusSpace = (parseFloat(rootStyle.getPropertyValue('--tg-focus-width')) + parseFloat(rootStyle.getPropertyValue('--tg-space-1'))) * parseFloat(rootStyle.fontSize);
+      assert(footer.getBoundingClientRect().bottom - toggle.getBoundingClientRect().bottom >= focusSpace,
+        `Details has room for its keyboard focus ring: ${context}`);
       // Measure the gap itself. The same edge can be reported just above and
       // below a half-pixel when Firefox adds a fractional height to the top.
       assert(paintedPixel(scale, result.left - toolbar.left) === 0
@@ -1683,7 +1688,7 @@ async function checkInteractive() {
         const stacked = actions[1].top >= actions[0].bottom;
         assert(width < 800 || !stacked, 'both opening actions fit in a row from tablet widths');
         const copy = document.querySelector('.hero-copy').getBoundingClientRect();
-        const panel = document.querySelector('.runner-toolbar').getBoundingClientRect();
+        const panel = document.querySelector('.runner-workspace').getBoundingClientRect();
         const mesh = document.querySelector('.hero-mesh').getBoundingClientRect();
         const features = document.querySelector('.hero-features').getBoundingClientRect();
         const scale = frame.contentWindow.devicePixelRatio;
