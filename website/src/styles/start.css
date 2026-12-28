@@ -31,5 +31,5 @@
 starlight-tabs [role="tablist"] { border-color: var(--line); }
 /* The file strip scrolls, so focus must be painted inside each tab. */
 starlight-tabs [role="tab"] { --tg-focus-offset: var(--sl-outline-offset-inside); font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; box-shadow: none; }
-starlight-tabs [role="tab"]:is(:hover, [aria-selected="true"]) { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
+.marketing starlight-tabs [role="tab"]:is(:hover, [aria-selected="true"]) { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
 starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--violet); }

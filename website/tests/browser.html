@@ -2064,8 +2064,11 @@ async function checkInteractive() {
       checkResultPlacement(document, `${path} at ${width}px`);
       for (const tabs of document.querySelectorAll('starlight-tabs')) {
         const controls = [...tabs.querySelectorAll('[role="tab"]')];
+        const activeLink = document.querySelector('.tabgrad-navigation a[aria-current="page"]');
         for (const control of controls) {
           control.click();
+          assert(frame.contentWindow.getComputedStyle(control).color === frame.contentWindow.getComputedStyle(activeLink).color,
+            `the selected file uses the same accent as the current navigation link: ${path} at ${width}px`);
           const panel = document.getElementById(control.hash.slice(1));
           assert(panel && !panel.hidden && panel.querySelector('pre code'), `file tab exposes its copyable source: ${path} at ${width}px`);
           const disclosure = panel.querySelector('.integration-source details');
