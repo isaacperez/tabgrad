@@ -3,7 +3,7 @@
     "id": "first-gradient",
     "title": "Calculate gradients automatically",
     "summary": "See how changing an input affects the result.",
-    "description": "After `backward()`, `x.grad` holds twice each value in `x` for this sum of squares.",
+    "description": "After `backward()`, `x.grad` is 2 × `x` for this sum of squares.",
     "reference": "docs/reference/backward-gradients.md",
     "referenceLabel": "Gradient reference",
     "source": "README.md",
