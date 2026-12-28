@@ -89,7 +89,7 @@
 @media (hover: none), (max-width: 24rem) { .editor-shortcut { display: none; } }
 .panel-header > span { color: var(--muted); }
 .runner-workspace .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { padding: 0; border: 0; border-radius: 0; }
-.runner-workspace .syntax-editor :is(.run-editor.syntax-ready, .syntax-layer, .editor-measure) { padding-inline-start: calc(var(--line-digits) + var(--tg-space-6)); }
+.runner-workspace .syntax-editor :is(.run-editor.syntax-ready, .syntax-layer, .syntax-layer [data-active], .editor-measure) { padding-inline-start: calc(var(--line-digits) + var(--tg-space-6)); }
 .syntax-layer .line-number { position: absolute; inset-inline-start: 0; min-width: var(--line-digits); white-space: nowrap; color: var(--tg-code-comment); text-align: end; }
 .syntax-layer .line-number::before { content: attr(data-line); }
 .run-console { min-block-size: 1lh; max-block-size: 50svh; overflow: auto; scrollbar-gutter: stable; scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }

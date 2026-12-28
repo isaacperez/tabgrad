@@ -393,8 +393,20 @@ async function checkCompactDrafts(frame) {
   await until(() => !paint.querySelector('[data-active]'), 'native selection replaces the active line');
   input.setSelectionRange(0, 0);
   await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'the line highlight follows keyboard movement');
-  input.blur();
-  assert(!paint.querySelector('[data-active]'), 'Home clears the line highlight when focus leaves the editor');
+  cpu.focus({ preventScroll: true });
+  await until(() => doc.activeElement === cpu && !paint.querySelector('[data-active]'), 'Home clears the line highlight when focus moves to CPU');
+  input.value = '# ' + 'wrap '.repeat(60) + '\n' + original;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus({ preventScroll: true });
+  const end = input.value.indexOf('\n');
+  input.setSelectionRange(end, end);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'Home follows the caret after editing');
+  const active = paint.querySelector('[data-active]').getBoundingClientRect();
+  const next = paint.querySelector('.line-number[data-line="2"]').getBoundingClientRect();
+  assert(active.height > next.height && Math.abs(active.bottom - next.top) < 1
+    && paint.textContent === input.value, 'the active line covers every soft wrap up to the next number without duplicating source');
+  cpu.focus({ preventScroll: true });
+  doc.querySelector('[data-restore]').click();
   const long = '# Editable source\n'.repeat(100) + original;
   for (const width of [390, 768, 1280]) {
     frame.style.width = `${width}px`;

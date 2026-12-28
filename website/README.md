@@ -374,8 +374,9 @@ The progress indicator and example illustrations respect reduced motion.
 Home draws the decorative mesh at build time and reuses its geometry behind the
 closing actions. On success a point travels down the ridge once as the output
 appears. This is decoration, independent of the program and its measurements.
-While editing, the compact editor accents the numbered line at the caret and
-clears the accent for a selection or on blur. Home keeps the source, execution
+While editing, the compact editor accents the numbered line at the caret,
+including soft wraps, and clears the accent for a selection or on blur.
+Home keeps the source, execution
 controls and output together on one high-contrast surface. The console stays
 directly below the controls at the same width, including before the first
 run, after a failure or stop, and after Reset. The illustrated feature row

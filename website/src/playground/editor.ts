@@ -61,7 +61,7 @@ function updateTokens(layer: HTMLPreElement, fragment: DocumentFragment): void {
 /** The textarea owns source, selection and input. This view only paints the code. */
 export class SyntaxEditor {
   private readonly measureHeight: boolean;
-  private activeLine: Element | null = null;
+  private activeLine: HTMLSpanElement | null = null;
 
   constructor(
     private input: HTMLTextAreaElement,
@@ -92,7 +92,7 @@ export class SyntaxEditor {
   }
 
   private clearHighlight(): void {
-    this.activeLine?.removeAttribute("data-active");
+    this.activeLine?.remove();
     this.activeLine = null;
   }
 
@@ -105,11 +105,22 @@ export class SyntaxEditor {
     const source = input.value;
     const caret = input.selectionStart;
     let line = 1;
-    for (let i = source.indexOf("\n"); i !== -1 && i < caret; i = source.indexOf("\n", i + 1)) line++;
-    if (this.activeLine?.getAttribute("data-line") === String(line)) return;
-    this.clearHighlight();
-    this.activeLine = this.layer.querySelector(`[data-line="${line}"]`);
-    this.activeLine?.setAttribute("data-active", "");
+    let start = 0;
+    let end = source.indexOf("\n");
+    while (end !== -1 && end < caret) {
+      line++;
+      start = end + 1;
+      end = source.indexOf("\n", start);
+    }
+    if (this.activeLine?.dataset.line === String(line)) return;
+    const marker = this.layer.querySelector(`.line-number[data-line="${line}"]`);
+    if (!marker) return;
+    const band = this.activeLine ?? input.ownerDocument.createElement("span");
+    band.dataset.line = String(line);
+    // Let CSS wrap this one line with the editor, without synchronous layout reads.
+    band.dataset.active = source.slice(start, end === -1 ? source.length : end);
+    marker.before(band);
+    this.activeLine = band;
   }
 
   paint(language: "python" | "javascript"): void {
