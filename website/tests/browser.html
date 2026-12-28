@@ -394,7 +394,11 @@ async function checkCompactDrafts(frame) {
   input.setSelectionRange(0, 0);
   await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'the line highlight follows keyboard movement');
   cpu.focus({ preventScroll: true });
-  await until(() => doc.activeElement === cpu && !paint.querySelector('[data-active]'), 'Home clears the line highlight when focus moves to CPU');
+  assert(doc.activeElement === cpu, 'CPU takes focus from the Home editor');
+  // As in the navigation checks, an inactive Firefox frame changes activeElement
+  // without dispatching the corresponding focus events.
+  if (!doc.hasFocus()) input.dispatchEvent(new view.FocusEvent('blur', { relatedTarget: cpu }));
+  assert(!paint.querySelector('[data-active]'), 'Home clears the line highlight when focus moves to CPU');
   input.value = '# ' + 'wrap '.repeat(60) + '\n' + original;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.focus({ preventScroll: true });
