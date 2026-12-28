@@ -12,6 +12,35 @@ type Example = (typeof catalog)[number];
 const examples = new Map(catalog.map((example) => [example.id, example]));
 const sourceKey = "tabgrad-playground-handoff";
 
+// Modified clicks can open a tab with independent session storage. Keep the
+// snapshot in the originating page only until this navigation claims it.
+function offerDraft(fragment: string, selection: string, source: string): void {
+  const channel = new BroadcastChannel(sourceKey + fragment);
+  const expiry = setTimeout(() => channel.close(), 30_000);
+  channel.onmessage = ({ data }) => {
+    if (data !== selection) return;
+    clearTimeout(expiry);
+    channel.postMessage({ fragment, selection, source });
+    channel.close();
+  };
+}
+
+async function receiveDraft(fragment: string, selection: string): Promise<unknown> {
+  const channel = new BroadcastChannel(sourceKey + fragment);
+  try {
+    return await new Promise(resolve => {
+      const expiry = setTimeout(() => resolve(null), 2000);
+      channel.onmessage = ({ data }) => {
+        clearTimeout(expiry);
+        resolve(data);
+      };
+      channel.postMessage(selection);
+    });
+  } finally {
+    channel.close();
+  }
+}
+
 class Runner {
   private language: Language = "python";
   private device: Device = "cpu";
@@ -76,11 +105,17 @@ class Runner {
     this.stopButton = required(root, "[data-stop]", HTMLButtonElement);
     this.restoreButton = required(root, "[data-restore]", HTMLButtonElement);
     this.summary = new RunSummary(required(root, "[data-run-summary]", HTMLElement));
-    this.bind();
+  }
+
+  async start(): Promise<void> {
+    const initial = this.example;
     let missingDraft = false;
     if (!this.continuation) {
       this.readSelection(initial);
-      if (location.hash.startsWith("#draft=")) missingDraft = !this.restoreDraft();
+      if (location.hash.startsWith("#draft=")) {
+        missingDraft = !(await this.restoreDraft());
+        this.readSelection(initial);
+      }
       const followAddress = () => {
         const previous = this.key();
         this.readSelection(initial);
@@ -91,6 +126,7 @@ class Runner {
         else followAddress();
       });
     }
+    this.bind();
     this.render();
     if (missingDraft) this.status.textContent = "Draft unavailable. Showing the original example.";
     this.setBusy(false);
@@ -105,17 +141,22 @@ class Runner {
     this.device = query.get("device") === "webgpu" ? "webgpu" : "cpu";
   }
 
-  private restoreDraft(): boolean {
+  private async restoreDraft(): Promise<boolean> {
+    const fragment = location.hash;
+    const selection = this.key();
     try {
-      const draft: unknown = JSON.parse(sessionStorage.getItem(sourceKey) ?? "null");
+      const newTab = fragment.startsWith("#draft=tab-");
+      const draft: unknown = newTab
+        ? await receiveDraft(fragment, selection)
+        : JSON.parse(sessionStorage.getItem(sourceKey) ?? "null");
       if (
-        typeof draft !== "object" || draft === null ||
-        !("fragment" in draft) || draft.fragment !== location.hash ||
-        !("selection" in draft) || draft.selection !== this.key() ||
+        location.hash !== fragment || typeof draft !== "object" || draft === null ||
+        !("fragment" in draft) || draft.fragment !== fragment ||
+        !("selection" in draft) || draft.selection !== selection ||
         !("source" in draft) || typeof draft.source !== "string"
       ) return false;
-      sessionStorage.removeItem(sourceKey);
-      this.edits.set(this.key(), draft.source);
+      if (!newTab) sessionStorage.removeItem(sourceKey);
+      this.edits.set(selection, draft.source);
       return true;
     } catch {
       return false;
@@ -264,14 +305,16 @@ class Runner {
       share.disabled = false;
     }
     const link = this.continuation;
-    link?.addEventListener("click", (event) => {
-      if (event.defaultPrevented || !this.edits.has(this.key())) return;
-      // A new tab may inherit a copy of sessionStorage. Only the matching
-      // navigation may consume this draft, never an ordinary preset link.
+    const transfer = (event: MouseEvent) => {
+      if (!link || event.defaultPrevented || !this.edits.has(this.key())) return;
+      if (event.type === "auxclick" && event.button !== 1) return;
       try {
-        const fragment = "#draft=" + crypto.randomUUID();
-        const draft = { fragment, selection: this.key(), source: this.editor.value };
-        sessionStorage.setItem(sourceKey, JSON.stringify(draft));
+        const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1;
+        const fragment = (newTab ? "#draft=tab-" : "#draft=") + crypto.randomUUID();
+        const selection = this.key();
+        const source = this.editor.value;
+        if (newTab) offerDraft(fragment, selection, source);
+        else sessionStorage.setItem(sourceKey, JSON.stringify({ fragment, selection, source }));
         link.hash = fragment;
         setTimeout(() => { link.hash = ""; }, 0);
       } catch {
@@ -279,7 +322,9 @@ class Runner {
         this.editorFeedback.textContent = "Copy your edits before opening Playground. Draft transfer is unavailable.";
         this.editorFeedback.hidden = false;
       }
-    });
+    };
+    link?.addEventListener("click", transfer);
+    link?.addEventListener("auxclick", transfer);
     addEventListener("pagehide", () => this.stop(false));
     addEventListener("resize", () => {
       this.syntax.resize();
@@ -602,11 +647,13 @@ class Runner {
   }
 }
 
-for (const root of document.querySelectorAll<HTMLElement>("[data-runner]")) {
+async function initialize(root: HTMLElement): Promise<void> {
   try {
-    new Runner(root);
+    await new Runner(root).start();
   } catch (error) {
     const status = root.querySelector(".run-status");
     if (status) status.textContent = `Playground could not initialize: ${String(error)}`;
   }
 }
+
+for (const root of document.querySelectorAll<HTMLElement>("[data-runner]")) void initialize(root);

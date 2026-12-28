@@ -1254,18 +1254,41 @@ async function checkEditorJourneys() {
   source.dispatchEvent(new Event('input'));
   assert(home.querySelector('[data-run-provenance]').hidden && home.querySelector('.run-status').getClientRects().length,
     'Undo restores the actual run status');
-  // Simulate staying on Home after a modified click. The next ordinary visit
-  // must not claim the draft intended for another navigation.
+  // Capture two pending navigations. Opening a preset in between must
+  // neither claim nor overwrite either snapshot.
   const plain = next.href;
-  next.addEventListener('click', event => event.preventDefault(), { once: true });
-  next.dispatchEvent(new frame.contentWindow.MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
-  const visit = document.createElement('iframe');
-  const ready = new Promise(resolve => visit.onload = resolve);
-  visit.src = plain;
-  document.body.append(visit);
-  await ready;
-  assert(visit.contentDocument.querySelector('textarea').value === original, 'Opening the preset cannot collect another visit’s draft');
-  visit.remove();
+  function openInTab() {
+    let href;
+    next.addEventListener('click', event => { href = next.href; event.preventDefault(); }, { once: true });
+    next.dispatchEvent(new frame.contentWindow.MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    assert(href.startsWith(plain + '#') && /^#draft=tab-[a-f0-9-]{36}$/.test(new URL(href).hash),
+      'The temporary link adds only an opaque identifier to the preset URL');
+    return href;
+  }
+  const firstTab = openInTab();
+  source.value = 'console.log("another draft")';
+  source.dispatchEvent(new Event('input'));
+  const secondTab = openInTab();
+  async function checkVisit(href, expected) {
+    const visit = document.createElement('iframe');
+    const ready = new Promise(resolve => visit.onload = resolve);
+    visit.src = href;
+    document.body.append(visit);
+    await ready;
+    await until(() => visit.contentDocument?.querySelector('[data-run]')?.disabled === false, 'Playground visit ready');
+    const destination = visit.contentDocument;
+    assert(destination.querySelector('textarea').value === expected && !destination.querySelector('.run-output').textContent
+      && !visit.contentWindow.location.hash, 'Each tab opens only its requested draft or preset, without executing');
+    const status = destination.querySelector('.run-status').textContent;
+    visit.remove();
+    return status;
+  }
+  await checkVisit(plain, original);
+  await checkVisit(firstTab, draft);
+  await checkVisit(secondTab, source.value);
+  assert((await checkVisit(firstTab, original)).includes('Draft unavailable'), 'An already consumed link cannot retrieve a draft twice');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
   next.click();
   await until(() => frame.contentDocument?.querySelector('.example-chooser') && !frame.contentDocument.querySelector('[data-run]').disabled,
     'Continue reaches the full Playground');

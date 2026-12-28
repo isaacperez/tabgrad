@@ -630,10 +630,13 @@ Copy original example link builds a clean Playground address from only the
 selected example, language and device. Clipboard failure leaves that same
 address available for manual selection. Only the most recent copy action
 can show feedback. Home leaves its own address unchanged. Continue in Playground
-associates an edit in session storage with a temporary fragment on the destination
-link. Only the matching navigation can restore the draft. The fragment is
-removed on arrival and never contains program text. If storage is unavailable
-in the destination tab, the page identifies the original example.
+uses a temporary fragment to identify the requested edit. It never contains
+program text and is removed on arrival. A same-tab visit uses session storage.
+For a modified or middle click, Home offers that snapshot through a separate
+same-origin BroadcastChannel until claimed or 30 seconds have elapsed. This
+works without sharing storage between tabs. The destination checks the example,
+language and device before enabling editing. If the draft cannot be recovered,
+the page identifies the original example. No visit runs code automatically.
 Contributor qualification procedures remain repository links rather than
 entries in the published usage reference.
 
