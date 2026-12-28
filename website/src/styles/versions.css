@@ -47,6 +47,5 @@
 }
 .release-timeline { font: 600 12px var(--tg-font-mono); }
 .version-section h2[id] { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
-.environment-intro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-6); }
-.environment-intro > div { flex: 1 1 26rem; }
-.environment-intro .illustration { width: min(100%, 14rem); margin-inline: auto; }
+.environment-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); }
+.environment-intro .illustration { width: clamp(6rem, 17vw, 11rem); }

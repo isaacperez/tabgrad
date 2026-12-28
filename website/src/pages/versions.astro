@@ -64,13 +64,11 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
       </div>
     </section>
     <section class="version-section" aria-labelledby="execution-options">
-      <div class="environment-intro">
-        <div>
-          <h2 id="execution-options">CPU and GPU</h2>
-          <p>GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
-        </div>
+      <h2 id="execution-options" class="environment-intro">
+        CPU and GPU
         <Illustration name="backends" />
-      </div>
+      </h2>
+      <p>GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
       <div class="compatibility-grid">
         {support.environments.map(environment => <article>
           <h3>{environment.title}</h3><p class="tested-environment">{environment.usage}</p>
