@@ -7,9 +7,16 @@ import "../styles/runner.css";
 import playgroundStyles from "../styles/playground.css?inline";
 const description =
   "Edit and run Python or JavaScript.";
+// Preserve the handoff before a skip link or Edit code can change the fragment.
+const captureDraft = `
+  if (location.hash.startsWith("#draft=")) {
+    document.documentElement.dataset.entryDraft = location.hash;
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
+`;
 ---
 <StarlightPage frontmatter={{ title: "Playground", description, template: "splash", editUrl: false,
-  head: [{ tag: "style", content: playgroundStyles }] }}>
+  head: [{ tag: "style", content: playgroundStyles }, { tag: "script", content: captureDraft }] }}>
   <div class="not-content marketing">
     <PageIntro compact title="Playground" description={description} />
     <Runner />

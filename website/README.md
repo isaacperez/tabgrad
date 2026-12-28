@@ -631,7 +631,8 @@ selected example, language and device. Clipboard failure leaves that same
 address available for manual selection. Only the most recent copy action
 can show feedback. Home leaves its own address unchanged. Continue in Playground
 uses a temporary fragment to identify the requested edit. It never contains
-program text and is removed on arrival. A same-tab visit uses session storage.
+program text and is consumed before in-page links can change the fragment,
+even while the editor module is loading. A same-tab visit uses session storage.
 For a modified or middle click, Home offers that snapshot through a separate
 same-origin BroadcastChannel until claimed or 30 seconds have elapsed. This
 works without sharing storage between tabs. The destination checks the example,

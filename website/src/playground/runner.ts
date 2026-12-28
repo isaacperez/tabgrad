@@ -112,8 +112,10 @@ class Runner {
     let missingDraft = false;
     if (!this.continuation) {
       this.readSelection(initial);
-      if (location.hash.startsWith("#draft=")) {
-        missingDraft = !(await this.restoreDraft());
+      const fragment = document.documentElement.dataset.entryDraft;
+      if (fragment) {
+        delete document.documentElement.dataset.entryDraft;
+        missingDraft = !(await this.restoreDraft(fragment));
         this.readSelection(initial);
       }
       const followAddress = () => {
@@ -141,8 +143,7 @@ class Runner {
     this.device = query.get("device") === "webgpu" ? "webgpu" : "cpu";
   }
 
-  private async restoreDraft(): Promise<boolean> {
-    const fragment = location.hash;
+  private async restoreDraft(fragment: string): Promise<boolean> {
     const selection = this.key();
     try {
       const newTab = fragment.startsWith("#draft=tab-");
@@ -150,7 +151,7 @@ class Runner {
         ? await receiveDraft(fragment, selection)
         : JSON.parse(sessionStorage.getItem(sourceKey) ?? "null");
       if (
-        location.hash !== fragment || typeof draft !== "object" || draft === null ||
+        typeof draft !== "object" || draft === null ||
         !("fragment" in draft) || draft.fragment !== fragment ||
         !("selection" in draft) || draft.selection !== selection ||
         !("source" in draft) || typeof draft.source !== "string"

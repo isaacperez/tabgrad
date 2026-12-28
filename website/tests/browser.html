@@ -1269,22 +1269,27 @@ async function checkEditorJourneys() {
   source.value = 'console.log("another draft")';
   source.dispatchEvent(new Event('input'));
   const secondTab = openInTab();
-  async function checkVisit(href, expected) {
+  async function checkVisit(href, expected, jumpToCode = false) {
     const visit = document.createElement('iframe');
     const ready = new Promise(resolve => visit.onload = resolve);
     visit.src = href;
     document.body.append(visit);
     await ready;
-    await until(() => visit.contentDocument?.querySelector('[data-run]')?.disabled === false, 'Playground visit ready');
     const destination = visit.contentDocument;
+    if (jumpToCode) {
+      destination.querySelector('.edit-jump').click();
+      await until(() => visit.contentWindow.location.hash === '#' + destination.querySelector('textarea').id, 'Early editor jump');
+    }
+    await until(() => visit.contentDocument?.querySelector('[data-run]')?.disabled === false, 'Playground visit ready');
     assert(destination.querySelector('textarea').value === expected && !destination.querySelector('.run-output').textContent
-      && !visit.contentWindow.location.hash, 'Each tab opens only its requested draft or preset, without executing');
+      && visit.contentWindow.location.hash === (jumpToCode ? '#' + destination.querySelector('textarea').id : ''),
+      'Each tab opens only its requested draft or preset, preserving any editor jump without executing');
     const status = destination.querySelector('.run-status').textContent;
     visit.remove();
     return status;
   }
   await checkVisit(plain, original);
-  await checkVisit(firstTab, draft);
+  await checkVisit(firstTab, draft, true);
   await checkVisit(secondTab, source.value);
   assert((await checkVisit(firstTab, original)).includes('Draft unavailable'), 'An already consumed link cannot retrieve a draft twice');
   source.value = draft;
