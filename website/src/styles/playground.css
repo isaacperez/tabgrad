@@ -28,7 +28,7 @@
 .edit-jump, .original-jump { display: none; }
 .runner-toolbar .editor-guidance { min-height: 1lh; line-height: 1.5; font-size: var(--tg-text-meta); }
 .runner-toolbar .editor-guidance .editor-feedback { margin-block: 0; text-align: end; font: inherit; }
-.live-runner .run-controls { padding-block-start: var(--tg-space-1); }
+.live-runner:not(.compact-runner) .run-controls { padding-block-start: var(--tg-space-1); }
 .live-runner .runner-workspace { overflow: clip; }
 .runner-input .editor-header {
   position: sticky;
@@ -69,7 +69,7 @@
   /* Keep Run above the editor, reserving room for code in landscape. */
   .live-runner .run-editor { scroll-margin-block-start: min(calc(var(--sl-nav-height) + 11.5rem), 100svh - var(--sl-nav-height) - 5.5rem); }
   .live-runner:not(.compact-runner) .run-controls { gap: var(--tg-space-2); padding-block-end: var(--tg-space-3); }
-  .live-runner .runner-input { padding-block-start: var(--tg-space-4); }
+  .live-runner .runner-input { padding-block-start: var(--tg-space-2); }
   .live-runner .editor-header { margin-bottom: var(--tg-space-2); }
   .live-runner[data-state="idle"] .runner-result { flex-flow: row wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); padding-block: var(--tg-space-1) var(--tg-space-3); }
   .live-runner[data-state="idle"] .output-header { margin: 0; }
