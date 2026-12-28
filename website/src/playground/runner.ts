@@ -9,6 +9,12 @@ import { GpuLease } from "./gpu-lease";
 import { failureSummary } from "./failure-summary";
 import { setInlineCode } from "./inline-code";
 type Example = (typeof catalog)[number];
+type EditorPosition = {
+  start: number;
+  end: number;
+  direction: HTMLTextAreaElement["selectionDirection"];
+  scrollTop: number;
+};
 const examples = new Map(catalog.map((example) => [example.id, example]));
 const sourceKey = "tabgrad-playground-handoff";
 
@@ -52,6 +58,9 @@ class Runner {
   private finishing = false;
   private started = 0;
   private edits = new Map<string, string>();
+  private displayedKey?: string;
+  private positions = new Map<string, EditorPosition>();
+  private resets = new Map<string, { source: string; position: EditorPosition }>();
   private executedSource: string | null = null;
   private worker: Worker | null = null;
   private port: MessagePort | null = null;
@@ -62,6 +71,7 @@ class Runner {
   private status: HTMLSpanElement;
   private outputNotice: HTMLSpanElement;
   private actions: HTMLDivElement;
+  private editorAction: HTMLButtonElement | null;
   private runButton: HTMLButtonElement;
   private stopButton: HTMLButtonElement;
   private restoreButton: HTMLButtonElement;
@@ -91,6 +101,7 @@ class Runner {
     this.status = required(root, ".run-status", HTMLSpanElement);
     this.outputNotice = required(root, "[data-output-notice]", HTMLSpanElement);
     this.actions = required(root, ".run-actions", HTMLDivElement);
+    this.editorAction = root.querySelector("[data-editor-action]");
     this.details = required(root, ".run-details", HTMLParagraphElement);
     this.provenance = required(root, "[data-run-provenance]", HTMLSpanElement);
     this.linkFeedback = root.querySelector("[data-link-feedback]");
@@ -168,6 +179,39 @@ class Runner {
     return `${this.example.id}:${this.language}:${this.device}`;
   }
 
+  private position(): EditorPosition {
+    const { selectionStart, selectionEnd, selectionDirection, scrollTop } = this.editor;
+    return { start: selectionStart, end: selectionEnd, direction: selectionDirection, scrollTop };
+  }
+
+  private syncReset(): void {
+    const undo = this.resets.has(this.key());
+    this.restoreButton.toggleAttribute("data-undo-reset", undo);
+    this.restoreButton.setAttribute("aria-label", undo ? "Undo reset" : "Reset example code");
+    this.restoreButton.title = undo ? "Undo reset" : "Restore the original example";
+    const label = required(this.restoreButton, "span", HTMLSpanElement);
+    label.textContent = undo ? "Undo" : "Reset";
+    label.classList.toggle("sr-only", Boolean(this.continuation) && !undo);
+  }
+
+  private resetOrUndo(): void {
+    const key = this.key();
+    const draft = this.resets.get(key);
+    if (draft) {
+      this.resets.delete(key);
+      this.edits.set(key, draft.source);
+      this.positions.set(key, draft.position);
+    } else {
+      const source = this.editor.value;
+      if (source !== exampleSource(this.example, this.language, this.device))
+        this.resets.set(key, { source, position: this.position() });
+      this.edits.delete(key);
+      this.positions.delete(key);
+    }
+    this.editor.focus({ preventScroll: true });
+    this.render();
+  }
+
   private clearCopyFeedback(): void {
     this.copyRequest++;
     this.editorFeedback.hidden = true;
@@ -175,14 +219,50 @@ class Runner {
     if (this.linkFeedback) this.linkFeedback.textContent = "";
   }
 
+  private syncEditorAction(): void {
+    const action = this.editorAction;
+    if (!action) return;
+    const state = this.root.dataset.state;
+    action.hidden = state === "idle" ||
+      (!this.root.hasAttribute("data-controls-above") && document.activeElement !== action);
+    action.textContent = !this.provenance.hidden ? "Last run ↑"
+      : state === "loading" ? "Stop"
+      : !this.failure.hidden ? "Error ↑"
+      : state === "stopped" ? "Stopped ↑" : "Output ↑";
+  }
+
   private bind(): void {
     const jump = this.root.querySelector<HTMLButtonElement>("[data-jump-run]");
-    if (jump && !this.continuation) {
+    const action = this.editorAction;
+    if (jump && action) {
       const compact = matchMedia("(width < 70rem) and ((height < 42rem) or (hover: none))");
       // In an inactive tab, Firefox retains activeElement but drops :focus.
-      const sync = () => { jump.hidden = !compact.matches && document.activeElement !== jump; };
+      const sync = () => {
+        jump.hidden = !compact.matches && !this.root.hasAttribute("data-controls-above") && document.activeElement !== jump;
+        this.syncEditorAction();
+      };
+      const headerHeight = required(document, "header", HTMLElement).offsetHeight;
+      // Include controls just below a short viewport so a direct jump to the
+      // last line still crosses the observer boundary, even in an iframe.
+      new IntersectionObserver(([entry]) => {
+        this.root.toggleAttribute("data-controls-above", entry.boundingClientRect.top < headerHeight);
+        sync();
+      }, { root: document, rootMargin: `-${headerHeight}px 0px 100%`, threshold: [0, 1] }).observe(this.actions);
       compact.addEventListener("change", sync);
       jump.addEventListener("blur", sync);
+      action.addEventListener("blur", sync);
+      action.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      });
+      action.addEventListener("click", () => {
+        if (this.root.dataset.state === "loading") {
+          this.stopButton.click();
+          return;
+        }
+        const target = this.failure.hidden ? this.console : this.failure;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
+      });
       sync();
     }
     jump?.addEventListener("click", () => {
@@ -198,19 +278,24 @@ class Runner {
       void this.run();
     });
     this.stopButton.addEventListener("click", () => this.stop());
-    this.restoreButton.addEventListener("click", () => {
-      this.edits.delete(this.key());
-      this.render();
-      this.editor.focus();
-    });
+    this.restoreButton.addEventListener("click", () => this.resetOrUndo());
     this.editor.addEventListener("input", () => {
       this.clearCopyFeedback();
+      if (this.resets.delete(this.key())) this.syncReset();
       this.edits.set(this.key(), this.editor.value);
       this.syntax.paint(this.language);
-      this.provenance.hidden =
-        this.executedSource === null || this.executedSource === this.editor.value;
+      const previous = this.executedSource !== null && this.executedSource !== this.editor.value;
+      if (this.provenance.hidden === previous) {
+        this.provenance.hidden = !previous;
+        this.syncEditorAction();
+      }
     });
     this.editor.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+        event.key.toLowerCase() === "z" && !this.busy && this.resets.has(this.key())) {
+        event.preventDefault();
+        if (!event.repeat) this.resetOrUndo();
+      }
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
         if (!event.repeat) void this.run();
@@ -279,7 +364,7 @@ class Runner {
           await navigator.clipboard.writeText(this.editor.value);
           message = "Code copied.";
         } catch {
-          message = "Copy unavailable. Select the code.";
+          message = "Copy unavailable. Select code.";
         }
         if (request !== this.copyRequest) return;
         this.editorFeedback.textContent = message;
@@ -366,6 +451,7 @@ class Runner {
     this.stopButton.disabled = !busy;
     this.restoreButton.disabled = busy;
     this.editor.readOnly = busy;
+    this.syncEditorAction();
     for (const control of this.root.querySelectorAll<HTMLButtonElement>(
       "button[data-run-language],button[data-run-device],button[data-example],button[data-copy-editor]",
     ))
@@ -382,8 +468,13 @@ class Runner {
   }
 
   private render(): void {
+    const key = this.key();
+    if (this.displayedKey && this.displayedKey !== key)
+      this.positions.set(this.displayedKey, this.position());
+    this.displayedKey = key;
+    this.syncReset();
     this.editor.value =
-      this.edits.get(this.key()) ?? exampleSource(this.example, this.language, this.device);
+      this.edits.get(key) ?? exampleSource(this.example, this.language, this.device);
     this.editor.setAttribute(
       "aria-label",
       `${this.language === "python" ? "Python" : "JavaScript"} code`,
@@ -424,7 +515,11 @@ class Runner {
     this.clearResult();
     this.status.textContent = "Ready to run.";
     this.root.dataset.state = "idle";
+    this.syncEditorAction();
     this.syntax.paint(this.language);
+    const position = this.positions.get(key);
+    this.editor.setSelectionRange(position?.start ?? 0, position?.end ?? 0, position?.direction);
+    this.editor.scrollTop = position?.scrollTop ?? 0;
     this.rememberSelection();
   }
 
@@ -493,6 +588,7 @@ class Runner {
     this.lease = null;
     this.retire(announce);
     this.root.dataset.state = "stopped";
+    this.syncEditorAction();
     this.summary.finish("stopped", performance.now() - this.started);
     this.details.textContent =
       "The running environment was discarded; completion of interrupted work is unconfirmed.";

@@ -236,7 +236,10 @@ Opening the dialog loads Pagefind and its themed styles together. The shell
 and loading message use the initial site stylesheet. A first match on the
 page's own title shares the root excerpt. Distinct section links stay visible.
 Closing search returns focus to the button or to the shortcut's original
-control, preserving a selection in the editor.
+control, preserving a selection in the editor. If a menu has closed, its
+trigger takes focus instead of the hidden link. Holding the shortcut does
+not toggle search repeatedly. Loading the search field leaves focus on the
+scope selector if the visitor moved there.
 The compact header keeps the accessible search icon and the same control size.
 GitHub and the theme picker use a transparent surface with the shared underline
 and keyboard focus tokens. Compact navigation
@@ -353,8 +356,12 @@ controls in place. Playground continues to grow with the edited source.
 The example hint sits beside its description on wide screens. The keyboard
 hint matches the editor's Control+Enter and Command+Enter shortcuts. Holding
 the shortcut down cannot trigger another run. Short and touch layouts offer
-a jump back to the Run controls. The original-example shortcut opens and
-focuses the explanation after execution. Each
+a jump back to the Run controls. When those controls scroll above the screen,
+the code heading stays in view with a shortcut to them and an action to stop
+a run or reach its output or error. Finishing a run leaves focus in the editor.
+Copy feedback has dedicated space so it does not shift the code.
+The original-example link, a direct visit to `#original-example` and history
+navigation to that fragment all open and focus the explanation. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
 A decorative mesh is drawn at build time. Home keeps the source, execution
@@ -490,7 +497,8 @@ client-side renderer. With scripting, the generated width and viewport
 size determine whether the control is useful. Fitting a wide diagram removes
 the pan hint and keyboard stop. At reductions beyond half size the checkbox
 is labelled Overview. Toggle it again to return to the previous reading
-position, or select a point on the fitted image to magnify it. Keyboard
+position, or select a point on the fitted image to magnify it. The entire
+image and its vertical padding form one touch target. Keyboard
 activation zooms to the center and returns focus to the scrollable image.
 The version picker identifies the Playground runtime independently of the
 order of the published documentation versions.
@@ -559,8 +567,12 @@ buffers and pending work, which may include cleanup observations.
 Run details omit unobserved metrics, keep measured zero visible and reset
 their rows when the language, device or example actually changes. Re-selecting
 the active choice preserves output, measurements and the details disclosure,
-including keyboard navigation. Explicit Reset still restores the original code
-and clears results. Before a run, feedback says Not started/No run yet; missing
+including keyboard navigation. Each draft retains its caret, selection direction
+and editor scroll position. Reset restores the original code and clears results.
+Undo or Control/Command+Z can recover the last reset draft for that example,
+language and device, without running it. This recovery stays in page memory
+until the visitor uses it, edits that selection again or leaves the page.
+Before a run, feedback says Not started/No run yet; missing
 peak memory after execution is labelled Unavailable. A failed bootstrap without a supported observation remains
 unavailable; a CPU-only Python program in GPU mode can report real GPU zeros.
 

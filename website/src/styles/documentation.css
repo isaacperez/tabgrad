@@ -52,8 +52,8 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
 .documentation-diagram:has(input:checked):not(:has(.diagram-zoom)) img,
 .diagram-viewport:has(.diagram-zoom:not([hidden])) img { max-width: 100%; }
-.diagram-viewport:has(.diagram-zoom:not([hidden])) { position: relative; }
-.diagram-zoom { position: absolute; inset: var(--tg-space-3) 0; width: 100%; border: 0; background: transparent; cursor: zoom-in; --tg-focus-offset: var(--sl-outline-offset-inside); }
+.diagram-viewport:has(.diagram-zoom:not([hidden])) { position: relative; min-height: var(--tg-control-size); }
+.documentation-diagram .diagram-zoom { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; --tg-focus-offset: var(--sl-outline-offset-inside); }
 .documentation-diagram:has(.diagram-zoom:not([hidden])) figcaption::after { content: "Select a point to zoom in."; color: var(--muted); }
 .documentation-diagram[data-fits] figcaption label,
 .documentation-diagram:is([data-fits], :has(input:checked)) .diagram-hint { display: none; }

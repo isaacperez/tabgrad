@@ -1358,6 +1358,132 @@ async function checkEditorJourneys() {
     && !page.querySelector('.run-output').textContent, 'The deferred selection applies after the worker stops');
 }
 
+async function checkRecoveryAndSearch() {
+  const size = frame.style.height;
+  frame.style.width = '390px';
+  frame.style.height = '844px';
+  const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  async function visit(url) {
+    const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    frame.src = url;
+    await loaded;
+    await frame.contentDocument.fonts.ready;
+    await tick();
+  }
+  const find = selector => frame.contentDocument.querySelector(selector);
+  const win = frame.contentWindow;
+  const type = (input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  for (const url of ['/', '/playground/']) {
+    await visit(url);
+    const input = find('textarea');
+    const reset = find('[data-restore]');
+    const preset = input.value;
+    const draft = '# note\n'.repeat(80) + 'print(42)';
+    type(input, draft);
+    input.setSelectionRange(9, 13, 'backward');
+    input.scrollTop = 90;
+    const top = input.scrollTop;
+    find('[data-run-language="javascript"]').click();
+    find('[data-run-language="python"]').click();
+    const restored = () => input.value === draft && input.selectionStart === 9 && input.selectionEnd === 13
+      && input.selectionDirection === 'backward' && input.scrollTop === top;
+    assert(restored(), 'Switching languages retains selection and scroll on ' + url);
+    reset.click();
+    assert(input.value === preset && find('[data-undo-reset]'), 'Edited code offers Undo after Reset on ' + url);
+    find('[data-run-device="webgpu"]').click();
+    assert(!find('[data-undo-reset]'), 'Reset recovery belongs to one device');
+    find('[data-run-device="cpu"]').click();
+    find('[data-undo-reset]').click();
+    assert(restored() && !find('[data-undo-reset]'), 'Undo restores only the matching draft and position');
+    reset.click();
+    input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }));
+    assert(restored(), 'Undo shortcut recovers the reset');
+    reset.click();
+    type(input, 'print(1)');
+    assert(!find('[data-undo-reset]') && input.dispatchEvent(new win.KeyboardEvent('keydown',
+      { key: 'z', metaKey: true, cancelable: true })), 'New input returns undo to the browser');
+  }
+
+  const input = find('textarea');
+  find('[data-run-language="javascript"]').click();
+  const clipboard = win.navigator.clipboard;
+  const write = clipboard.writeText;
+  try {
+    for (const denied of [false, true]) {
+      const y = input.getBoundingClientRect().top;
+      clipboard.writeText = async () => { if (denied) throw Error('test denial'); };
+      find('[data-copy-editor]').click();
+      await until(() => !find('[data-editor-feedback]').hidden, 'Copy announcement');
+      await tick();
+      assert(input.getBoundingClientRect().top === y, 'Clipboard feedback leaves the code in place');
+      type(input, 'console.log(42)');
+    }
+  } finally { clipboard.writeText = write; }
+
+  for (const [state, program, target] of [
+    ['complete', 'console.log(42)', '.run-console'],
+    ['error', 'throw Error("long program")', '[data-run-failure]'],
+    ['loading', 'await new Promise(() => {});', null],
+  ]) {
+    type(input, '// comment\n'.repeat(80) + program);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollIntoView({ block: 'end' });
+    await tick();
+    input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+    await until(() => find('[data-runner]').dataset.state === state, 'Long program ' + state);
+    await tick();
+    const action = find('[data-editor-action]');
+    const visible = node => node.getBoundingClientRect().top >= find('header').getBoundingClientRect().bottom
+      && node.getBoundingClientRect().bottom <= win.innerHeight + 1;
+    assert(frame.contentDocument.activeElement === input && input.selectionStart === input.value.length
+      && action && visible(action) && action.getBoundingClientRect().height >= 44 && visible(find('[data-jump-run]')),
+      'The editor keeps focus and offers controls near the last line during ' + state);
+    action.click();
+    await tick();
+    if (target) {
+      assert(frame.contentDocument.activeElement === find(target) && visible(find(target)), 'Reach the ' + state + ' result from the last line');
+    } else {
+      assert(find('[data-runner]').dataset.state === 'stopped' && visible(action), 'Stop directly from the last line');
+    }
+  }
+  find('.edit-jump').click();
+  await until(() => win.location.hash === '#playground-code', 'Editor fragment');
+  find('.original-jump').click();
+  await until(() => win.location.hash === '#original-example', 'Explanation fragment');
+  const explanation = find('.expected-output');
+  assert(explanation.open, 'Explanation opens with the link');
+  win.history.back();
+  await until(() => win.location.hash === '#playground-code', 'Back to the editor');
+  explanation.open = false;
+  win.history.forward();
+  await until(() => explanation.open, 'Forward reopens the explanation');
+  await visit('/playground/?example=matrix-products&language=javascript&device=cpu#original-example');
+  assert(find('.expected-output').open && find('[data-example="matrix-products"]').ariaPressed === 'true',
+    'Opening the fragment directly reveals the requested example');
+
+  await visit('/docs/');
+  const dialog = find('site-search dialog');
+  const trigger = find('.site-menu-toggle');
+  const scope = find('[data-search-scope]');
+  const shortcut = repeat => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, repeat, cancelable: true }));
+  trigger.click();
+  trigger.popoverTargetElement.querySelector('a').focus();
+  shortcut(false);
+  scope.focus();
+  shortcut(true);
+  assert(dialog.open, 'Holding the shortcut does not close search');
+  await until(() => find('site-search input'), 'First search load');
+  assert(frame.contentDocument.activeElement === scope, 'Search initialization respects the focused scope');
+  shortcut(false);
+  await tick();
+  assert(!dialog.open && frame.contentDocument.activeElement === trigger, 'Closing search returns focus to the visible menu trigger');
+  frame.style.height = size;
+}
+
 async function checkInteractive() {
   await checkInitialChooser();
   frame.src = '/playground/';
@@ -2274,6 +2400,7 @@ async function checkInteractive() {
   const footerNavigation = await checkFooterNavigation(frame);
   const sponsorshipNavigation = await checkSponsorshipNavigation(frame);
   await checkEditorJourneys();
+  await checkRecoveryAndSearch();
   frame.src = selectedExampleUrl;
   await until(() => frame.contentDocument?.querySelector('[data-example="matrix-products"][aria-pressed="true"]') && frame.contentDocument.querySelector('[data-run-language="javascript"][aria-selected="true"]') && frame.contentDocument.querySelector('[data-run-device="webgpu"][aria-pressed="true"]'), 'a fresh page restores selection from the address');
   results.push({ name: "primary/project pages and documentation at eleven widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });

@@ -52,12 +52,20 @@ class VersionedSearch extends HTMLElement {
   #shortcut = (event: KeyboardEvent): void => {
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
     event.preventDefault();
+    if (event.repeat) return;
     if (this.#dialog.open) this.#dialog.close();
     else this.#show();
   };
 
   #show(): void {
     const origin = document.activeElement;
+    // The modal dismisses the popover. Return to its visible trigger on close.
+    const menu = origin?.closest(":popover-open");
+    if (menu) {
+      for (const trigger of document.querySelectorAll<HTMLButtonElement>("button[popovertarget]")) {
+        if (trigger.popoverTargetElement === menu) trigger.focus({ preventScroll: true });
+      }
+    }
     if (origin instanceof HTMLTextAreaElement) {
       // Chromium can reset the caret when the Close button restores focus.
       const { selectionStart, selectionEnd, selectionDirection } = origin;
@@ -88,7 +96,8 @@ class VersionedSearch extends HTMLElement {
         showSubResults: true, processResult: formatResult });
       this.#filter();
       this.#status.hidden = true;
-      if (this.#dialog.open) this.querySelector<HTMLInputElement>("input")?.focus();
+      if (this.#dialog.open && document.activeElement === this.querySelector("[data-close-modal]"))
+        this.querySelector<HTMLInputElement>("input")?.focus();
     } catch (error) {
       this.#status.textContent = "Search could not load. Reload the page to try again.";
       console.error("Search initialization failed", error);

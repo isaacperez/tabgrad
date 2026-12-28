@@ -90,7 +90,8 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
       zoom.addEventListener("click", event => {
         const before = image.getBoundingClientRect();
         const x = event.detail ? (event.clientX - before.left) / before.width : 0.5;
-        const y = event.detail ? (event.clientY - before.top) / before.height : 0.5;
+        // The touch target includes the padding above and below short diagrams.
+        const y = event.detail ? Math.max(0, Math.min(1, (event.clientY - before.top) / before.height)) : 0.5;
         fit.checked = false;
         updateDiagram(view);
         const after = image.getBoundingClientRect();

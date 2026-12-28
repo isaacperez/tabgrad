@@ -42,9 +42,13 @@ const captureDraft = `
   explore.addEventListener("click", showExplanation);
   document.querySelector<HTMLAnchorElement>(".original-jump")!.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
     showExplanation();
   });
+  function followExplanationLink() {
+    if (location.hash === "#original-example") showExplanation();
+  }
+  addEventListener("hashchange", followExplanationLink);
+  followExplanationLink();
   explore.disabled = false;
   for (const diagram of explanation.querySelectorAll(".example-diagram")) {
     const cells = diagram.querySelectorAll<HTMLButtonElement>("[data-calculation]");

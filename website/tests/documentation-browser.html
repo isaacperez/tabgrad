@@ -115,6 +115,10 @@ try {
   assert(widest.scrollLeft === 100, 'Leaving the overview restores the reading position');
   fit.click();
   const bounds = zoom.getBoundingClientRect();
+  const imageBounds = widest.querySelector('img').getBoundingClientRect();
+  assert(bounds.top <= imageBounds.top && bounds.bottom >= imageBounds.bottom && bounds.height >= 44
+    && bounds.left <= imageBounds.left && bounds.right >= imageBounds.right,
+    'The entire overview responds to touch, including its top edge');
   zoom.dispatchEvent(new frame.contentWindow.MouseEvent('click', { clientX: bounds.left + bounds.width * .75, detail: 1 }));
   assert(!fit.checked && widest.scrollLeft > widest.scrollWidth / 2 && frame.contentDocument.activeElement === widest,
     'Selecting a point magnifies that part of the diagram and keeps keyboard panning available');
