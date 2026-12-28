@@ -623,8 +623,9 @@ unknown formats fall back to their first line and keep full details.
 Playground reflects example, language and device in its address with replaceState,
 without adding history entries on each selection. Unrelated query fields, the
 fragment and history state are preserved. Back and Forward restore the selection
-and its local draft. During execution the address follows the active selection
-until the worker finishes. Reloading the clean address restores the preset.
+and its local draft. During execution, the address changes immediately and
+the editor follows it when the run finishes or is stopped. Reloading the clean
+address restores the preset.
 Copy original example link builds a clean Playground address from only the
 selected example, language and device. Clipboard failure leaves that same
 address available for manual selection. Only the most recent copy action

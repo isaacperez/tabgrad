@@ -19,6 +19,7 @@ class Runner {
   private summary: RunSummary;
   private lease: GpuLease | null = null;
   private busy = false;
+  private pendingNavigation: (() => void) | null = null;
   private finishing = false;
   private started = 0;
   private edits = new Map<string, string>();
@@ -80,12 +81,14 @@ class Runner {
     if (!this.continuation) {
       this.readSelection(initial);
       if (location.hash.startsWith("#draft=")) missingDraft = !this.restoreDraft();
-      addEventListener("popstate", () => {
-        // Keep the address attached to a running worker until it finishes.
-        if (this.busy) return this.rememberSelection();
+      const followAddress = () => {
         const previous = this.key();
         this.readSelection(initial);
         if (this.key() !== previous) this.render();
+      };
+      addEventListener("popstate", () => {
+        if (this.busy) this.pendingNavigation = followAddress;
+        else followAddress();
       });
     }
     this.render();
@@ -313,6 +316,14 @@ class Runner {
     ))
       control.disabled = busy;
     this.root.querySelector("[role=tabpanel]")?.setAttribute("aria-busy", String(busy));
+    if (!busy && this.pendingNavigation) {
+      // Stop can immediately re-enter the busy state to release GPU resources.
+      queueMicrotask(() => {
+        if (this.busy) return;
+        this.pendingNavigation?.();
+        this.pendingNavigation = null;
+      });
+    }
   }
 
   private render(): void {

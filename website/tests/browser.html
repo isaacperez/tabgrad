@@ -995,6 +995,7 @@ async function checkPresentation(page, execute, examples) {
       page.querySelector('[data-copy-example]').click();
       await until(() => feedback.textContent.includes('Link copied'), 'example link confirmation');
       assert(copied === win.location.origin + '/playground/?example=matrix-products&language=javascript&device=webgpu', 'The original example link excludes unrelated query data, fragments and edits');
+      const exampleLink = copied;
       const codeFeedback = page.querySelector('[data-editor-feedback]');
       page.querySelector('[data-copy-editor]').click();
       await until(() => !codeFeedback.hidden, 'copy after sharing');
@@ -1007,7 +1008,8 @@ async function checkPresentation(page, execute, examples) {
       release();
       await Promise.resolve();
       assert(codeFeedback.hidden, 'A late code confirmation cannot overwrite a subsequent link action');
-      await until(() => feedback.textContent.includes(copied), 'copy denial leaves a selectable example URL');
+      await until(() => feedback.textContent.includes(exampleLink), 'copy denial leaves a selectable example URL');
+      assert(!feedback.textContent.includes(input.value), 'The manual sharing fallback excludes edited code');
     } finally { clipboard.writeText = write; }
     selectedExampleUrl = url.href;
     const replace = win.history.replaceState;
@@ -1286,7 +1288,11 @@ async function checkEditorJourneys() {
   jump.click();
   assert(page.activeElement === action && !action.disabled && !page.querySelector('.run-output').textContent,
     'The short screen shortcut reaches Run without executing');
+  jump.focus();
   frame.style.height = height;
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(page.activeElement === jump && jump.getClientRects().length, 'Resizing preserves the focused Run shortcut until focus moves');
+  jump.blur();
   page.querySelector('[data-run-language="python"]').click();
   win.history.back();
   await until(() => !win.location.hash, 'Back from the editor');
@@ -1296,6 +1302,20 @@ async function checkEditorJourneys() {
   await until(() => win.location.hash === '#' + input.id, 'Forward to the editor');
   assert(page.querySelector('[data-run-language="python"]').ariaSelected === 'true' && input.value.startsWith('import torch'),
     'Forward restores the other language without carrying the earlier source');
+  win.history.back();
+  await until(() => input.value === draft, 'Back to the JavaScript draft');
+  input.value = 'await new Promise(() => {});';
+  input.dispatchEvent(new Event('input'));
+  action.click();
+  await until(() => action.disabled, 'Running before Forward');
+  win.history.forward();
+  await until(() => win.location.hash === '#' + input.id, 'Forward during execution');
+  assert(new URL(win.location.href).searchParams.get('language') === 'python' && action.disabled,
+    'History preserves the requested destination without interrupting the worker');
+  page.querySelector('[data-stop]').click();
+  await until(() => !action.disabled, 'Worker stopped');
+  assert(input.value.startsWith('import torch') && page.querySelector('[data-run-language="python"]').ariaSelected === 'true'
+    && !page.querySelector('.run-output').textContent, 'The deferred selection applies after the worker stops');
 }
 
 async function checkInteractive() {
