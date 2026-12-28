@@ -371,7 +371,11 @@ The original-example link, a direct visit to `#original-example` and history
 navigation to that fragment all open and focus the explanation. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
-A decorative mesh is drawn at build time. Home keeps the source, execution
+Home draws the decorative mesh at build time and reuses its geometry behind the
+closing actions. On success a point travels down the ridge once as the output
+appears. This is decoration, independent of the program and its measurements.
+While editing, the compact editor accents the numbered line at the caret and
+clears the accent for a selection or on blur. Home keeps the source, execution
 controls and output together on one high-contrast surface. The console stays
 directly below the controls at the same width, including before the first
 run, after a failure or stop, and after Reset. The illustrated feature row
@@ -415,12 +419,12 @@ One polite, atomic status announces the outcome, distinguishing a completed
 run with output from one that printed nothing. It does not read each write
 aloud. Run and Stop identify the focusable output region they control.
 
-Home's illustrated use cases have a full-width section boundary and heading
-before the card grid. The three cards share a row from 48rem and stack below
+The bottom rule of Home's features separates them from the illustrated use cases.
+The three cards share a row below the heading from 48rem and stack below
 that width. Each illustration sits on a dotted canvas that echoes the opening
 mesh and uses the card's text insets. The scenes show language files, a browser
-integration and a linked example. On devices with hover, the foreground of
-each scene lifts slightly unless the reader prefers reduced motion. Subgrid
+integration and a linked example. The layers of each scene shift slightly on
+hover and keyboard focus unless the reader prefers reduced motion. Subgrid
 aligns the artwork, headings, descriptions and actions within each row while
 text keeps its natural height.
 

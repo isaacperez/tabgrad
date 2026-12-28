@@ -385,6 +385,16 @@ async function checkCompactDrafts(frame) {
   gpu.click();
   const gpuSource = input.value;
   cpu.click();
+  input.focus({ preventScroll: true });
+  const second = original.indexOf('\n') + 1;
+  input.setSelectionRange(second, second);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '2', 'Home highlights the line with the caret');
+  input.setSelectionRange(0, second);
+  await until(() => !paint.querySelector('[data-active]'), 'native selection replaces the active line');
+  input.setSelectionRange(0, 0);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'the line highlight follows keyboard movement');
+  input.blur();
+  assert(!paint.querySelector('[data-active]'), 'Home clears the line highlight when focus leaves the editor');
   const long = '# Editable source\n'.repeat(100) + original;
   for (const width of [390, 768, 1280]) {
     frame.style.width = `${width}px`;
@@ -540,6 +550,12 @@ async function checkCompactRunStates(frame, preset) {
     assert(announcement.textContent.includes(message) && !announcement.textContent.includes('[-2,4]'),
       `the ${scenario.state} outcome is announced without reading the whole program output`);
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
+    const showMotion = scenario.state === 'complete' && document.defaultView.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    for (const element of [document.querySelector('.descent-point'), output]) {
+      const style = document.defaultView.getComputedStyle(element);
+      assert((style.animationName !== 'none') === showMotion && style.animationIterationCount === '1',
+        `Home only animates once on success with motion enabled: ${scenario.state}`);
+    }
     assert(compactControlPositions(runner) === positions, `Home controls stay in place after ${scenario.state}`);
     assert(runner.querySelector('.run-controls').clientHeight === controlHeight,
       `the ${scenario.state} message fits without moving the Home output`);
@@ -1897,6 +1913,9 @@ async function checkInteractive() {
       const hero = document.querySelector('.hero-copy');
       assert(hero.querySelector('h1').innerText === 'PyTorch code\nin your browser.' && hero.querySelector('.hero-description').textContent === 'Run Python or JavaScript on your device with CPU or WebGPU. Nothing to install.', 'Home presents the accepted browser and no-install promise');
       assert(document.querySelectorAll('.hero-features li svg').length === 3 && document.querySelector('.hero-mesh[aria-hidden="true"]'), 'Home illustrates the three capabilities and keeps the mesh decorative');
+      const closingSurface = document.querySelector('.next-section svg[aria-hidden="true"] use');
+      assert(closingSurface && document.querySelector('.hero-mesh').querySelector(closingSurface.getAttribute('href')),
+        'the closing illustration reuses the opening surface');
       assert(document.querySelector('.build-next .button.primary').getAttribute('href') === '/start/', 'the closing integration action opens the shared JavaScript/Python choice');
       const scope = hero.querySelector('.hero-scope');
       assert(scope.children.length === 1 && scope.textContent === scope.querySelector('a[href="/versions/"]').textContent && !hero.querySelector('.project-facts'), 'hero keeps one compact compatibility link without a source/license block');
@@ -2058,6 +2077,9 @@ async function checkInteractive() {
         const panel = document.querySelector('.runner-workspace').getBoundingClientRect();
         const mesh = document.querySelector('.hero-mesh').getBoundingClientRect();
         const features = document.querySelector('.hero-features').getBoundingClientRect();
+        assert(frame.contentWindow.getComputedStyle(document.querySelector('.hero-features')).borderBottomWidth === '1px'
+          && frame.contentWindow.getComputedStyle(document.querySelector('.use-cases')).borderTopWidth === '0px',
+          `one rule separates the features from the projects at ${width}px`);
         const scale = frame.contentWindow.devicePixelRatio;
         if (width < 768) assert(paintedPixel(scale, actions[0].left) === paintedPixel(scale, panel.left)
           && paintedPixel(scale, actions[1].right) === paintedPixel(scale, panel.right),

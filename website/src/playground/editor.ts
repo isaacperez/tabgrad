@@ -61,6 +61,7 @@ function updateTokens(layer: HTMLPreElement, fragment: DocumentFragment): void {
 /** The textarea owns source, selection and input. This view only paints the code. */
 export class SyntaxEditor {
   private readonly measureHeight: boolean;
+  private activeLine: Element | null = null;
 
   constructor(
     private input: HTMLTextAreaElement,
@@ -70,6 +71,9 @@ export class SyntaxEditor {
     const compact = input.closest(".compact-runner");
     this.measureHeight = !compact && !CSS.supports("field-sizing", "content");
     if (compact) {
+      input.addEventListener("focus", () => this.highlightLine());
+      input.addEventListener("selectionchange", () => this.highlightLine());
+      input.addEventListener("blur", () => this.clearHighlight());
       // Only Home scrolls inside the editor. Its borderless textarea may
       // lose usable width to a scrollbar as a draft grows.
       input.addEventListener("scroll", () => {
@@ -87,7 +91,31 @@ export class SyntaxEditor {
     }
   }
 
+  private clearHighlight(): void {
+    this.activeLine?.removeAttribute("data-active");
+    this.activeLine = null;
+  }
+
+  private highlightLine(): void {
+    const { input } = this;
+    if (input.ownerDocument.activeElement !== input || input.selectionStart !== input.selectionEnd) {
+      this.clearHighlight();
+      return;
+    }
+    const source = input.value;
+    const caret = input.selectionStart;
+    let line = 1;
+    for (let i = source.indexOf("\n"); i !== -1 && i < caret; i = source.indexOf("\n", i + 1)) line++;
+    if (this.activeLine?.getAttribute("data-line") === String(line)) return;
+    this.clearHighlight();
+    this.activeLine = this.layer.querySelector(`[data-line="${line}"]`);
+    this.activeLine?.setAttribute("data-active", "");
+  }
+
   paint(language: "python" | "javascript"): void {
+    // Keep temporary caret styling out of the token equality comparison.
+    const highlighted = this.activeLine !== null;
+    if (highlighted) this.clearHighlight();
     try {
       const grammar = Prism.languages[language];
       if (!grammar) throw new Error(`Missing syntax grammar: ${language}`);
@@ -98,6 +126,7 @@ export class SyntaxEditor {
         line = appendToken(this.input.ownerDocument, fragment, token, line);
       this.input.parentElement?.style.setProperty("--line-digits", `${String(line).length}ch`);
       updateTokens(this.layer, fragment);
+      if (highlighted) this.highlightLine();
       this.input.classList.add("syntax-ready");
       this.notice.hidden = true;
       this.notice.removeAttribute("title");
