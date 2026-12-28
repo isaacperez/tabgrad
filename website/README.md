@@ -345,12 +345,16 @@ It stays available across layout changes and alongside Copy feedback in the
 space above the source. Home groups Reset, Copy and the shortcut into a row
 of named icon buttons. Playground keeps visible labels on its editor tools.
 When the device and action groups stack, both rows use the available width.
-A hidden copy of the initial source measures its
-wrapped height at the current width and text spacing. Longer drafts scroll
+The two original programs share a hidden measurement area. The taller
+wrapped preset determines the height at the current width and text spacing.
+Longer drafts scroll
 inside the native textarea so switching languages or devices keeps the
 controls in place. Playground continues to grow with the edited source.
 The example hint sits beside its description on wide screens. The keyboard
-hint matches the editor's Control+Enter and Command+Enter shortcuts. Each
+hint matches the editor's Control+Enter and Command+Enter shortcuts. Holding
+the shortcut down cannot trigger another run. Short and touch layouts offer
+a jump back to the Run controls. The original-example shortcut opens and
+focuses the explanation after execution. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
 A decorative mesh is drawn at build time. Home keeps the source, execution
@@ -484,7 +488,10 @@ in the asset key. Dark mode adapts the same neutral SVG.
 The native Fit to width checkbox offers a reversible overview without a
 client-side renderer. With scripting, the generated width and viewport
 size determine whether the control is useful. Fitting a wide diagram removes
-the pan hint and keyboard stop while leaving the checkbox available to restore it.
+the pan hint and keyboard stop. At reductions beyond half size the checkbox
+is labelled Overview. Toggle it again to return to the previous reading
+position, or select a point on the fitted image to magnify it. Keyboard
+activation zooms to the center and returns focus to the scrollable image.
 The version picker identifies the Playground runtime independently of the
 order of the published documentation versions.
 The adapter retains its parsed AST until the diagram dimensions are available,
@@ -587,8 +594,8 @@ version form Previous releases; support documents alone do not establish publica
 
 The shared Runner retains only the currently executed source string alongside
 its displayed observations. Editing keeps that output and its real measurements,
-with a visible previous-run note when the text differs. Returning to the exact
-executed text removes the note. A new run replaces this snapshot; Reset and
+with a previous-run label in place of the completion status when the text
+differs. Returning to the exact executed text restores the original status. A new run replaces this snapshot; Reset and
 selection changes clear it. No program history or per-operation tracking is added.
 
 Python stdout and stderr use Pyodide's public byte-write handlers with one
@@ -609,20 +616,25 @@ The focusable output console is at most half the small viewport height. This
 leaves the surrounding workspace usable with long output rather than stretching
 the whole page. Native scrolling and selection retain every admitted line;
 the existing worker payload limits are separate. Errors show a headline and
-available Python user line, with the original diagnostic in an expandable section
-inside that same bounded console. Headline extraction is presentation-only;
+available Python user line before the scrollable log. An expandable section
+keeps the complete diagnostic available. Headline extraction is presentation-only;
 unknown formats fall back to their first line and keep full details.
 
 Playground reflects example, language and device in its address with replaceState,
 without adding history entries on each selection. Unrelated query fields, the
-fragment and history state are preserved. Edited source is never inserted into
-the URL; reloading restores the selected preset, not an edited draft.
+fragment and history state are preserved. Back and Forward restore the selection
+and its local draft. During execution the address follows the active selection
+until the worker finishes. Reloading the clean address restores the preset.
 Copy original example link builds a clean Playground address from only the
 selected example, language and device. Clipboard failure leaves that same
-address available for manual selection. The compact Home runner leaves its
-page address unchanged and retains its existing explicit
-same-tab draft handoff. Contributor qualification procedures remain repository
-links rather than entries in the published usage reference.
+address available for manual selection. Only the most recent copy action
+can show feedback. Home leaves its own address unchanged. Continue in Playground
+associates an edit in session storage with a temporary fragment on the destination
+link. Only the matching navigation can restore the draft. The fragment is
+removed on arrival and never contains program text. If storage is unavailable
+in the destination tab, the page identifies the original example.
+Contributor qualification procedures remain repository links rather than
+entries in the published usage reference.
 
 ## Native hosting preparation
 

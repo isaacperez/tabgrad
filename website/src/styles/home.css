@@ -74,7 +74,9 @@
 @media (pointer: coarse) {
   .compact-runner .syntax-editor :is(.run-editor, .syntax-layer, .editor-measure) { font-size: var(--sl-text-base); }
 }
-.compact-runner .editor-measure { --line-digits: 2ch; visibility: hidden; }
+/* Reserve the taller wrapped preset without moving Run when switching tabs. */
+.compact-runner .syntax-editor { display: grid; grid-template-columns: minmax(0, 1fr); }
+.compact-runner .editor-measure { --line-digits: 2ch; grid-area: 1 / 1; visibility: hidden; }
 .compact-runner .run-editor { position: absolute; inset: 0; height: 100%; overflow-y: auto; }
 .compact-runner .run-controls {
   container: run-controls / inline-size;
@@ -114,7 +116,8 @@
 .compact-runner .run-console { min-width: 0; }
 .compact-runner .run-output:not(:empty) { font-size: var(--sl-text-base); }
 .compact-runner[data-state="idle"] .run-output:empty::before { content: "—"; }
-.compact-runner[data-state="error"] .run-console { grid-column: 1 / -1; }
+.compact-runner .run-failure, .compact-runner[data-state="error"] .run-console { grid-column: 1 / -1; }
+.compact-runner .run-failure > p { margin-block: 0; }
 .compact-runner .runner-footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--tg-space-3); padding-block: var(--tg-space-2); }
 .compact-runner .run-details { flex-basis: 100%; margin-block: var(--tg-space-2); }
 .compact-runner .demo-info { min-width: 0; font-size: var(--tg-text-interface); color: var(--muted); }

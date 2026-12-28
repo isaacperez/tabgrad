@@ -12,7 +12,7 @@
       "expected": "[-2.0, 4.0]"
     },
     "javascript": {
-      "code": "const x = session.tensor([-1, 2], { device, requiresGrad: true });\n\nconst loss = x.mul(x).sum();\nloss.backward();\n\nconsole.log(Array.from(await x.grad.toArray()));",
+      "code": "const x = session.tensor(\n  [-1, 2],\n  {\n    device,\n    requiresGrad: true,\n  },\n);\n\nconst loss = x.mul(x).sum();\nloss.backward();\n\nconsole.log(Array.from(await x.grad.toArray()));",
       "expected": "[-2,4]"
     },
     "diagram": {

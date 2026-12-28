@@ -107,9 +107,8 @@ const source = exampleSource(initial, "python", "cpu");
       <div class="editor-guidance">
         <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
       </div>
-      {compact && <RunnerInput {id} {source} {compact} />}
+      {compact && <RunnerInput {id} {source} compactSource={exampleSource(initial, "javascript", "cpu")} />}
       <RunControls {id} {compact} />
-      <p class="run-provenance" data-run-provenance role="status" hidden>Code changed. Output and measurements are from the previous run.</p>
     </div>
     <div class="runner-body">
       <div class="runner-result">
@@ -122,19 +121,19 @@ const source = exampleSource(initial, "python", "cpu");
           </strong>
           {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
         </div>
+        <div class="run-failure" data-run-failure hidden>
+          <p class="output-error" data-error-summary></p>
+          <details class="error-details disclosure">
+            <summary>Full error details</summary>
+            <pre class="output-error" data-error-details tabindex="0"></pre>
+          </details>
+        </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
-          <div class="run-failure" data-run-failure hidden>
-            <p class="output-error" data-error-summary></p>
-            <details class="error-details disclosure">
-              <summary>Full error details</summary>
-              <pre class="output-error" data-error-details></pre>
-            </details>
-          </div>
         </div>
         {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
       </div>
-      {!compact && <RunnerInput {id} {source} {compact} />}
+      {!compact && <RunnerInput {id} {source} />}
     </div>
     {!compact && <RunSummary />}
     <div class="runner-footer">

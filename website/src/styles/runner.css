@@ -41,7 +41,10 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-state="loading"] .run-feedback svg { animation: run-progress 1s linear infinite; }
 }
-.marketing .run-provenance { margin: 0; padding: 0 var(--tg-runner-gutter) var(--tg-space-4); font-size: var(--tg-text-interface); color: var(--accent-text); }
+.run-feedback:has(.run-provenance:not([hidden])) { color: var(--accent-text); }
+.run-feedback:has(.run-provenance:not([hidden])) svg > *,
+.run-provenance:not([hidden]) ~ span { display: none; }
+.run-feedback:has(.run-provenance:not([hidden])) svg .idle { display: block; }
 .runner-footer { padding: var(--tg-space-4) var(--tg-runner-gutter); border-top: 1px solid var(--line); }
 .syntax-editor { position: relative; border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); }
 .marketing :is(.run-editor, .syntax-layer, .editor-measure) { display: block; box-sizing: border-box; width: 100%; margin: 0; border: 1px solid var(--tg-code-border); border-radius: var(--tg-radius-sm); background: var(--tg-code-bg); color: var(--tg-code-text); padding: var(--tg-space-4); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); font-variant-ligatures: none; letter-spacing: normal; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
@@ -79,9 +82,10 @@
 .syntax-layer .line-number::before { content: attr(data-line); }
 .run-console { min-block-size: 1lh; max-block-size: 50svh; overflow: auto; scrollbar-gutter: stable; scroll-margin-top: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .marketing .run-output { margin: 0; background: var(--tg-code-panel-bg); color: var(--ink); padding: 0; font: var(--sl-text-lg)/var(--sl-line-height) var(--tg-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.marketing .run-failure > p { margin: var(--tg-space-3) 0; padding-inline-start: var(--tg-space-3); border-inline-start: 2px solid currentColor; color: var(--error); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); overflow-wrap: anywhere; }
+.marketing .run-failure > p { max-height: 10lh; overflow: auto; margin: var(--tg-space-3) 0; padding-inline-start: var(--tg-space-3); border-inline-start: 2px solid currentColor; color: var(--error); font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); overflow-wrap: anywhere; }
+.error-details pre:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--tg-space-1); }
 .error-details { font-size: var(--tg-text-interface); }
-.error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); color: var(--error); margin: var(--tg-space-3) 0 0; }
+.error-details pre { max-height: 40svh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); color: var(--error); margin: var(--tg-space-3) 0 0; }
 .marketing .run-output:empty { color: var(--muted); font: var(--tg-text-interface)/var(--sl-line-height) var(--sl-font); }
 [data-state="idle"] .run-output:empty::before { content: "Run the code to see the result here."; }
 :is([data-state="complete"], [data-state="stopped"]) .run-output:empty::before { content: "No output."; }

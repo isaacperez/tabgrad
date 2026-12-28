@@ -36,7 +36,10 @@ class Runner {
   private stopButton: HTMLButtonElement;
   private restoreButton: HTMLButtonElement;
   private details: HTMLParagraphElement;
-  private provenance: HTMLParagraphElement;
+  private provenance: HTMLSpanElement;
+  private copyRequest = 0;
+  private linkFeedback: HTMLElement | null;
+  private continuation: HTMLAnchorElement | null;
   private editorFeedback: HTMLParagraphElement;
   private console: HTMLDivElement;
   private failure: HTMLDivElement;
@@ -59,7 +62,9 @@ class Runner {
     this.outputNotice = required(root, "[data-output-notice]", HTMLSpanElement);
     this.actions = required(root, ".run-actions", HTMLDivElement);
     this.details = required(root, ".run-details", HTMLParagraphElement);
-    this.provenance = required(root, "[data-run-provenance]", HTMLParagraphElement);
+    this.provenance = required(root, "[data-run-provenance]", HTMLSpanElement);
+    this.linkFeedback = root.querySelector("[data-link-feedback]");
+    this.continuation = root.querySelector("[data-open-playground]");
     this.editorFeedback = required(root, "[data-editor-feedback]", HTMLParagraphElement);
     this.console = required(root, ".run-console", HTMLDivElement);
     this.failure = required(root, "[data-run-failure]", HTMLDivElement);
@@ -71,39 +76,58 @@ class Runner {
     this.restoreButton = required(root, "[data-restore]", HTMLButtonElement);
     this.summary = new RunSummary(required(root, "[data-run-summary]", HTMLElement));
     this.bind();
-    if (!root.classList.contains("compact-runner")) {
-      const query = new URL(location.href).searchParams;
-      this.example = examples.get(query.get("example") ?? "") ?? initial;
-      this.language = query.get("language") === "javascript" ? "javascript" : "python";
-      this.device = query.get("device") === "webgpu" ? "webgpu" : "cpu";
-      try {
-        const raw: unknown = JSON.parse(sessionStorage.getItem(sourceKey) ?? "null");
-        sessionStorage.removeItem(sourceKey);
-        if (
-          typeof raw === "object" &&
-          raw !== null &&
-          "example" in raw &&
-          raw.example === this.example.id &&
-          "language" in raw &&
-          raw.language === this.language &&
-          "device" in raw &&
-          raw.device === this.device &&
-          "source" in raw &&
-          typeof raw.source === "string"
-        )
-          this.edits.set(this.key(), raw.source);
-      } catch {
-        /* Optional same-tab draft transfer; presets remain available. */
-      }
+    let missingDraft = false;
+    if (!this.continuation) {
+      this.readSelection(initial);
+      if (location.hash.startsWith("#draft=")) missingDraft = !this.restoreDraft();
+      addEventListener("popstate", () => {
+        // Keep the address attached to a running worker until it finishes.
+        if (this.busy) return this.rememberSelection();
+        const previous = this.key();
+        this.readSelection(initial);
+        if (this.key() !== previous) this.render();
+      });
     }
     this.render();
+    if (missingDraft) this.status.textContent = "Draft unavailable. Showing the original example.";
     this.setBusy(false);
     this.syncExampleChooser();
     this.root.querySelector("[data-jump-run]")?.removeAttribute("disabled");
   }
 
+  private readSelection(initial: Example): void {
+    const query = new URL(location.href).searchParams;
+    this.example = examples.get(query.get("example") ?? "") ?? initial;
+    this.language = query.get("language") === "javascript" ? "javascript" : "python";
+    this.device = query.get("device") === "webgpu" ? "webgpu" : "cpu";
+  }
+
+  private restoreDraft(): boolean {
+    try {
+      const draft: unknown = JSON.parse(sessionStorage.getItem(sourceKey) ?? "null");
+      if (
+        typeof draft !== "object" || draft === null ||
+        !("fragment" in draft) || draft.fragment !== location.hash ||
+        !("selection" in draft) || draft.selection !== this.key() ||
+        !("source" in draft) || typeof draft.source !== "string"
+      ) return false;
+      sessionStorage.removeItem(sourceKey);
+      this.edits.set(this.key(), draft.source);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private key(): string {
     return `${this.example.id}:${this.language}:${this.device}`;
+  }
+
+  private clearCopyFeedback(): void {
+    this.copyRequest++;
+    this.editorFeedback.hidden = true;
+    this.editorFeedback.textContent = "";
+    if (this.linkFeedback) this.linkFeedback.textContent = "";
   }
 
   private bind(): void {
@@ -126,7 +150,7 @@ class Runner {
       this.editor.focus();
     });
     this.editor.addEventListener("input", () => {
-      this.editorFeedback.hidden = true;
+      this.clearCopyFeedback();
       this.edits.set(this.key(), this.editor.value);
       this.syntax.paint(this.language);
       this.provenance.hidden =
@@ -135,7 +159,7 @@ class Runner {
     this.editor.addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
-        this.run();
+        if (!event.repeat) void this.run();
       }
     });
     for (const button of this.root.querySelectorAll<HTMLButtonElement>(
@@ -194,27 +218,26 @@ class Runner {
     required(this.root, "[data-copy-editor]", HTMLButtonElement).addEventListener(
       "click",
       async () => {
-        const source = this.editor.value,
-          key = this.key(),
-          generation = this.generation;
+        this.clearCopyFeedback();
+        const request = this.copyRequest;
         let message;
         try {
-          await navigator.clipboard.writeText(source);
+          await navigator.clipboard.writeText(this.editor.value);
           message = "Code copied.";
         } catch {
           message = "Copy unavailable. Select the code.";
         }
-        if (generation !== this.generation || key !== this.key() || source !== this.editor.value)
-          return;
+        if (request !== this.copyRequest) return;
         this.editorFeedback.textContent = message;
         this.editorFeedback.hidden = false;
       },
     );
     const share = this.root.querySelector<HTMLButtonElement>("[data-copy-example]");
-    if (share) {
-      const feedback = required(this.root, "[data-link-feedback]", HTMLElement);
+    if (share && this.linkFeedback) {
+      const feedback = this.linkFeedback;
       share.addEventListener("click", async () => {
-        const key = this.key();
+        this.clearCopyFeedback();
+        const request = this.copyRequest;
         // Start with a clean URL so page parameters and edits never enter the link.
         const url = this.selectionUrl(new URL("/playground/", location.origin));
         let message;
@@ -224,32 +247,27 @@ class Runner {
         } catch {
           message = `Copy unavailable. Select this link: ${url.href}`;
         }
-        if (key === this.key()) feedback.textContent = message;
+        if (request === this.copyRequest) feedback.textContent = message;
       });
       share.disabled = false;
     }
-    this.root
-      .querySelector<HTMLAnchorElement>("[data-open-playground]")
-      ?.addEventListener("click", (event) => {
-        if (!(event.currentTarget instanceof HTMLAnchorElement)) return;
-        event.currentTarget.href = this.selectionUrl(new URL("/playground/", location.origin)).href;
-        try {
-          sessionStorage.setItem(
-            sourceKey,
-            JSON.stringify({
-              example: this.example.id,
-              language: this.language,
-              device: this.device,
-              source: this.editor.value,
-            }),
-          );
-        } catch {
-          event.preventDefault();
-          this.outputNotice.textContent = "";
-          this.status.textContent =
-            "Edits could not transfer. Copy the code, then open Playground from the navigation.";
-        }
-      });
+    const link = this.continuation;
+    link?.addEventListener("click", (event) => {
+      if (event.defaultPrevented || !this.edits.has(this.key())) return;
+      // A new tab may inherit a copy of sessionStorage. Only the matching
+      // navigation may consume this draft, never an ordinary preset link.
+      try {
+        const fragment = "#draft=" + crypto.randomUUID();
+        const draft = { fragment, selection: this.key(), source: this.editor.value };
+        sessionStorage.setItem(sourceKey, JSON.stringify(draft));
+        link.hash = fragment;
+        setTimeout(() => { link.hash = ""; }, 0);
+      } catch {
+        event.preventDefault();
+        this.editorFeedback.textContent = "Copy your edits before opening Playground. Draft transfer is unavailable.";
+        this.editorFeedback.hidden = false;
+      }
+    });
     addEventListener("pagehide", () => this.stop(false));
     addEventListener("resize", () => {
       this.syntax.resize();
@@ -352,9 +370,12 @@ class Runner {
   }
 
   private rememberSelection(): void {
-    if (this.root.classList.contains("compact-runner")) return;
-    required(this.root, "[data-link-feedback]", HTMLElement).textContent = "";
+    if (this.continuation) {
+      this.continuation.href = this.selectionUrl(new URL("/playground/", location.origin)).href;
+      return;
+    }
     const url = this.selectionUrl(new URL(location.href));
+    if (url.hash.startsWith("#draft=")) url.hash = "";
     if (url.href === location.href) return;
     try {
       history.replaceState(history.state, "", url);
@@ -364,8 +385,7 @@ class Runner {
   }
 
   private clearResult(): void {
-    this.editorFeedback.textContent = "";
-    this.editorFeedback.hidden = true;
+    this.clearCopyFeedback();
     this.output.textContent = "";
     this.outputNotice.textContent = "";
     this.details.textContent = "";

@@ -30,6 +30,7 @@ const { id, compact } = Astro.props;
       <path class="error" d="M8 2 1.5 14h13L8 2Zm0 4.5v3m0 2v.1" />
       <rect class="stopped" x="3" y="3" width="10" height="10" rx="2" />
     </svg>
+    <span class="run-provenance" data-run-provenance hidden>Previous run<span class="sr-only">. Code changed. Output and measurements are from the previous run.</span></span>
     <span class="run-status">Preparing the example…</span><span data-output-notice class:list={{ "sr-only": compact }}></span>
   </p>
 </div>

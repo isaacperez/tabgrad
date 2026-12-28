@@ -25,7 +25,11 @@
 .example-tip { display: flex; align-items: flex-start; gap: var(--tg-space-2); margin-top: var(--tg-space-3); font-size: var(--tg-text-interface); }
 .example-tip svg { flex: none; margin-block-start: var(--tg-space-1); color: var(--accent-text); }
 .live-runner .example-tip p { color: var(--ink); }
-.edit-jump, .original-jump { display: none; }
+.edit-jump, .original-jump, .run-jump { display: none; }
+@media (width < 70rem) and (height < 42rem), (width < 70rem) and (hover: none) {
+  .editor-header .editor-shortcut { display: none; }
+  .editor-header .run-jump { display: inline-flex; align-items: center; color: var(--accent-text); }
+}
 .live-runner .runner-links { align-items: center; row-gap: 0; }
 .runner-links a, .runner-links [data-copy-example].text-button { display: inline-flex; align-items: center; gap: var(--tg-space-2); min-height: var(--tg-control-size); color: var(--accent-text); }
 .runner-links [data-copy-example]:enabled:hover { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
@@ -39,7 +43,8 @@
   .example-tip { align-items: center; margin-top: var(--tg-space-2); }
   .example-tip svg { margin: 0; }
   .example-tip .edit-jump { display: inline-flex; align-items: center; min-height: var(--tg-control-size); margin-inline-start: auto; padding-inline-start: var(--tg-space-1); color: var(--accent-text); font-weight: 600; white-space: nowrap; }
-  .live-runner .run-editor { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-12)); }
+  /* Leave the Run action above the editor when following the edit link. */
+  .live-runner .run-editor { scroll-margin-block-start: calc(var(--sl-nav-height) + 10rem); }
   .live-runner:not(.compact-runner) .run-controls { gap: var(--tg-space-2); padding-block: var(--tg-space-3); }
   .live-runner .runner-input { padding-block-start: var(--tg-space-4); }
   .live-runner .editor-header { margin-bottom: var(--tg-space-2); }

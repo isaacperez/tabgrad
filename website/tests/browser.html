@@ -529,6 +529,10 @@ async function checkCompactRunStates(frame, preset) {
       assert(document.activeElement === actions, 'stopping retains focus on the actions');
     }
     await until(() => !run.disabled, `compact ${scenario.state} settled`);
+    input.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', {
+      key: 'Enter', ctrlKey: true, repeat: true, cancelable: true, bubbles: true,
+    }));
+    assert(!run.disabled, 'Holding the editor shortcut cannot restart a completed run');
     const message = { complete: 'Output ready.', error: 'Check the output.', stopped: 'Stopped.' }[scenario.state];
     assert(announcement.textContent.includes(message) && !announcement.textContent.includes('[-2,4]'),
       `the ${scenario.state} outcome is announced without reading the whole program output`);
@@ -930,6 +934,13 @@ async function checkPresentation(page, execute, examples) {
       const original = page.querySelector('.original-jump');
       assert(original.hash === '#' + page.querySelector('.expected-output summary').id
         && Boolean(original.getClientRects().length) === (width < 1120), 'Stacked results link back to the original explanation');
+      if (width === 390) {
+        const explanation = page.querySelector('.expected-output');
+        explanation.open = false;
+        original.click();
+        assert(explanation.open && page.activeElement === explanation.querySelector('summary'), 'The original example opens in one step after a run');
+        explanation.open = false;
+      }
       assert(console.getBoundingClientRect().height <= frame.contentWindow.innerHeight / 2, `console stays within half its viewport at ${width}px`);
       assert(console.scrollHeight > console.clientHeight && console.tabIndex === 0, 'long console has a focusable scroll area');
       assert(stdout.textContent.trim() === Array.from({length:80},(_,i)=>String(i+1)).join('\n'), 'all admitted lines remain intact');
@@ -939,6 +950,14 @@ async function checkPresentation(page, execute, examples) {
     }
   });
   frame.style.width = '100%';
+  await presentationCase('a long partial log never hides the cause of failure', async () => {
+    resetPresentation(page);
+    await execute('for (let i=0; i<60; i++) console.log(i); throw new Error("Missing value");', 'error');
+    const headline = page.querySelector('[data-error-summary]');
+    const log = page.querySelector('.run-console');
+    assert(headline.textContent.includes('Missing value') && headline.getBoundingClientRect().bottom <= log.getBoundingClientRect().top
+      && log.scrollHeight > log.clientHeight && stdout.textContent.trim().endsWith('59'), 'The cause comes before the scrollable log without losing lines');
+  });
   await presentationCase('Python errors have a useful headline and complete original details', async () => {
     resetPresentation(page); page.querySelector('[data-run-language="python"]').click();
     await execute('print("partial")\nraise RuntimeError("concise failure")', 'error');
@@ -976,8 +995,18 @@ async function checkPresentation(page, execute, examples) {
       page.querySelector('[data-copy-example]').click();
       await until(() => feedback.textContent.includes('Link copied'), 'example link confirmation');
       assert(copied === win.location.origin + '/playground/?example=matrix-products&language=javascript&device=webgpu', 'The original example link excludes unrelated query data, fragments and edits');
+      const codeFeedback = page.querySelector('[data-editor-feedback]');
+      page.querySelector('[data-copy-editor]').click();
+      await until(() => !codeFeedback.hidden, 'copy after sharing');
+      assert(!feedback.textContent && copied === input.value, 'Only the latest copy is confirmed');
+      let release;
+      clipboard.writeText = () => new Promise(resolve => { release = resolve; });
+      page.querySelector('[data-copy-editor]').click();
       clipboard.writeText = async () => { throw new Error('expected clipboard denial'); };
       page.querySelector('[data-copy-example]').click();
+      release();
+      await Promise.resolve();
+      assert(codeFeedback.hidden, 'A late code confirmation cannot overwrite a subsequent link action');
       await until(() => feedback.textContent.includes(copied), 'copy denial leaves a selectable example URL');
     } finally { clipboard.writeText = write; }
     selectedExampleUrl = url.href;
@@ -1185,6 +1214,88 @@ async function checkInitialChooser() {
     }
     probe.remove();
   }
+}
+
+async function checkEditorJourneys() {
+  frame.style.width = '390px';
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '/';
+  await loaded;
+  const home = frame.contentDocument;
+  await home.fonts.ready;
+  const source = home.querySelector('textarea');
+  const draft = 'console.log("local draft")';
+  home.querySelector('[data-run-language="javascript"]').click();
+  const next = home.querySelector('[data-open-playground]');
+  const original = source.value;
+  for (const width of [320, 390]) {
+    frame.style.width = width + 'px';
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    assert(source.scrollHeight === source.clientHeight, 'The entire Home JavaScript preset fits at ' + width + 'px');
+  }
+  const last = [...home.querySelectorAll('.line-number')].at(-1);
+  assert(source.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom <=
+    3 * parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight), 'The JavaScript example uses the available Home editor height');
+  assert(new URL(next.href).searchParams.get('language') === 'javascript', 'The link already carries the selection before opening another tab');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
+  const run = home.querySelector('[data-run]');
+  run.click();
+  await until(() => !run.disabled, 'Home draft result');
+  const output = home.querySelector('.runner-result');
+  const top = output.getBoundingClientRect().top;
+  source.value += ' ';
+  source.dispatchEvent(new Event('input'));
+  assert(!home.querySelector('[data-run-provenance]').hidden && !home.querySelector('.run-status').getClientRects().length
+    && output.getBoundingClientRect().top === top, 'Editing replaces the success state without displacing output');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
+  assert(home.querySelector('[data-run-provenance]').hidden && home.querySelector('.run-status').getClientRects().length,
+    'Undo restores the actual run status');
+  // Simulate staying on Home after a modified click. The next ordinary visit
+  // must not claim the draft intended for another navigation.
+  const plain = next.href;
+  next.addEventListener('click', event => event.preventDefault(), { once: true });
+  next.dispatchEvent(new frame.contentWindow.MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+  const visit = document.createElement('iframe');
+  const ready = new Promise(resolve => visit.onload = resolve);
+  visit.src = plain;
+  document.body.append(visit);
+  await ready;
+  assert(visit.contentDocument.querySelector('textarea').value === original, 'Opening the preset cannot collect another visit’s draft');
+  visit.remove();
+  next.click();
+  await until(() => frame.contentDocument?.querySelector('.example-chooser') && !frame.contentDocument.querySelector('[data-run]').disabled,
+    'Continue reaches the full Playground');
+  const page = frame.contentDocument;
+  const win = frame.contentWindow;
+  const input = page.querySelector('textarea');
+  assert(input.value === draft && !win.location.hash && !win.location.href.includes('draft') && !page.querySelector('.run-output').textContent,
+    'Only the requested continuation receives the draft without publishing or running it');
+  await page.fonts.ready;
+  page.querySelector('.edit-jump').click();
+  await until(() => win.location.hash === '#' + input.id, 'Edit code destination');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const action = page.querySelector('[data-run]');
+  assert(page.activeElement === input && action.getBoundingClientRect().top >= page.querySelector('header').getBoundingClientRect().bottom
+    && input.getBoundingClientRect().top < win.innerHeight, 'Edit code keeps Run and the editor visible together');
+  const height = frame.style.height;
+  frame.style.height = '500px';
+  const jump = page.querySelector('[data-jump-run]');
+  await until(() => jump.getBoundingClientRect().height >= 44, 'Run shortcut on short screens');
+  jump.click();
+  assert(page.activeElement === action && !action.disabled && !page.querySelector('.run-output').textContent,
+    'The short screen shortcut reaches Run without executing');
+  frame.style.height = height;
+  page.querySelector('[data-run-language="python"]').click();
+  win.history.back();
+  await until(() => !win.location.hash, 'Back from the editor');
+  assert(input.value === draft && page.querySelector('[data-run-language="javascript"]').ariaSelected === 'true',
+    'Back restores the selected language and its draft');
+  win.history.forward();
+  await until(() => win.location.hash === '#' + input.id, 'Forward to the editor');
+  assert(page.querySelector('[data-run-language="python"]').ariaSelected === 'true' && input.value.startsWith('import torch'),
+    'Forward restores the other language without carrying the earlier source');
 }
 
 async function checkInteractive() {
@@ -2102,6 +2213,7 @@ async function checkInteractive() {
   }
   const footerNavigation = await checkFooterNavigation(frame);
   const sponsorshipNavigation = await checkSponsorshipNavigation(frame);
+  await checkEditorJourneys();
   frame.src = selectedExampleUrl;
   await until(() => frame.contentDocument?.querySelector('[data-example="matrix-products"][aria-pressed="true"]') && frame.contentDocument.querySelector('[data-run-language="javascript"][aria-selected="true"]') && frame.contentDocument.querySelector('[data-run-device="webgpu"][aria-pressed="true"]'), 'a fresh page restores selection from the address');
   results.push({ name: "primary/project pages and documentation at eleven widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });

@@ -104,6 +104,25 @@ try {
     'A diagram that already fits should not invite scrolling or resizing');
   frame.style.width = '320px';
   await until(() => diagrams.some(view => view.scrollWidth > view.clientWidth && view.tabIndex === 0), 'Wide diagrams remain keyboard accessible');
+  const widest = diagrams.reduce((a, b) => a.scrollWidth > b.scrollWidth ? a : b);
+  const fit = widest.parentElement.querySelector('input');
+  widest.scrollLeft = 100;
+  fit.click();
+  const zoom = widest.querySelector('button');
+  assert(zoom && zoom.getBoundingClientRect().width && widest.parentElement.querySelector('label').textContent.includes('Overview'),
+    'A reduced diagram offers an interactive overview');
+  fit.click();
+  assert(widest.scrollLeft === 100, 'Leaving the overview restores the reading position');
+  fit.click();
+  const bounds = zoom.getBoundingClientRect();
+  zoom.dispatchEvent(new frame.contentWindow.MouseEvent('click', { clientX: bounds.left + bounds.width * .75, detail: 1 }));
+  assert(!fit.checked && widest.scrollLeft > widest.scrollWidth / 2 && frame.contentDocument.activeElement === widest,
+    'Selecting a point magnifies that part of the diagram and keeps keyboard panning available');
+  fit.click();
+  zoom.focus();
+  zoom.click();
+  assert(!fit.checked && widest.tabIndex === 0 && frame.contentDocument.activeElement === widest,
+    'Keyboard activation returns to a readable scrollable diagram');
   frame.src = '/docs/0.3.0/?page=missing';
   await until(() => frame.contentWindow.location.search === '?page=missing' && frame.contentDocument?.readyState === 'complete', 'Missing-page overview did not load');
   await until(() => frame.contentDocument.querySelector('[data-version-missing]:not([hidden])'), 'Missing-page explanation is not shown');

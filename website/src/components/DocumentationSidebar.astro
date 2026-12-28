@@ -53,11 +53,18 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
       const fit = figure.querySelector("input")!;
       const image = view.querySelector("img")!;
       // The generated width stays constant even while CSS scales the image.
-      const wide = Number(image.getAttribute("width")) > view.clientWidth;
+      const width = Number(image.getAttribute("width"));
+      const wide = width > view.clientWidth;
+      const zoom = view.querySelector("button")!;
+      const label = figure.querySelector("label span")!;
+      // A diagram reduced below half size is useful for orientation, not reading labels.
+      label.textContent = width > 2 * view.clientWidth ? "Overview" : "Fit to width";
       const scrollable = wide && !fit.checked;
-      if ((!wide && document.activeElement === fit) || (!scrollable && document.activeElement === view))
+      if ((!wide && (document.activeElement === fit || document.activeElement === zoom))
+        || (!scrollable && document.activeElement === view))
         figure.querySelector("a")!.focus({ preventScroll: true });
       figure.toggleAttribute("data-fits", !wide);
+      zoom.hidden = !wide || !fit.checked;
       view.tabIndex = scrollable ? 0 : -1;
       view.setAttribute("aria-label", scrollable ? `Scrollable diagram: ${image.alt}` : image.alt);
     }
@@ -65,7 +72,32 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
       for (const { target } of entries) if (target instanceof HTMLElement) updateDiagram(target);
     });
     for (const view of diagrams) {
-      view.parentElement!.querySelector("input")!.addEventListener("change", () => updateDiagram(view));
+      const fit = view.parentElement!.querySelector("input")!;
+      const image = view.querySelector("img")!;
+      const zoom = document.createElement("button");
+      zoom.type = "button";
+      zoom.className = "diagram-zoom";
+      zoom.hidden = true;
+      zoom.setAttribute("aria-label", "Zoom in on " + image.alt);
+      zoom.title = "Select a point to zoom in";
+      view.append(zoom);
+      let previousPan = 0;
+      fit.addEventListener("change", () => {
+        if (fit.checked) previousPan = view.scrollLeft;
+        updateDiagram(view);
+        if (!fit.checked) view.scrollLeft = previousPan;
+      });
+      zoom.addEventListener("click", event => {
+        const before = image.getBoundingClientRect();
+        const x = event.detail ? (event.clientX - before.left) / before.width : 0.5;
+        const y = event.detail ? (event.clientY - before.top) / before.height : 0.5;
+        fit.checked = false;
+        updateDiagram(view);
+        const after = image.getBoundingClientRect();
+        view.scrollLeft = x * after.width - view.clientWidth / 2;
+        view.focus({ preventScroll: true });
+        window.scrollBy(0, after.top - before.top + y * (after.height - before.height));
+      });
       observer.observe(view);
     }
   }
