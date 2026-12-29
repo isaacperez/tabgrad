@@ -2,6 +2,7 @@
 .illustration { display: block; min-width: 0; width: 100%; line-height: 0; pointer-events: none; }
 .illustration .artwork { display: block; width: 100%; height: auto; overflow: visible; }
 .artwork .art-panel { fill: var(--tg-art-panel); }
+.artwork .art-inverse { fill: var(--paper); }
 .artwork .art-outline { stroke: var(--tg-art-line); stroke-width: 2; }
 .artwork .art-soft { fill: var(--tg-art-soft); }
 .artwork .art-faint { fill: var(--tg-art-faint); }
@@ -30,6 +31,9 @@
 .art-scene .art-muted { stroke: var(--tg-art-soft); }
 .art-scene .art-spark { stroke: var(--tg-art-side); }
 .art-scene .art-accent { stroke: var(--violet); }
+.art-scene .art-lattice { stroke: var(--violet); stroke-width: .95; opacity: .5; }
+.art-scene .art-sample { fill: var(--tg-art-panel); stroke: var(--violet); stroke-width: 2.8; }
+[data-theme="dark"] .art-scene .art-lattice { opacity: .4; }
 .art-scene .art-lavender { stroke: var(--tg-art-highlight); }
 .art-scene .art-light { stroke: var(--tg-code-text); }
 .art-scene .art-extension { font: 600 17px var(--tg-font-mono); letter-spacing: -.03em; }

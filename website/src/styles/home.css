@@ -34,15 +34,12 @@
 .example-card-art .illustration { max-width: var(--tg-art-support-size); margin-inline: auto; }
 
 @keyframes descend {
-  12%, 82% { opacity: 1; }
-  to { stroke-dashoffset: -1; opacity: 0; }
-}
-@keyframes reveal-output {
-  from { opacity: .45; transform: translateY(3px); }
+  8% { opacity: 1; }
+  85% { stroke-dashoffset: -.995; opacity: 1; }
+  to { stroke-dashoffset: -.995; opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .compact-runner[data-state="complete"] ~ .hero-mesh .descent-point { animation: descend 1.15s ease-in-out; }
-  .compact-runner[data-state="complete"] .run-output:not(:empty) { animation: reveal-output .2s ease-out; }
+  .compact-runner[data-state="complete"] ~ .hero-mesh .descent-point { animation: descend 1.35s cubic-bezier(.45, 0, .35, 1); }
   .badge-link svg, .example-card-art .art-foreground, .example-card-art .art-back { transition: transform .24s ease-out; }
   .badge-link:is(:hover, :focus-visible) svg { transform: translateX(2px); }
   .example-gallery .link-card:is(:hover, :focus-visible) .art-foreground { transform: translateY(-4px); }
@@ -136,6 +133,31 @@
 .compact-runner .run-details { flex-basis: 100%; margin-block: var(--tg-space-2); }
 .compact-runner .demo-info { min-width: 0; font-size: var(--tg-text-interface); color: var(--muted); }
 .compact-runner .demo-info[open] { width: 100%; }
+.demo-info:has(.gradient-plot[hidden]) > summary span:last-child,
+.demo-info:has(.gradient-plot:not([hidden])) > summary span:first-child { display: none; }
+.demo-info:has(.gradient-plot:not([hidden])) > summary { color: var(--accent-text); }
+.gradient-plot { margin: var(--tg-space-2) 0 var(--tg-space-4); padding: 0; min-width: 0; border: 0; color: var(--ink); }
+.gradient-plot legend { padding: 0; color: var(--muted); line-height: 1.5; }
+.gradient-chart { position: relative; max-width: 22rem; margin: var(--tg-space-3) auto; }
+.gradient-chart svg { width: 100%; display: block; }
+.gradient-chart text { font: 15px var(--tg-font-mono); fill: var(--muted); }
+.gradient-chart .plot-grid { stroke: var(--tg-code-control-border); opacity: .48; }
+.gradient-chart .plot-curve { stroke: var(--violet); stroke-width: 2.4; }
+.gradient-chart circle { fill: var(--paper); stroke: var(--violet); stroke-width: 2.4; }
+.gradient-chart [data-tangent] { stroke: var(--tg-code-number); stroke-width: 2.5; stroke-linecap: round; visibility: hidden; }
+.gradient-chart label { position: absolute; width: var(--tg-control-size); height: var(--tg-control-size); transform: translate(-50%, -50%); cursor: pointer; }
+.gradient-chart label:hover { background: radial-gradient(circle, color-mix(in srgb, var(--violet) 16%, transparent) 35%, transparent 38%); }
+.gradient-plot:has(input:checked#slope-0) g:first-of-type,
+.gradient-plot:has(input:checked#slope-1) g:last-of-type {
+  [data-tangent] { visibility: visible; }
+  circle { fill: var(--tg-code-number); stroke: var(--paper); }
+  text { fill: var(--tg-code-number); }
+}
+.gradient-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-2); }
+.gradient-options label { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: var(--tg-control-size); gap: 0 var(--tg-space-3); padding: var(--tg-space-2); border: 1px solid var(--tg-control-border); border-radius: var(--tg-radius-md); cursor: pointer; }
+.gradient-options label:hover { border-color: var(--violet); }
+.gradient-options label:has(:checked) { border-color: var(--tg-code-number); color: var(--tg-code-number); background: color-mix(in srgb, currentColor 7%, transparent); }
+.gradient-options label:has(:focus-visible) { outline: var(--tg-focus-width) solid var(--violet); outline-offset: 2px; }
 .compact-runner .demo-context { margin: var(--tg-space-2) 0 var(--tg-space-4); }
 .demo-context strong { display: block; color: var(--ink); margin-bottom: var(--tg-space-1); }
 .compact-runner .run-summary { padding-inline: 0; }
@@ -152,8 +174,11 @@
   .hero-copy { gap: var(--tg-space-3); }
   .hero-description { font-size: var(--sl-text-lg); line-height: 1.45; }
   .hero-actions { width: 100%; }
-  /* Keep the crest and its halo in the gutter below the safety note. */
-  .hero-mesh svg { width: 180%; height: 3.75rem; mask-image: linear-gradient(transparent 46%, black 65% 91%, transparent); }
+  /* Frame one ridge in its own strip below the safety note. */
+  .hero-mesh { bottom: calc(-1 * var(--tg-space-12)); }
+  .hero-features { margin-top: var(--tg-space-12); }
+  .hero-mesh svg { width: 148%; height: 6rem; mask-image: linear-gradient(transparent 50%, black 63% 90%, transparent); }
+  .hero-mesh .surface-grid path { vector-effect: non-scaling-stroke; stroke-width: .7; }
 }
 @media (min-width: 48rem) {
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }

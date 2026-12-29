@@ -28,7 +28,7 @@ function curve(points: ReturnType<typeof point>[]) {
     `${nextX - points[i][0]} ${nextY - points[i][1]}`);
   return `M${x} ${y}l${segments.join(" ").replaceAll(" -", "-")}`;
 }
-const rows = Array.from({ length: 23 }, (_, i) => i / 22);
+const rows = Array.from({ length: 21 }, (_, i) => i / 20);
 const columns = Array.from({ length: 75 }, (_, i) => i * 20 - 200);
 // The shorter, nearly straight cross-lines need fewer samples than the ridges.
 const crossSections = rows.filter((_, i) => i % 2 === 0 || i === rows.length - 1);
@@ -62,12 +62,16 @@ const descent = columns.filter(u => u >= 180 && u <= 560).reverse().map(u => poi
       <Runner compact id="home" />
       <div class="hero-mesh" aria-hidden="true">
         <svg viewBox="0 0 1280 600" preserveAspectRatio="none" fill="none" stroke="currentColor">
-          <g stroke-width=".9">
+          <g class="surface-grid" stroke-width=".9">
             {rows.map((v, i) => <path d={curve(columns.map(u => point(u, v)))}
-              opacity={((i % 5 === 0 ? .43 : .26) * (1 - .78 * v)).toFixed(3)} />)}
-            <path d={columns.map(u => curve(crossSections.map(v => point(u, v)))).join("")} opacity=".16" />
+              opacity={((i % 5 === 0 ? .48 : .22) * (1 - .82 * v)).toFixed(3)} />)}
+            <path d={columns.map(u => curve(crossSections.map(v => point(u, v)))).join("")} opacity=".15" />
           </g>
+          <!-- Projected height contours across the two ridges. -->
+          <path class="surface-contours" stroke-width="1.5" opacity=".34"
+            d="M431 468Q519 535 595 613M480 434Q587 519 660 602M632 434C720 485 839 600 966 520Q1023 480 1059 434M1123 344C1050 416 1089 454 910 512M1155 296C1082 367 1126 409 1004 464M1329 296Q1300 380 1199 464" />
           <defs><path id="descent" d={curve(descent)} pathLength="1" /></defs>
+          <path d="M500 402L620 404" stroke-dasharray="4 4" opacity=".7" vector-effect="non-scaling-stroke" />
           <use href="#descent" stroke-width="1.6" opacity=".72" />
           <g stroke-linecap="round">
             {[0, 5, 10, 15, descent.length - 1].map(i =>

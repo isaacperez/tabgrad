@@ -2,7 +2,7 @@
   <path class="art-faint" d="M28 36Q216 412 404 36V224H28Z"/>
   <path class="art-line" d="M24 224H448M216 248V24"/>
   <path class="art-detail" stroke-dasharray="6 14" d="M130 185V224M388 67V224"/>
-  <path class="art-arrow" d="M28 36Q216 412 404 36"/>
+  <path class="art-arrow" pathLength="1" d="M28 36Q216 412 404 36"/>
   <g class="art-rim" stroke-width="8">
     <path d="M68 128L192 241M344 147L416 15"/>
   </g>

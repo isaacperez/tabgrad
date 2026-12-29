@@ -13,12 +13,11 @@
 .example-picker button[aria-disabled] { cursor: default; opacity: 0.5; }
 .example-picker button:is(:disabled, [aria-disabled])[aria-pressed="true"] { opacity: 1; }
 .example-picker .illustration { width: min(100%, var(--tg-art-symbol-size)); margin: 0 auto var(--tg-space-2); }
-.example-picker .art-inverse { fill: var(--paper); }
 .example-picker :is(.art-outline, .art-line, .art-detail) { stroke-width: 5; }
 .example-picker :is(.art-arrow, .art-return) { stroke-width: 7; }
 @keyframes trace-gradient { from { stroke-dashoffset: .9; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) .art-return { stroke-dasharray: 1; animation: trace-gradient .55s ease-out; }
+  .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) [pathLength] { stroke-dasharray: 1; animation: trace-gradient .5s ease-out; }
   .example-picker .art-result { transform-box: fill-box; transform-origin: center; transition: transform .2s ease-out; }
   .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) .art-result { transform: scale(1.12); }
 }
@@ -162,4 +161,15 @@
 .term-row button { min-height: var(--tg-control-size); border: 1px solid var(--tg-control-border); font: inherit; color: var(--ink); }
 .term-row button:enabled:hover:not([aria-pressed="true"]) { border-color: var(--violet); color: var(--accent-text); }
 .term-row button[aria-pressed="true"] { border-color: var(--accent-text); background: var(--accent-text); color: var(--paper); font-weight: 700; }
-.marketing .diagram-calculation { font: 600 var(--sl-text-base)/1.6 var(--tg-font-mono); color: var(--accent-text); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.calculation-steps:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 28rem; margin-inline: auto; }
+.calculation-steps button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--tg-space-1); padding: var(--tg-space-1) 0; color: var(--muted); font: 500 var(--tg-text-interface)/1.5 var(--sl-font); background: none; border: 0; overflow-wrap: anywhere; }
+.calculation-steps button + button::before { content: ""; position: absolute; top: 1rem; right: calc(50% + 1.25rem); width: calc(100% - 2.5rem); height: 1px; background: var(--line); }
+.calculation-steps span { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--tg-control-border); border-radius: 50%; font-size: var(--tg-text-meta); }
+.calculation-steps button:is(:hover, [aria-current]) { color: var(--accent-text); }
+.calculation-steps button:hover span { border-color: currentColor; }
+.calculation-steps [aria-current] span { background: var(--accent-text); border-color: var(--accent-text); color: var(--paper); }
+.marketing .diagram-calculation { margin-top: var(--tg-space-2); padding: var(--tg-space-3); background: var(--tint); border-radius: var(--tg-radius-md); font: 600 var(--sl-text-base)/1.6 var(--tg-font-mono); color: var(--accent-text); text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .term-row [data-highlight], .term-row [data-related], .calculation-steps [aria-current] span { animation: trace-value .18s ease-out; }
+  @keyframes trace-value { from { opacity: .65; transform: translateY(2px); } }
+}

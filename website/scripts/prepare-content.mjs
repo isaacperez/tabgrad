@@ -24,13 +24,19 @@ const mermaidConfig = {
     primaryColor: "#f5f3ff", primaryBorderColor: "#9b8cdf", primaryTextColor: "#211f36",
     lineColor: "#694ee0", edgeLabelBackground: "#ffffff", clusterBkg: "#faf9ff",
     clusterBorder: "#cfc8ee", secondaryColor: "#ebe7ff", tertiaryColor: "#ffffff",
+    actorBkg: "#f5f3ff", actorTextColor: "#211f36", actorBorder: "#9b8cdf", actorLineColor: "#aaa1cf",
+    signalColor: "#6347d2", signalTextColor: "#211f36",
   },
   htmlLabels: false,
   // Keep technical identifiers together while still wrapping prose in long nodes.
   flowchart: { wrappingWidth: 168, rankSpacing: 36, nodeSpacing: 32, padding: 12 },
   // Give wrapped loop labels room while keeping the margins outside lifelines small.
   sequence: { wrap: true, width: 130, actorMargin: 52, diagramMarginX: 10, labelBoxWidth: 40 },
-  themeCSS: ".messageText, .loopText tspan { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }",
+  themeCSS: `
+    .messageText, .loopText tspan { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+    .actor-line { stroke-dasharray: 4 5; stroke-width: 1.2px; }
+    .messageLine0, .messageLine1, .flowchart-link { stroke-width: 1.6px; }
+  `,
   state: { wrappingWidth: 168 },
 };
 

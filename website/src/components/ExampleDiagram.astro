@@ -17,15 +17,39 @@ function operands(row: number, col: number) {
 }
 
 const initial = operands(0, 0);
+const stages = matrix ? ["Pair", "Multiply", "Add"] : functional ? ["Inputs", "Rule", "Gradient"]
+  : id === "weighted-sum" ? ["Multiply", "Sum", "Gradient"] : ["Input", "Square", "Slope"];
 
-function calculation(row: number, col: number) {
+function trace(row: number, col: number) {
   const x = a[0][col];
   const y = b[0][col];
   const value = result[row][col];
-  if (matrix) return a[row].map((n, k) => `${n} × ${b[k][col]}`).join(" + ") + ` = ${value}`;
-  if (functional) return row === 0 ? `dx = ${y} + 2 × ${x} = ${value}` : `dy = x = ${x}`;
-  if (id === "weighted-sum") return `Gradient = weight = ${y}`;
-  return `2 × ${x < 0 ? `(${x})` : x} = ${value}`;
+  if (matrix) {
+    const column = b.map(r => r[col]);
+    return {
+      "data-start": `[${a[row].join(", ")}] · [${column.join(", ")}]`,
+      "data-middle": a[row].map((n, k) => n * column[k]).join(" + "),
+      "data-calculation": a[row].map((n, k) => `${n} × ${column[k]}`).join(" + ") + ` = ${value}`,
+    };
+  }
+  if (functional) return {
+    "data-start": `x = ${x}, y = ${y}`,
+    "data-start-pair": `${col} ${col}`,
+    "data-middle": row === 0 ? "dx = y + 2 × x" : "dy = x",
+    "data-calculation": row === 0 ? `dx = ${y} + 2 × ${x} = ${value}` : `dy = x = ${x}`,
+  };
+  if (id === "weighted-sum") {
+    const products = a[0].map((n, i) => n * b[0][i]);
+    return {
+      "data-start": `${x} × ${y} = ${x * y}`,
+      "data-start-pair": `${col} ${col}`,
+      "data-middle": `${products.join(" + ")} = ${products.reduce((sum, n) => sum + n)}`,
+      "data-middle-pair": "* *",
+      "data-calculation": `Gradient = weight = ${y}`,
+    };
+  }
+  const factor = x < 0 ? `(${x})` : x;
+  return { "data-start": `x = ${x}`, "data-middle": `${factor}² = ${y}`, "data-calculation": `2 × ${factor} = ${value}` };
 }
 ---
 <figure class="example-diagram">
@@ -39,7 +63,8 @@ function calculation(row: number, col: number) {
           {functional && index === 2 && (i === 0 ? "dx" : "dy")}
           {row.map((n, j) => index === 2
             ? <button type="button" disabled aria-label={`${functional ? (i === 0 ? "dx" : "dy") : term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
-                aria-pressed={i === 0 && j === 0 ? "true" : "false"} data-calculation={calculation(i, j)}
+                aria-pressed={i === 0 && j === 0 ? "true" : "false"}
+                {...trace(i, j)}
                 data-pair={operands(i, j).join(" ")}>{n}</button>
             : id === "first-gradient" && index === 1
               ? <span data-square={j} data-related={j === initial[0] || undefined}>{n}</span>
@@ -48,6 +73,11 @@ function calculation(row: number, col: number) {
       </dd>
     </div>)}
   </dl>
-  <p class="diagram-calculation" role="status">{calculation(0, 0)}</p>
+  <div class="calculation-steps" role="group" aria-label="Calculation steps" hidden>
+    {stages.map((label, index) => <button type="button" aria-current={index === 2 ? "step" : undefined}>
+      <span aria-hidden="true">{index + 1}</span>{label}
+    </button>)}
+  </div>
+  <p class="diagram-calculation" role="status">{trace(0, 0)["data-calculation"]}</p>
   <figcaption><InlineText text={diagram.explanation} /></figcaption>
 </figure>

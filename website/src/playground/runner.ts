@@ -68,6 +68,7 @@ class Runner {
   private editor: HTMLTextAreaElement;
   private syntax: SyntaxEditor;
   private output: HTMLPreElement;
+  private gradientPlot: HTMLFieldSetElement | null;
   private status: HTMLSpanElement;
   private outputNotice: HTMLSpanElement;
   private actions: HTMLDivElement;
@@ -100,6 +101,7 @@ class Runner {
       required(root, "[data-syntax-notice]", HTMLParagraphElement),
     );
     this.output = required(root, ".run-output", HTMLPreElement);
+    this.gradientPlot = root.querySelector("[data-gradient-plot]");
     this.status = required(root, ".run-status", HTMLSpanElement);
     this.outputNotice = required(root, "[data-output-notice]", HTMLSpanElement);
     this.actions = required(root, ".run-actions", HTMLDivElement);
@@ -293,6 +295,7 @@ class Runner {
       const previous = this.executedSource !== null && this.executedSource !== this.editor.value;
       if (this.provenance.hidden === previous) {
         this.provenance.hidden = !previous;
+        this.syncGradientPlot();
         this.syncEditorAction();
       }
     });
@@ -550,12 +553,21 @@ class Runner {
     }
   }
 
+  private syncGradientPlot(): void {
+    if (!this.gradientPlot) return;
+    this.gradientPlot.hidden = this.root.dataset.state !== "complete" ||
+      this.example.id !== "first-gradient" || this.editor.value !== this.executedSource ||
+      this.executedSource !== exampleSource(this.example, this.language, this.device) ||
+      this.output.textContent.trim() !== this.example[this.language].expected;
+  }
+
   private clearResult(): void {
     this.clearCopyFeedback();
     this.output.textContent = "";
     this.outputNotice.textContent = "";
     this.details.textContent = "";
     this.executedSource = null;
+    if (this.gradientPlot) this.gradientPlot.hidden = true;
     this.provenance.hidden = true;
     this.failure.hidden = true;
     this.errorSummary.textContent = "";
@@ -659,6 +671,7 @@ class Runner {
     if (this.lease) this.summary.updateGpu(this.lease.diagnostics());
     this.lease = null;
     this.root.dataset.state = failure === null ? "complete" : "error";
+    this.syncGradientPlot();
     this.summary.finish(failure === null ? "complete" : "error", performance.now() - this.started);
     this.status.textContent =
       failure === null ? "Finished." : "Could not finish. Check the output.";

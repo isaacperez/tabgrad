@@ -7,7 +7,7 @@ import { websiteRoot } from "./config.mjs";
 import { sha256, writeChanged } from "./files.mjs";
 import { integrationFiles } from "./integration-files.mjs";
 import { brandPaths, componentNoticePath, checkGeneratedAssets } from "./generated-assets.mjs";
-import { siteOrigin, robotsTxt, articleStructuredData } from "./publication.mjs";
+import { siteOrigin, robotsTxt, articleStructuredData, sectionCards } from "./publication.mjs";
 import { documentationIndexName, createDocumentationIndex, validateDocumentationIndex } from "./documentation-index.mjs";
 
 /** @param {string} root @param {string} directory @returns {Promise<string[]>} */
@@ -132,7 +132,7 @@ export async function verifyOutput(root = join(websiteRoot, "dist")) {
     if (await readFile(join(root, file.path), "utf8") !== file.body) throw new Error(`Changed integration download: ${file.path}`);
     if (!pages.get("start/index.html").some(node => attribute(node, "href") === "/" + file.path && attribute(node, "download") === file.name)) throw new Error(`Missing named download: ${file.path}`);
   }
-  for (const id of ["tabgrad", ...data.posts.map(post => `article-${post.id}`)]) {
+  for (const id of ["tabgrad", ...Array.from(sectionCards.values(), card => card.id), ...data.posts.map(post => `article-${post.id}`)]) {
     const bytes = await readFile(join(root, "social", `${id}.png`));
     if (bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || bytes.readUInt32BE(16) !== 1200 || bytes.readUInt32BE(20) !== 630) throw new Error(`Invalid social image: ${id}`);
   }
@@ -150,7 +150,8 @@ export async function verifyOutput(root = join(websiteRoot, "dist")) {
       if (canonical.length !== 1 || attribute(canonical[0], "href") !== url) throw new Error(`Incorrect canonical URL: ${file}`);
       const metadata = Object.fromEntries(nodes.filter(node => node.tagName === "meta").map(node => [attribute(node, "property") ?? attribute(node, "name"), attribute(node, "content")]));
       const post = data.posts.find(post => post.route.slice(1) + "index.html" === file);
-      const image = new URL(`social/${post ? `article-${post.id}` : "tabgrad"}.png`, data.publicOrigin).href;
+      const section = sectionCards.get(document ? "/docs/" : new URL(url).pathname);
+      const image = new URL(`social/${post ? `article-${post.id}` : section?.id ?? "tabgrad"}.png`, data.publicOrigin).href;
       if (metadata["og:url"] !== url || metadata["og:image"] !== image || metadata["twitter:image"] !== image || !metadata["og:image:alt"]) throw new Error(`Incorrect social metadata: ${file}`);
       if (metadata["og:type"] !== (post ? "article" : "website")) throw new Error(`Incorrect page type: ${file}`);
       if (post) {

@@ -575,6 +575,8 @@ async function checkCompactRunStates(frame, preset) {
     assert(announcement.textContent.includes(message) && !announcement.textContent.includes('[-2,4]'),
       `the ${scenario.state} outcome is announced without reading the whole program output`);
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
+    assert(runner.querySelector('[data-gradient-plot]')?.hidden === (scenario.state !== 'complete'),
+      'only a successful original result can reveal its slopes');
     const showMotion = scenario.state === 'complete' && document.defaultView.matchMedia('(prefers-reduced-motion: no-preference)').matches;
     for (const element of [document.querySelector('.descent-point'), output]) {
       const style = document.defaultView.getComputedStyle(element);
@@ -595,8 +597,17 @@ async function checkCompactRunStates(frame, preset) {
     observations.push({ state: scenario.state, output: output.textContent.trim(), peak: summary.querySelector('[data-resource-memory]').textContent });
     runner.querySelector('[data-restore]').click();
     assert(runner.dataset.state === 'idle', 'Reset restores the unexecuted compact example');
+    assert(runner.querySelector('[data-gradient-plot]').hidden, 'Reset clears the original plot');
     checkResultPlacement(document, `compact reset after ${scenario.state}`);
   }
+  input.value = 'console.log("[-2,4]");';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  run.click();
+  await until(() => runner.dataset.state === 'complete', 'matching output from a custom program');
+  input.value = preset;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  assert(output.textContent.trim() === '[-2,4]' && runner.querySelector('[data-gradient-plot]').hidden,
+    'restoring the preset after a different program printed the same numbers cannot reveal the plot');
   input.value = 'const silent = 1;';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.focus();
@@ -1695,6 +1706,25 @@ async function checkInteractive() {
       if (example.id === 'weighted-sum') expected[0] = [];
       if (example.id === 'first-gradient' || (example.id === 'functional-gradients' && index >= 2)) expected[1] = [];
       assert(JSON.stringify(inputs) === JSON.stringify(expected), 'Only the operands used for this result are highlighted');
+      const steps = diagram.querySelectorAll('.calculation-steps button');
+      const readout = diagram.querySelector('[role=status]');
+      const before = output.textContent;
+      assert(steps.length === 3 && !steps[0].parentNode.hidden && steps[2].getAttribute('aria-current') === 'step',
+        'Each result opens on the final calculation');
+      steps[0].click();
+      assert(readout.textContent === cell.dataset.start && steps[0].getAttribute('aria-current') === 'step', 'trace begins with the chosen operands');
+      if (example.id === 'functional-gradients' || example.id === 'weighted-sum') {
+        assert(diagram.querySelectorAll('[data-highlight]').length === 2, 'the forward pair includes both inputs');
+      }
+      steps[1].click();
+      if (example.id === 'weighted-sum') assert(diagram.querySelectorAll('[data-highlight]').length === 4, 'both products feed the sum');
+      const middle = matrix ? a[Math.floor(index / 2)].map((n, k) => n * b[k][col]).join(' + ')
+        : example.id === 'first-gradient' ? ['(-1)² = 1', '2² = 4'][col]
+        : example.id === 'weighted-sum' ? '3 + 8 = 11' : index < 2 ? 'dx = y + 2 × x' : 'dy = x';
+      assert(readout.textContent === middle && steps[1].getAttribute('aria-current') === 'step', 'intermediate arithmetic follows this result');
+      steps[2].click();
+      assert(readout.textContent === cell.dataset.calculation && diagram.querySelectorAll('[aria-current=step]').length === 1 &&
+        output.textContent === before && code.value === example[language].code, 'tracing leaves real output and code unchanged');
     }
     if (matrix) {
       assert(diagram.querySelector('[role=status]').textContent === '4 × 8 + 5 × 10 + 6 × 12 = 154', 'The last cell uses the second row and column');
@@ -1980,6 +2010,7 @@ async function checkInteractive() {
         assert(JSON.stringify(ordered) === JSON.stringify([...ordered].sort((a, b) => b.date.localeCompare(a.date) || a.route.localeCompare(b.route))), 'articles are newest first with a deterministic tie order');
       } else {
         assert(doc.querySelectorAll('h1').length === 1 && doc.querySelector('.blog-article h1').textContent === blogExample.title, 'listing and shared article template use the same Markdown title');
+        assert(doc.querySelector('.post-cover [data-illustration="browser"] svg'), 'the introduction shows its own illustrated cover');
         assert(doc.querySelector('.post-body a[href="/playground/?example=first-gradient&language=python&device=cpu"]'), 'the article leads to its executable CPU example');
         const copied = [...doc.querySelectorAll('[data-code]')].map(button => button.getAttribute('data-code').replaceAll('\x7f', '\n'));
         assert(copied.includes(blogExample.python), 'the article displays and copies its complete original Python code');
@@ -2032,6 +2063,33 @@ async function checkInteractive() {
         document.querySelector('[data-run]').click();
         await until(() => !document.querySelector('[data-run]').disabled, `Home ${language} completion`);
         assert(document.querySelector('[data-runner]').dataset.state === 'complete' && document.querySelector('.run-output').textContent.trim() === examples[0][language].expected, 'the compact demo executes the real programme in each language');
+        const plot = document.querySelector('[data-gradient-plot]');
+        const details = plot.closest('details');
+        assert(!plot.hidden && !details.open, 'the plot becomes available without moving the editor');
+        details.open = true;
+        const choices = plot.querySelectorAll('input[type=radio]');
+        assert(choices.length === 2 && plot.getBoundingClientRect().height > 0, 'both slopes are available in Details');
+        for (const [index, choice] of [...choices].entries()) {
+          plot.querySelector(`.gradient-chart label[for="${choice.id}"]`).click();
+          const point = plot.querySelectorAll('[data-tangent]')[index];
+          assert(choice.checked && choice.value === String([-2, 4][index]) && frame.contentWindow.getComputedStyle(point).visibility === 'visible',
+            'the selected gradient identifies its tangent');
+          const tangents = [...plot.querySelectorAll('[data-tangent]')];
+          assert(tangents.filter(item => frame.contentWindow.getComputedStyle(item).visibility === 'visible').length === 1,
+            'choosing a point hides the previous tangent');
+          const from = point.getPointAtLength(0), to = point.getPointAtLength(point.getTotalLength());
+          assert(Math.abs((from.y - to.y) * 54 / ((to.x - from.x) * 21) - Number(choice.value)) < .001,
+            'the tangent slope agrees with the selected derivative in graph units');
+          assert(document.querySelector('.run-output').textContent.trim() === examples[0][language].expected,
+            'inspecting a slope preserves actual console output');
+        }
+        details.open = false;
+        input.value += '\n';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(plot.hidden, 'an edited draft cannot inherit the last run’s graph');
+        input.value = examples[0][language].code;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(!plot.hidden, 'restoring the source of the last successful run restores its graph');
         assert(!['No run yet', 'Unavailable', ''].includes(document.querySelector('[data-resource-memory]').textContent) && Number(document.querySelector('[data-resource-cpu-kernels]').textContent) > 0, 'Home retains real CPU memory and kernel observations in both languages');
         document.querySelector('.resource-details').open = true;
         checkResourceStrip(document, `completed compact ${language}`);

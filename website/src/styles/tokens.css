@@ -95,7 +95,7 @@
   --tg-art-primary: #a796ff;
   --tg-art-highlight: #c5b7ff;
   --tg-art-side: #7357ff;
-  --tg-art-shadow: 0 4px 10px #00000024;
+  --tg-art-shadow: 0 5px 8px #0003;
 }
 :root[data-theme="light"] {
   --sl-color-accent-low: #ede8ff;

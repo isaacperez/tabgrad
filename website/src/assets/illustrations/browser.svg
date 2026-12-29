@@ -1,20 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 300 180" role="img" aria-label="A browser computes the gradients −2 and 4 for the input vector [−1, 2]">
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 360 184" role="img" aria-label="A browser evaluates x squared at −1 and 2, with slopes of −2 and 4">
+  <path class="art-guides" d="M182 22H344M182 164H344M249 8V176M317 12V168"/>
   <g class="art-shadow">
-    <rect class="art-panel art-outline" x="14" y="12" width="272" height="156" rx="13"/>
-    <path class="art-rule" d="M14 39H286"/>
-    <circle class="art-primary" cx="30" cy="26" r="3"/>
-    <circle class="art-soft" cx="41" cy="26" r="3"/>
-    <circle class="art-soft" cx="52" cy="26" r="3"/>
-    <rect class="art-faint" x="102" y="22" width="96" height="8" rx="4"/>
-    <rect class="art-code" x="28" y="53" width="115" height="101" rx="8"/>
-    <path class="art-light" d="M42 70h28m-28 66h20m8 0h32" stroke-width="4" opacity=".8"/>
-    <path class="art-lavender" d="M79 70h35m-4 66h17" stroke-width="4"/>
-    <text x="85" y="110" class="art-chalk art-extension" text-anchor="middle">[−1, 2]</text>
-    <rect class="art-faint" x="224" y="53" width="48" height="101" rx="8"/>
-    <g class="art-ink" font-family="monospace" text-anchor="middle" font-weight="600" font-size="21">
-      <text x="168" y="88">−1</text><text x="168" y="133">2</text>
-      <text x="248" y="88">−2</text><text x="248" y="133">4</text>
+    <rect class="art-code art-outline" x="14" y="19" width="172" height="146" rx="13"/>
+    <path class="art-rule" opacity=".46" d="M14 46H186M14 119H186"/>
+    <circle class="art-highlight" cx="30" cy="33" r="3"/>
+    <circle class="art-rim" cx="41" cy="33" r="2.5"/>
+    <circle class="art-rim" cx="52" cy="33" r="2.5"/>
+    <g class="art-chalk art-extension">
+      <text x="30" y="75">x = [−1, 2]</text>
+      <text x="30" y="101">sum(x × x)</text>
+      <text x="54" y="147">[−2, 4]</text>
     </g>
-    <path class="art-accent" stroke-width="2.5" d="M190 81H213M207 75L213 81L207 87M190 126H213M207 120L213 126L207 132"/>
+    <path class="art-lavender" d="M31 135L38 141L31 147M41 147H47" stroke-width="2.3"/>
+  </g>
+  <path class="art-faint art-accent" opacity=".7" d="M167 34Q249 248 331 34L345 20Q263 234 181 20Z"/>
+  <g class="art-accent" stroke-width=".8" opacity=".48">
+    <path d="M170.5 30.5Q252.5 244.5 334.5 30.5M174 27Q256 241 338 27M177.5 23.5Q259.5 237.5 341.5 23.5"/>
+    <path d="M181 67.4l14-14M198 99.6l14-14M215 122.6l14-14M232 136.4l14-14M249 141l14-14M266 136.4l14-14M283 122.6l14-14M300 99.6l14-14M317 67.4l14-14"/>
+  </g>
+  <path class="art-rule" d="M193 141H345M249 37V150"/>
+  <path class="art-rim" stroke-dasharray="2 4" d="M215 123V141M317 67V141"/>
+  <path class="art-accent" stroke-width="3" d="M167 34Q249 248 331 34"/>
+  <path class="art-ink" opacity=".78" d="M189 95.8l1.5-1.6 51.4 55.6-1.5 1.6ZM296 110.6l39.4-85.2 2 .9-39.4 85.2Z"/>
+  <g class="art-sample">
+    <circle cx="215" cy="122.6" r="5"/>
+    <circle cx="317" cy="67.4" r="5"/>
   </g>
 </svg>

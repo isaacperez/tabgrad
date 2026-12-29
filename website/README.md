@@ -110,8 +110,9 @@ another version or the current checkout are not substituted.
 
 `scripts/publication.mjs` owns origin validation and shared image metadata.
 The Blog template supplies article type, author, date and its image override.
-Documentation share titles identify the release, including on aliases.
-With a public origin, it also emits `BlogPosting` JSON-LD from those same validated
+Section cards pair each route with a local illustration. Documentation versions
+and aliases share a version-neutral card and identify their release in the title.
+With a public origin, the Blog template also emits `BlogPosting` JSON-LD from the validated
 article fields and URLs. Calendar dates retain their precision; no publication
 time or author identity is invented. Serialized data cannot end its script tag.
 The post-build `social-images.mjs` renderer reads native validated article
@@ -143,8 +144,8 @@ illustration: browser
 ```
 
 Title, description, author and ISO calendar date are required. Optional
-`illustration` names come from `scripts/illustrations.mjs`; the website uses
-its own admitted artwork, not an external image request. Unknown metadata and
+`illustration` names come from `scripts/illustrations.mjs` and supply the listing,
+article cover and sharing image. Unknown metadata and
 invalid dates fail validation. Posts sort newest first, then by filename.
 
 Add a new article to Git with `git add -- website/content/blog/your-post.md`.
@@ -398,7 +399,11 @@ run, after a failure or stop, and after Reset. The illustrated feature row
 always follows the entire example. Opening Details reveals the original
 calculation, measurements and execution context below the actual output
 without displacing the editor. Warnings and error messages stay visible
-when Details is closed.
+when Details is closed. A successful run of the original program changes
+Details to Explore gradients. It requires the exact original source in
+both the completed run and the editor, plus the expected console text.
+Choosing a point or its radio control shows the tangent to that input's
+squared term. The graphic never evaluates code or changes console output.
 Both editors keep a focusable line for the console even when a program prints
 nothing. The empty-state label is presentation only and leaves stdout intact.
 On narrow Playground screens the initial hint and Explore action share a
@@ -411,7 +416,7 @@ establish that space. Playground keeps its full-width measurement summary.
 The Home FAQ uses the stacked section and native disclosures; its short answers
 point to the maintained capability, integration and project sources. Content
 disclosures put their indicator at the right and use separators only between
-questions; execution details retain their compact operational label. The hero
+questions. The hero
 keeps one compatibility link; the footer groups the open-source and license
 facts using the secondary text role and retains ordinary source navigation.
 Home's three illustrated use cases link to the documentation, integration guide
@@ -483,6 +488,8 @@ Layout wraps labels and diagram terms rather than scaling text down on mobile.
 The Playground output shortcut opens the disclosure and focuses its summary.
 Selecting a result highlights the corresponding input values and displays
 the calculation without starting the runtime or changing the console.
+Three stages let readers inspect the chosen inputs, intermediate operation
+and result. Choosing a different result returns to the last stage.
 The first gradient also outlines the matching forward square with a dashed
 border. Only the original input contributes to the displayed derivative.
 In a matrix product the highlighted row and column meet at the selected result.
@@ -503,6 +510,10 @@ The browser checks exercise bounded layout/accessibility conditions; they do
 not establish complete WCAG conformance or physical-device qualification.
 
 ## Readable documentation diagrams and disclosures
+
+The chapter header identifies the documentation family without changing
+the original heading or its anchor. Relevant references link to the original
+example in Playground only for the release that Playground runs.
 
 Diagram source stays in a standalone disclosure. The adapter escapes source
 newlines as HTML character references so a valid Mermaid blank line cannot end

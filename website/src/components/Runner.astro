@@ -7,6 +7,7 @@ import RunControls from "./RunControls.astro";
 import RunnerInput from "./RunnerInput.astro";
 import Illustration from "./Illustration.astro";
 import ExampleDiagram from "./ExampleDiagram.astro";
+import GradientPlot from "./GradientPlot.astro";
 import InlineText from "./InlineText.astro";
 interface Props {
   compact?: boolean;
@@ -144,7 +145,8 @@ const source = exampleSource(initial, "python", "cpu");
       <p class="run-details"></p>
       <Caption class:list={compact ? "demo-info disclosure" : "runner-caption"}>
         {compact && <>
-          <summary>Details</summary>
+          <summary><span>Details</span><span>Explore gradients</span></summary>
+          <GradientPlot />
           <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
           <RunSummary />
         </>}

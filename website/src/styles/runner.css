@@ -52,6 +52,10 @@
 @keyframes run-progress { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) {
   [data-state="loading"] .run-feedback svg { animation: run-progress 1s linear infinite; }
+  [data-copied] svg, [data-state="complete"] .run-feedback svg { animation: confirm-action .2s ease-out; }
+  [data-state="complete"] .run-output:not(:empty) { animation: reveal-output .2s ease-out; }
+  @keyframes confirm-action { from { scale: .75; opacity: .55; } }
+  @keyframes reveal-output { from { opacity: .45; transform: translateY(3px); } }
 }
 .run-feedback:has(.run-provenance:not([hidden])) { color: var(--accent-text); }
 .run-feedback:has(.run-provenance:not([hidden])) svg > *,

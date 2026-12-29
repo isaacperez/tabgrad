@@ -1,12 +1,23 @@
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
 import data from "../.generated/site-data.json";
 import { documentationPage, documentationSidebar } from "../scripts/documentation-navigation.mjs";
+import { sectionCards } from "../scripts/publication.mjs";
 import documentationStyles from "./styles/documentation.css?url&no-inline";
 import compatibilityStyles from "./styles/operation-compatibility.css?url&no-inline";
 
 export const onRequest = defineRouteMiddleware(async (context, next) => {
   const document = documentationPage(data, context.url.pathname);
   const route = context.locals.starlightRoute;
+  const card = sectionCards.get(document ? "/docs/" : context.url.pathname);
+  if (card && context.site) {
+    const url = new URL(`social/${card.id}.png`, context.site).href;
+    for (const entry of route.head) {
+      if (entry.tag !== "meta" || !entry.attrs) continue;
+      const key = entry.attrs.property ?? entry.attrs.name;
+      if (key === "og:image" || key === "twitter:image") entry.attrs.content = url;
+      if (key === "og:image:alt" || key === "twitter:image:alt") entry.attrs.content = `Tabgrad · ${card.label}. ${card.title} ${card.description}`;
+    }
+  }
   route.head.push({ tag: "meta", attrs: { name: "tabgrad-documentation-version", content: document?.version ?? "site" } });
   if (document) route.head.push({ tag: "meta", attrs: { name: "tabgrad-search-version", content: document.version, "data-pagefind-filter": "scope[content]" } });
   if (!document || document.version === data.runtimeVersion) route.head.push({ tag: "meta", attrs: { name: "tabgrad-search-current", content: "current", "data-pagefind-filter": "scope[content]" } });

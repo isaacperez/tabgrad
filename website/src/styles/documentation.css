@@ -101,3 +101,11 @@ body:has(.diagram-reader[open]) { overflow: hidden; }
   .table-pairs :is(th, td):first-child { width: 36%; }
   .table-pairs :is(th, td) { overflow-wrap: anywhere; }
 }
+.chapter-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--tg-space-4); margin-top: var(--tg-space-6); color: var(--accent-text); font-size: var(--tg-text-interface); font-weight: 550; }
+.chapter-intro span { display: inline-flex; align-items: center; gap: var(--tg-space-3); }
+.chapter-intro svg { width: 3.5rem; height: auto; }
+.chapter-intro circle { fill: var(--paper); stroke-width: 2; }
+.chapter-intro a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); color: inherit; text-underline-offset: var(--tg-link-underline-offset); }
+.chapter-intro a:hover { color: var(--ink); }
+.content-panel:has(.chapter-intro) + .content-panel { padding-top: 0; }
+.sl-markdown-content > :is(p, ul, ol) code { font-variant-numeric: tabular-nums; box-decoration-break: clone; padding-inline: .28em; }

@@ -7,7 +7,7 @@
   </g>
   <path class="art-guides" d="M88 22V63M240 18V91M172 94V139M20 42V111"/>
   <path class="art-faint art-accent" opacity=".92" d="M88 22Q164 68 240 18Q206 50 172 94Q96 116 20 42Q54 26 88 22Z"/>
-  <g class="art-accent" stroke-width=".9" opacity=".48">
+  <g class="art-lattice">
     <path d="M107 32Q73 39.5 39 59M126 39Q92 50 58 73M145 43Q111 57.5 77 84M164 44Q130 62 96 92M183 42Q149 63.5 115 97M202 37Q168 62 134 99M221 29Q187 57.5 153 98"/>
     <path d="M79.5 23.2Q155.5 72.7 231.5 26.2M71 24.8Q147 77.8 223 34.8M62.5 26.7Q138.5 83.2 214.5 43.7M54 29Q130 89 206 53M37 34.8Q113 101.8 189 72.8M28.5 38.2Q104.5 108.7 180.5 83.2"/>
   </g>
@@ -15,6 +15,6 @@
   <path class="art-accent" stroke-width="1.5" stroke-dasharray="2 4" opacity=".72" d="M159.5 78V114"/>
   <circle class="art-primary" cx="83.5" cy="57.4" r="3.4"/>
   <circle class="art-primary" cx="121.5" cy="71.2" r="3.4"/>
-  <circle class="art-panel art-accent" stroke-width="2.8" cx="159.5" cy="72.9" r="5"/>
+  <circle class="art-sample" cx="159.5" cy="72.9" r="5"/>
   <ellipse class="art-primary" cx="159.5" cy="114" rx="4.3" ry="2.6"/>
 </svg>

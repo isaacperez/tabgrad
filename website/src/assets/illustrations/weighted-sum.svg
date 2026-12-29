@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 480 280" role="img" aria-label="The sum of one times three and two times four is eleven">
-  <path class="art-detail" d="M186 76C251 76 215 140 276 140C215 140 251 204 186 204M276 140H370"/>
+  <path class="art-detail" pathLength="1" d="M186 76C251 76 215 140 276 140M186 204C251 204 215 140 276 140H370"/>
   <g class="art-faint">
     <rect x="10" y="29" width="188" height="94" rx="22"/>
     <rect x="10" y="157" width="188" height="94" rx="22"/>

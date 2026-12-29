@@ -83,6 +83,13 @@ try {
   await until(() => frame.contentWindow.location.pathname === '/docs/0.3.0/reference/backward-gradients/'
     && frame.contentDocument.querySelector('.wrap-lines'), 'Mobile code wrapping control is missing');
   const sample = frame.contentDocument.querySelector('.wrap-lines').closest('.expressive-code');
+  const chapter = frame.contentDocument.querySelector('.chapter-intro');
+  assert(chapter?.querySelector('svg[aria-hidden="true"]') &&
+    chapter.querySelector('a').getAttribute('href') === '/playground/?example=first-gradient&language=python&device=cpu#original-example',
+    'The matching release connects the gradient reference to its illustrated calculation');
+  const otherRelease = await (await fetch('/docs/0.6.0/reference/backward-gradients/')).text();
+  const otherChapter = new DOMParser().parseFromString(otherRelease, 'text/html').querySelector('.chapter-intro');
+  assert(otherChapter && !otherChapter.querySelector('a'), 'A different release cannot imply that Playground runs that version');
   const wrap = () => sample.querySelector('.wrap-lines');
   wrap().focus();
   frame.style.width = '1280px';

@@ -52,17 +52,32 @@ const captureDraft = `
   explore.disabled = false;
   for (const diagram of explanation.querySelectorAll(".example-diagram")) {
     const cells = diagram.querySelectorAll<HTMLButtonElement>("[data-calculation]");
-    for (const cell of cells) cell.addEventListener("click", () => {
-      for (const other of cells) other.setAttribute("aria-pressed", String(other === cell));
-      const pair = cell.dataset.pair!.split(" ");
+    const steps = diagram.querySelector<HTMLElement>(".calculation-steps")!;
+    const stages = steps.querySelectorAll("button");
+    let active = cells[0];
+    function showStep(index: number) {
+      stages.forEach((stage, i) => {
+        if (i === index) stage.setAttribute("aria-current", "step");
+        else stage.removeAttribute("aria-current");
+      });
+      const { pair, start, startPair, middle, middlePair, calculation } = active.dataset;
+      const operands = ([startPair, middlePair][index] ?? pair!).split(" ");
       // The forward square belongs to this input but isn't an operand of 2x.
       for (const square of diagram.querySelectorAll<HTMLElement>("[data-square]"))
-        square.toggleAttribute("data-related", square.dataset.square === pair[0]);
-      diagram.querySelectorAll("dd").forEach((term, index) => {
+        square.toggleAttribute("data-related", index !== 0 && square.dataset.square === operands[0]);
+      diagram.querySelectorAll("dd").forEach((term, i) => {
         for (const value of term.querySelectorAll<HTMLElement>("[data-operand]"))
-          value.toggleAttribute("data-highlight", value.dataset.operand === pair[index]);
+          value.toggleAttribute("data-highlight", operands[i] === "*" || value.dataset.operand === operands[i]);
       });
-      diagram.querySelector("[role=status]")!.textContent = cell.dataset.calculation!;
+      diagram.querySelector("[role=status]")!.textContent = [start, middle, calculation][index]!;
+    }
+    stages.forEach((stage, i) => stage.addEventListener("click", () => showStep(i)));
+    steps.hidden = false;
+    for (const cell of cells) cell.addEventListener("click", () => {
+      active.setAttribute("aria-pressed", "false");
+      active = cell;
+      active.setAttribute("aria-pressed", "true");
+      showStep(2);
     });
     for (const cell of cells) cell.disabled = false;
   }

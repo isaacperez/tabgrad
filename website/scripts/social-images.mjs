@@ -4,6 +4,7 @@ import puppeteer from "puppeteer";
 import { parse } from "parse5";
 import { websiteRoot, repositoryRoot } from "./config.mjs";
 import { loadIllustration } from "./illustrations.mjs";
+import { sectionCards } from "./publication.mjs";
 import { escapeHtml, sha256, writeChanged } from "./files.mjs";
 
 /** Fixed 1200×630 share format, using the website's actual paint/type/spacing roles.
@@ -28,7 +29,7 @@ p { margin:var(--tg-space-6) 0 0; color:var(--violet); font-size:var(--sl-text-2
 }
 
 /** Generate local PNGs during preparation; visits never start a renderer.
- * @param {{id:string,title:string,description:string}[]} posts @param {string} output */
+ * @param {{id:string,title:string,description:string,illustration:string}[]} posts @param {string} output */
 async function prepareSocialImages(posts, output) {
   const work = join(websiteRoot, ".generated/social");
   await mkdir(output, { recursive: true }); await mkdir(work, { recursive: true });
@@ -40,11 +41,11 @@ async function prepareSocialImages(posts, output) {
   const props = await readFile(join(websiteRoot, "node_modules/@astrojs/starlight/dist/style/props.css"), "utf8");
   const paint = await readFile(join(websiteRoot, "src/styles/illustrations.css"), "utf8");
   const logo = await readFile(join(repositoryRoot, "assets/brand/tabgrad-logo.svg"), "utf8");
-  const art = await loadIllustration("browser");
   const assets = { styles: props + tokens + paint, logo };
   const cards = [
-    { id: "tabgrad", title: "PyTorch code in your browser.", description: "Nothing to install.", label: "", art },
-    ...posts.map(post => ({ ...post, id: `article-${post.id}`, label: "Blog", art })),
+    { id: "tabgrad", title: "PyTorch code in your browser.", description: "Nothing to install.", label: "", illustration: "first-gradient" },
+    ...sectionCards.values(),
+    ...posts.map(post => ({ ...post, id: `article-${post.id}`, label: "Blog" })),
   ];
   let previous = {};
   try { previous = JSON.parse(await readFile(join(work, "cache.json"), "utf8")); } catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -53,7 +54,7 @@ async function prepareSocialImages(posts, output) {
   let browser;
   try {
     for (const card of cards) {
-      const html = socialMarkup(card, assets);
+      const html = socialMarkup({ ...card, art: await loadIllustration(card.illustration) }, assets);
       const key = sha256(html + renderer.version + process.platform + process.arch);
       const file = join(output, `${card.id}.png`);
       try {
@@ -93,6 +94,10 @@ function collectMetadata(node, values) {
     const attrs = Object.fromEntries(node.attrs.map(attribute => [attribute.name, attribute.value]));
     if (attrs.property) values.set(attrs.property, attrs.content);
   }
+  if (node.tagName === "article") {
+    const cover = node.attrs.find(attribute => attribute.name === "data-cover");
+    if (cover) values.set("cover", cover.value);
+  }
   for (const child of node.childNodes ?? []) collectMetadata(child, values);
 }
 
@@ -106,7 +111,7 @@ export async function prepareOutputSocialImages(root) {
     collectMetadata(parse(await readFile(join(root, post.route, "index.html"), "utf8")), metadata);
     const title = metadata.get("og:title"), description = metadata.get("og:description");
     if (!title || !description) throw new Error(`Missing native article metadata: ${post.id}`);
-    cards.push({ id: post.id, title, description });
+    cards.push({ id: post.id, title, description, illustration: metadata.get("cover") ?? "browser" });
   }
   await prepareSocialImages(cards, join(root, "social"));
 }
