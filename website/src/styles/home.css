@@ -131,8 +131,9 @@
 @container demo-footer (width < 22rem) {
   [data-open-playground] span { display: none; }
 }
-@container demo-footer (width < 16rem) {
+@container demo-footer (width < 17rem) {
   .demo-info > summary { gap: var(--tg-space-1); }
+  .gradient-options label { flex-direction: column; }
 }
 .compact-runner .run-details { flex-basis: 100%; margin-block: var(--tg-space-2); }
 .compact-runner .demo-info { min-width: 0; font-size: var(--tg-text-interface); color: var(--muted); }
@@ -141,7 +142,7 @@
 .demo-info:has(.gradient-plot:not([hidden])) > summary span:first-child { display: none; }
 .demo-info:has(.gradient-plot:not([hidden])) > summary { color: var(--accent-text); }
 .gradient-plot { margin: var(--tg-space-2) 0 var(--tg-space-4); padding: 0; min-width: 0; border: 0; color: var(--ink); }
-.gradient-plot legend { padding: 0; color: var(--muted); line-height: 1.5; }
+.gradient-plot legend { padding: 0; color: var(--muted); line-height: 1.5; text-wrap: balance; }
 .gradient-chart { position: relative; max-width: 22rem; margin: var(--tg-space-3) auto; }
 .gradient-chart svg { width: 100%; display: block; }
 .gradient-chart text { font: 15px var(--tg-font-mono); fill: var(--muted); }

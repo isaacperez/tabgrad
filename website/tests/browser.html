@@ -2127,9 +2127,15 @@ async function checkInteractive() {
         const playground = document.querySelector('[data-open-playground]').getBoundingClientRect();
         assert(label.right < playground.left && Math.abs(label.top - playground.top) < 1,
           'the graph and Playground share a single row even at 320px');
+        details.open = true;
+        const [left, right] = plot.querySelectorAll('.gradient-options label');
+        for (const field of ['span', 'strong']) {
+          const first = left.querySelector(field).getBoundingClientRect();
+          const second = right.querySelector(field).getBoundingClientRect();
+          assert(Math.abs(first.top - second.top) < 1, 'both inputs and their slopes align on narrow screens');
+        }
         frame.style.width = previousWidth;
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        details.open = true;
         assert(!details.querySelector('.resource-details').open && !details.querySelector('.resource-strip').checkVisibility(),
           'technical readings stay folded while exploring the graph');
         const marked = selector => [...document.querySelectorAll(selector)].filter(element =>
