@@ -371,8 +371,8 @@ The original-example link, a direct visit to `#original-example` and history
 navigation to that fragment all open and focus the explanation. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
-Home draws the decorative mesh at build time and reuses its geometry behind the
-closing actions. On success a point travels down the ridge once as the output
+Home draws the decorative mesh at build time, only behind the introduction
+and live example. On success a point travels down the ridge once as the output
 appears. This is decoration, independent of the program and its measurements.
 While editing, the compact editor accents the numbered line at the caret,
 including soft wraps, and clears the accent for a selection or on blur.
@@ -386,6 +386,9 @@ without displacing the editor. Warnings and error messages stay visible
 when Details is closed.
 Both editors keep a focusable line for the console even when a program prints
 nothing. The empty-state label is presentation only and leaves stdout intact.
+On narrow Playground screens the initial hint and Explore action share a
+wrapping row. Running, stopping or reporting an error restores the full
+output area without moving it away from the editor.
 Result and measurement controls stay available when resizing or moving focus.
 The device and its state share one reading. Summary rows become columns
 only when the summary itself has enough width; the viewport alone cannot
@@ -460,6 +463,9 @@ Layout wraps labels and diagram terms rather than scaling text down on mobile.
 The Playground output shortcut opens the disclosure and focuses its summary.
 Selecting a result highlights the corresponding input values and displays
 the calculation without starting the runtime or changing the console.
+The first gradient also outlines the matching forward square with a dashed
+border. Only the original input contributes to the displayed derivative.
+In a matrix product the highlighted row and column meet at the selected result.
 The shortcut and calculation cells become available when their actions are
 connected. The native disclosure and the original values remain readable
 while scripts load. On narrow screens the selector identifies the current
@@ -503,8 +509,12 @@ of shrinking their labels to fit a phone. The build reads each viewBox and write
 image dimensions into only the diagram HTML it owns. A named, focusable viewport
 contains horizontal scrolling; captions, full-size links and original Mermaid
 source stay outside that viewport. The build gives technical identifiers
-room in both flowcharts and state diagrams. Renderer settings participate
-in the asset key. Dark mode adapts the same neutral SVG.
+room in both flowcharts and state diagrams. The renderer lays out flat
+left-to-right flows vertically to make the sequence easier to follow in
+narrow reading columns. Grouped flows retain their authored directions.
+The source disclosure always preserves the original Mermaid text. Layout
+and renderer settings participate in the asset key. Dark mode adapts the
+same SVG.
 The native Fit to width checkbox offers a reversible overview without a
 client-side renderer. With scripting, the generated width and viewport
 size determine whether the control is useful. Fitting a wide diagram removes

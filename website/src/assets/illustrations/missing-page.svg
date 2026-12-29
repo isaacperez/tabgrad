@@ -14,7 +14,10 @@
       <rect x="108" y="61" width="22" height="33" rx="11"/>
     </g>
     <path d="M65 112h105" stroke-width="1.5" class="art-rule"/>
-    <path d="M66 107q15 11 36 2t37-1q12 4 28-8" stroke-width="2" class="art-muted"/>
+    <path d="M66 106Q86 122 107 109M124 104Q143 120 167 100" stroke-width="2" class="art-spark"/>
+    <g class="art-accent art-panel" stroke-width="1.5">
+      <circle cx="107" cy="109" r="2.8"/><circle cx="124" cy="104" r="2.8"/>
+    </g>
   </g>
   <g class="art-shadow">
     <path d="m210 111 19 19" class="art-rim" stroke-width="12"/>

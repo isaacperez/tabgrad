@@ -1,15 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="The Python browser example uses two files in the same folder">
-  <path class="art-guides" d="M2 37H258M2 122H258M44 5V149M216 5V149"/>
-  <path class="art-side" d="M31 55V35q0-9 10-9h45l13 12h120q10 0 10 10v72H31Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 300 154" role="img" aria-label="Both examples use index.html. Python also uses python-worker.js in the same folder.">
+  <path class="art-guides" d="M4 35H296M4 126H296M28 5V149M272 5V149"/>
+  <path class="art-side" d="M19 54V28q0-9 10-9h72l14 13h152q12 0 12 12v72H19Z"/>
   <g class="art-shadow">
-    <rect x="26" y="47" width="208" height="87" rx="13" class="art-panel art-outline"/>
-    <path d="M43 63V112H53M43 77H53" class="art-rim" stroke-width="1.4"/>
-    <path class="art-faint art-accent" stroke-width="1.2" d="M57 67H66L72 73V86H57ZM66 67V73H72M57 101H66L72 107V120H57ZM66 101V107H72"/>
-    <g class="art-ink" font-size="13.5" font-weight="600" font-family="monospace">
-      <text x="82" y="81">index.html</text>
-      <text x="82" y="115">python-worker.js</text>
+    <rect x="14" y="41" width="272" height="96" rx="12" class="art-panel art-outline"/>
+    <path class="art-rule" d="M15 89H285"/>
+    <path class="art-faint art-accent" stroke-width="1.4" d="M30 54H41L47 60V76H30ZM41 54V60H47M30 102H41L47 108V124H30ZM41 102V108H47"/>
+    <path class="art-accent" d="M34 66h9m-9 4h6m-6 44h9m-9 4h6"/>
+    <g class="art-ink" font-size="15" font-weight="600" font-family="monospace">
+      <text x="57" y="70">index.html</text>
+      <text x="57" y="118">python-worker.js</text>
+    </g>
+    <rect x="188" y="53" width="84" height="24" rx="6" class="art-faint"/>
+    <rect x="211" y="101" width="61" height="24" rx="6" class="art-faint"/>
+    <g class="art-ink" font-size="12" font-weight="600" text-anchor="middle">
+      <text x="230" y="69">JS + Python</text>
+      <text x="241.5" y="117">Python</text>
     </g>
   </g>
-  <path class="art-accent" d="M196 17v12M190 23h12" stroke-width="2"/>
-  <circle cx="181" cy="14" r="2" class="art-side"/>
+  <path class="art-accent" d="M240 10v12M234 16h12" stroke-width="2"/>
 </svg>

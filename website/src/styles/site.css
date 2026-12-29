@@ -136,7 +136,7 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .text-link { font-size: var(--sl-text-base); font-weight: 600; }
 .next-section { padding: var(--tg-space-8) 0; border-top: 1px solid var(--line); }
 .build-next { display: flex; justify-content: space-between; align-items: center; gap: var(--tg-space-8); }
-.next-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tg-space-4); flex-shrink: 0; min-width: 0; max-width: 100%; }
+.next-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tg-space-1); flex-shrink: 0; min-width: 0; max-width: 100%; }
 .page-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); padding: var(--tg-space-8) 0 var(--tg-space-12); align-items: start; }
 .page-intro h1 { overflow-wrap: anywhere; text-wrap: balance; }
 .page-intro-story { display: contents; }
@@ -179,7 +179,11 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 }
 
 @media (width < 48rem) {
+  .illustrated-intro { gap: var(--tg-space-4); padding-block: var(--tg-space-4) var(--tg-space-6); }
+  .illustrated-intro .page-intro-copy { margin-top: var(--tg-space-4); }
+  .illustrated-intro .page-intro-art:has(> .illustration) { max-width: min(68%, var(--tg-art-support-size)); }
   .illustrated-intro .project-actions .button { flex-grow: 1; }
+  .build-next { gap: var(--tg-space-4); padding-block: var(--tg-space-6); }
 }
 @media (48rem <= width < 70rem) {
   .illustrated-intro .page-intro-story { text-align: center; }
@@ -219,6 +223,8 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 
 /* Shared interaction states: components choose a link role, not a new hover. */
 .marketing a.text-link, .marketing :is(.section-body > p, .license-content > p, .support-records) a { color: var(--accent-text); }
+.marketing a.text-link:not(:hover, :focus-visible) { text-decoration-line: none; }
+.marketing a.text-link:is(:hover, :focus-visible) { color: var(--ink); }
 :is(.tabgrad-header, .tabgrad-footer, .sl-markdown-content, site-search) a:not(:where(.button, .link-card)),
 #starlight__sidebar a,
 .tabgrad-header-actions button[data-open-modal] > span,

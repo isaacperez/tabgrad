@@ -11,8 +11,6 @@
 .hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .16; mask-image: linear-gradient(115deg, transparent 39%, black 94%); }
 .hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(100%, 38rem); mask-image: linear-gradient(transparent, black 52% 91%, transparent); }
 .descent-point { opacity: 0; stroke-width: 10; }
-.build-next { position: relative; isolation: isolate; }
-.closing-mesh { position: absolute; z-index: -1; inset-inline: 0; bottom: calc(-1 * var(--tg-space-12)); width: 100%; height: 10rem; pointer-events: none; color: var(--violet); opacity: .8; mask-image: radial-gradient(ellipse 53% 64% at 60% 100%, black 28%, transparent); }
 .hero-features { grid-column: 1 / -1; display: grid; gap: var(--tg-space-6); border-block: 1px solid var(--line); margin: var(--tg-space-12) 0 0; padding: var(--tg-space-8) 0; list-style: none; }
 .hero-features li { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--tg-space-1) var(--tg-space-4); align-content: start; }
 .hero-features svg { grid-row: span 2; align-self: center; width: 100%; color: var(--violet); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -156,7 +154,6 @@
   .hero-description { font-size: var(--sl-text-lg); line-height: 1.45; }
   .hero-actions { width: 100%; }
   .hero-mesh svg { width: 180%; height: 7rem; }
-  .closing-mesh { height: 7rem; }
 }
 @media (min-width: 48rem) {
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }

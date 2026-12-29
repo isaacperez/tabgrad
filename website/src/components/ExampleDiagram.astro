@@ -41,7 +41,9 @@ function calculation(row: number, col: number) {
             ? <button type="button" disabled aria-label={`${functional ? (i === 0 ? "dx" : "dy") : term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
                 aria-pressed={i === 0 && j === 0 ? "true" : "false"} data-calculation={calculation(i, j)}
                 data-pair={operands(i, j).join(" ")}>{n}</button>
-            : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === initial[index] || undefined}>{n}</span>)}
+            : id === "first-gradient" && index === 1
+              ? <span data-square={j} data-related={j === initial[0] || undefined}>{n}</span>
+              : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === initial[index] || undefined}>{n}</span>)}
         </span>)}
       </dd>
     </div>)}

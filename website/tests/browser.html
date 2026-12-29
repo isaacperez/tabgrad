@@ -1128,7 +1128,14 @@ async function checkCompactExampleChooser(frame) {
   assert(!document.querySelector('[data-example-title]').getClientRects().length, 'The mobile selector does not repeat the title');
   const edit = document.querySelector('.edit-jump');
   assert(edit.getBoundingClientRect().height >= 44 && edit.hash === '#' + source.id, 'The compact edit action points to the editable program');
-  assert(frame.contentWindow.getComputedStyle(document.querySelector('.run-output'), '::before').content.includes('Run the code to see the result here.'), 'the initial output explains how to get a result');
+  const idle = document.querySelector('.runner-result');
+  const prompt = idle.querySelector('.run-output').getBoundingClientRect();
+  const explore = idle.querySelector('[data-explore-example]').getBoundingClientRect();
+  assert(prompt.height > 0 && explore.height >= 44 && prompt.top >= explore.top && prompt.bottom <= explore.bottom
+    && prompt.right < explore.left,
+    'the empty mobile result uses a single action row');
+  assert(frame.contentWindow.getComputedStyle(document.querySelector('.run-output'), '::before').content.includes('Run to see output.'),
+    'the idle console tells the visitor how to get a result');
   source.value += '\n# Keep this draft';
   source.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
   const draft = source.value;
@@ -1622,6 +1629,12 @@ async function checkInteractive() {
       const [a, b] = example.diagram.terms.map(term => term.value);
       const index = [...cells].indexOf(cell);
       const col = index % 2;
+      if (example.id === 'first-gradient') {
+        const squares = diagram.querySelectorAll('dd')[1];
+        const related = squares.querySelectorAll('[data-related]');
+        assert(related.length === 1 && Number(related[0].textContent) === a[0][col] ** 2,
+          'the square follows the selected input without being presented as a gradient operand');
+      }
       const expected = matrix ? [a[Math.floor(index / 2)], b.map(row => row[col])]
         : [[a[0][col]], [b[0][col]]];
       if (example.id === 'weighted-sum') expected[0] = [];
@@ -1929,9 +1942,8 @@ async function checkInteractive() {
       const hero = document.querySelector('.hero-copy');
       assert(hero.querySelector('h1').innerText === 'PyTorch code\nin your browser.' && hero.querySelector('.hero-description').textContent === 'Run Python or JavaScript on your device with CPU or WebGPU. Nothing to install.', 'Home presents the accepted browser and no-install promise');
       assert(document.querySelectorAll('.hero-features li svg').length === 3 && document.querySelector('.hero-mesh[aria-hidden="true"]'), 'Home illustrates the three capabilities and keeps the mesh decorative');
-      const closingSurface = document.querySelector('.next-section svg[aria-hidden="true"] use');
-      assert(closingSurface && document.querySelector('.hero-mesh').querySelector(closingSurface.getAttribute('href')),
-        'the closing illustration reuses the opening surface');
+      assert(!document.querySelector('.next-section svg'),
+        'the surface is confined to the opening, clear of the closing links and copy');
       assert(document.querySelector('.build-next .button.primary').getAttribute('href') === '/start/', 'the closing integration action opens the shared JavaScript/Python choice');
       const scope = hero.querySelector('.hero-scope');
       assert(scope.children.length === 1 && scope.textContent === scope.querySelector('a[href="/versions/"]').textContent && !hero.querySelector('.project-facts'), 'hero keeps one compact compatibility link without a source/license block');
@@ -2178,8 +2190,8 @@ async function checkInteractive() {
           assert(cpu.bottom > run.top && cpu.top < run.bottom, 'mobile Playground keeps the device and primary action on one row');
           const input = document.querySelector('.run-editor');
           const line = parseFloat(frame.contentWindow.getComputedStyle(input).lineHeight);
-          if (width === 390) assert(input.getBoundingClientRect().top + frame.contentWindow.scrollY + 5 * line <= 844,
-            'the mobile Playground shows the first five lines without scrolling');
+          if (width === 390) assert(input.getBoundingClientRect().top + frame.contentWindow.scrollY + 8 * line <= 844,
+            'the mobile Playground shows at least eight lines without scrolling');
         }
         const compact = frame.contentWindow.getComputedStyle(summary).display !== 'none';
         if (compact) {
@@ -2414,6 +2426,10 @@ async function checkInteractive() {
           assert(!height || height >= 44, `visible documentation groups retain a comfortable target at ${width}px`);
         }
         const routes = document.querySelectorAll('.docs-route');
+        for (const item of routes[0].querySelectorAll('li')) {
+          assert(item.querySelectorAll('a').length === 1 && item.textContent.trim() === item.querySelector('a').textContent.trim(),
+            'each setup link stands alone without orphan punctuation');
+        }
         assert(routes.length === 4, 'documentation presents the four reader paths');
         assert(routes[0].querySelector('ul a').getAttribute('href') === '/start/', 'documentation integration begins with the JavaScript and Python file choices');
         for (const href of ['/start/', '/docs/reference/browser-package/', '/docs/reference/python-host/']) assert(findDocumentationLink(document.querySelector('#starlight__sidebar'), href), `documentation navigation offers setup: ${href}`);

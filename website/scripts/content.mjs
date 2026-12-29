@@ -104,7 +104,7 @@ function rewriteLink(target, source, documents, revision, inventory) {
  * @param {Map} documents
  * @param {string} revision
  * @param {{diagramKey?:string,repositoryPaths?:Set<string>,repositoryDirectories?:Set<string>,operationCompatibility?:string}} options
- * @returns {{render:(sizes?:Map<string,{width:number,height:number}>)=>string, diagrams:{id:string, definition:string, label:string}[]}}
+ * @returns {{render:(sizes?:Map<string,{width:number,height:number}>)=>string, diagrams:{id:string, definition:string, layout:string, label:string}[]}}
  */
 export function adaptDocument(entry, documents, revision, options = {}) {
   const metadata = documents.get(entry.source);
@@ -135,9 +135,13 @@ export function adaptDocument(entry, documents, revision, options = {}) {
     }
     if (node.type === "code" && node.lang === "mermaid") {
       const definition = node.value;
-      const id = sha256(definition + (options.diagramKey ?? ""));
+      // Flat flows can follow the reading direction down the page. Grouped
+      // flows have authored lanes whose directions must stay together.
+      const layout = /^\s*subgraph\b/m.test(definition) ? definition
+        : definition.replace(/^(flowchart|graph)\s+LR\b/, "$1 TB");
+      const id = sha256(layout + (options.diagramKey ?? ""));
       const label = `${metadata.title}: ${heading}`;
-      diagrams.push({ id, definition, label });
+      diagrams.push({ id, definition, layout, label });
       // Keep the raw HTML block intact when Markdown is parsed again. Literal
       // blank lines can end it and turn its closing tags into a code block.
       const sourceHtml = escapeHtml(definition).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");

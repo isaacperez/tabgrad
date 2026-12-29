@@ -55,6 +55,9 @@ const captureDraft = `
     for (const cell of cells) cell.addEventListener("click", () => {
       for (const other of cells) other.setAttribute("aria-pressed", String(other === cell));
       const pair = cell.dataset.pair!.split(" ");
+      // The forward square belongs to this input but isn't an operand of 2x.
+      for (const square of diagram.querySelectorAll<HTMLElement>("[data-square]"))
+        square.toggleAttribute("data-related", square.dataset.square === pair[0]);
       diagram.querySelectorAll("dd").forEach((term, index) => {
         for (const value of term.querySelectorAll<HTMLElement>("[data-operand]"))
           value.toggleAttribute("data-highlight", value.dataset.operand === pair[index]);

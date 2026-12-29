@@ -95,6 +95,17 @@ try {
   await until(() => frame.contentWindow.innerWidth === 1280, 'Wider document did not lay out');
   wrap().click();
   assert(!wrap(), 'Returning to lines that now fit removes the control');
+  frame.src = '/docs/architecture/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/'
+    && frame.contentDocument?.readyState === 'complete', 'Architecture overview did not load');
+  const overview = frame.contentDocument.querySelector('.diagram-viewport');
+  for (const width of [1280, 390, 320]) {
+    frame.style.width = width + 'px';
+    await until(() => frame.contentWindow.innerWidth === width, 'Overview viewport did not resize');
+    assert(overview.scrollWidth === overview.clientWidth && overview.querySelector('img').width === Number(overview.querySelector('img').getAttribute('width')),
+      'The architecture overview fits without zoom or horizontal panning at ' + width);
+  }
+  frame.style.width = '1280px';
   frame.src = '/docs/architecture/webassembly-cpu-backend/';
   await until(() => frame.contentWindow.location.pathname === '/docs/architecture/webassembly-cpu-backend/'
     && frame.contentDocument?.readyState === 'complete', 'Technical diagrams did not load');

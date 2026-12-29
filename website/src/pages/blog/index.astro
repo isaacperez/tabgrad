@@ -36,11 +36,12 @@ const description = "Notes on Tabgrad and working with AI in the browser.";
   .post-card { display: grid; gap: var(--tg-space-4); }
   .post-card-copy { min-width: 0; }
   .post-card-action { align-self: start; justify-self: start; color: var(--accent-text); }
-  .post-card-copy h2 { text-wrap: balance; }
+  .post-card-copy h2 { font-size: var(--sl-text-4xl); line-height: 1.15; text-wrap: balance; }
   .post-card-copy p { text-wrap: pretty; }
   .post-card-art { width: 100%; max-width: var(--tg-art-scene-size); align-self: center; justify-self: center; }
   @media (width < 48rem) {
-    .post-card-art { max-width: var(--tg-art-support-size); }
+    .post-card-art { max-width: min(80%, var(--tg-art-support-size)); }
+    .post-card-copy h2 { font-size: var(--sl-text-3xl); }
     .post-card-action { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
   }
   @media (min-width: 48rem) {

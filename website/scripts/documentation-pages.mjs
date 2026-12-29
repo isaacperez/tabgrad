@@ -50,7 +50,8 @@ Load the matching files, connect Python when needed and run a calculation in you
 ${current ? '- **[Get started →](/start/)**' : ''}
 ${overviewLink(index, "docs/reference/browser-package.md", "JavaScript setup")}
 ${overviewLink(index, "docs/reference/python-host.md", "Python setup")}
-${index.has("docs/reference/webgpu-runtime.md") && index.has("docs/reference/python-host.md") ? `- GPU: [JavaScript setup](${index.get("docs/reference/webgpu-runtime.md").route}) · [Python setup](${index.get("docs/reference/python-host.md").route}#acquire-a-managed-gpu-connection)` : ''}
+${index.has("docs/reference/webgpu-runtime.md") && index.has("docs/reference/python-host.md") ? `- [JavaScript with WebGPU](${index.get("docs/reference/webgpu-runtime.md").route})
+- [Python with WebGPU](${index.get("docs/reference/python-host.md").route}#acquire-a-managed-gpu-connection)` : ''}
 
 </section>
 <section class="docs-route">

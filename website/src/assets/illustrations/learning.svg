@@ -1,11 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="56 16 368 248" role="img" aria-label="An open documentation guide with a page bookmark and code brackets">
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="56 16 368 248" role="img" aria-label="An open guide to tensors and gradients">
   <g class="art-shadow">
     <path class="art-side" d="M80 68Q158 44 240 88Q322 44 400 68V226Q320 206 240 246Q160 206 80 226Z"/>
     <path class="art-panel art-outline" d="M92 48Q164 30 240 74Q316 30 388 48V208Q316 188 240 226Q164 188 92 208Z"/>
     <path class="art-line" d="M240 74V226"/>
     <path class="art-arrow" d="M120 90H172"/>
-    <path class="art-detail" d="M120 116H202M120 134H190M120 160H202M120 178H180"/>
+    <rect x="120" y="108" width="84" height="56" rx="5" class="art-faint art-outline"/>
+    <rect x="150" y="110" width="24" height="24" rx="3" class="art-primary"/>
+    <path class="art-detail" d="M148 108V164M176 108V164M120 136H204M120 183H184"/>
     <path class="art-primary" d="M320 44Q332 42 344 43V104L332 96L320 104Z"/>
-    <path class="art-arrow" d="M296 130L276 150L296 170M336 130L356 150L336 170"/>
+    <path class="art-line" d="M268 181H364M316 126V188"/>
+    <path class="art-arrow" d="M272 121Q316 241 360 121"/>
+    <circle class="art-primary" cx="342" cy="160" r="7"/>
   </g>
 </svg>

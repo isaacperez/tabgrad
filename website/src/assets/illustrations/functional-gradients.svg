@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 480 280" role="img" aria-label="One calculation returns separate gradients for x and y">
   <path class="art-detail" d="M147 87H188Q208 87 222 108L243 140M147 193H188Q208 193 222 172L243 140"/>
-  <path class="art-soft" d="M243 100L283 140L243 180L203 140Z"/>
+  <path class="art-soft art-outline" d="M243 100L283 140L243 180L203 140Z"/>
+  <circle class="art-primary" cx="243" cy="140" r="10"/>
   <path class="art-arrow" d="M293 140H338M322 124L338 140L322 156"/>
   <g class="art-faint">
     <rect x="55" y="45" width="108" height="84" rx="24"/>
@@ -11,6 +12,8 @@
   </g>
   <path class="art-return" pathLength="1" d="M408 89V50Q408 18 376 18H48Q16 18 16 50V87H40M26 73L40 87L26 101"/>
   <path class="art-return" pathLength="1" d="M408 191V230Q408 262 376 262H48Q16 262 16 230V193H40M26 179L40 193L26 207"/>
-  <rect x="356" y="91" width="104" height="98" rx="28" class="art-primary"/>
-  <path class="art-code-light" d="M428 118H389L410 140L389 162H428"/>
+  <g class="art-result">
+    <rect x="356" y="91" width="104" height="98" rx="24" class="art-primary"/>
+    <path d="M428 118H389L410 140L389 162H428" stroke="white" stroke-width="8"/>
+  </g>
 </svg>

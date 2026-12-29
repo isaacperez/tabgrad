@@ -27,7 +27,8 @@
 .integration-entries > div { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; gap: var(--tg-space-1); padding: var(--tg-space-3); border: 1px solid var(--tg-art-line); border-radius: var(--tg-radius-lg); background: var(--tg-art-panel); text-align: center; }
 .integration-entries strong { color: var(--ink); font-size: var(--sl-text-base); }
 .integration-entries span { color: var(--muted); font-size: var(--tg-text-interface); }
-.integration-runtime { width: max-content; max-width: 100%; margin: auto; padding: var(--tg-space-3) var(--tg-space-6); border-radius: var(--tg-radius-lg); background: var(--tg-code-bg); color: var(--tg-code-text); text-align: center; font-weight: 600; }
+.integration-runtime { display: flex; align-items: center; gap: var(--tg-space-2); width: max-content; max-width: 100%; margin: auto; padding: var(--tg-space-3) var(--tg-space-6); border-radius: var(--tg-radius-md); background: var(--tg-code-bg); color: var(--tg-code-text); font-weight: 600; }
+.integration-runtime svg { color: var(--tg-code-keyword); }
 .map-connector { position: relative; width: 100%; height: var(--tg-space-6); color: var(--tg-art-primary); }
 /* Quarter positions are the centres of the two grid columns, including their gap.
    Native borders keep the same weight and corner radius at every viewport. */

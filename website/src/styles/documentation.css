@@ -21,7 +21,7 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .docs-overview .docs-lead { color: var(--muted); margin-block: var(--tg-space-4) var(--tg-space-3); }
 .docs-overview-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); align-items: center; margin-bottom: var(--tg-space-8); }
 .docs-overview-intro > div { min-width: 0; }
-.docs-overview-art { width: 100%; max-width: var(--tg-art-support-size); min-width: 0; justify-self: center; }
+.docs-overview-art { width: 100%; max-width: var(--tg-art-symbol-size); min-width: 0; justify-self: center; }
 .docs-paths { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); }
 .docs-overview a { color: var(--accent-text); }
 .docs-route { min-width: 0; padding: clamp(var(--tg-space-4), 3cqi, var(--tg-space-6)); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); }
@@ -30,10 +30,18 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .docs-route > p { color: var(--muted); margin: 0 0 var(--tg-space-4); text-wrap: pretty; }
 .docs-route ul { display: grid; align-content: start; list-style: none; padding: 0; margin: 0; font-size: var(--tg-text-interface); }
 .docs-route li a { display: flex; align-items: center; min-height: var(--tg-control-size); }
+.docs-route:first-child ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); column-gap: var(--tg-space-2); }
+.docs-route li:has(> strong) { grid-column: 1 / -1; }
+.docs-route li a:is(:hover, :focus-visible) { color: var(--ink); }
 .docs-source { border-top: 1px solid var(--line); margin-top: var(--tg-space-12); padding-top: var(--tg-space-6); font-size: var(--tg-text-interface); color: var(--muted); }
 .docs-source h2 { font-size: var(--sl-text-lg); }
 @container docs-overview (min-width: 26rem) {
   .docs-overview-intro { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .docs-overview-art { max-width: var(--tg-art-support-size); }
+}
+@container docs-overview (width < 26rem) {
+  .docs-overview-intro { gap: var(--tg-space-2); margin-bottom: var(--tg-space-4); }
+  .docs-overview-intro p:last-child { margin-bottom: 0; }
 }
 /* Two reading cards and their shared gap. */
 @container docs-overview (min-width: 33rem) {
@@ -44,10 +52,10 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 
 .docs-route:first-child { border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); background: color-mix(in srgb, var(--tint) 40%, var(--surface)); }
 .sl-markdown-content .documentation-diagram { background: var(--surface); border: 1px solid var(--line); border-radius: var(--tg-radius-md); }
-.documentation-diagram figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--tg-space-4); padding: var(--tg-space-3) var(--tg-space-4); font-size: var(--sl-text-sm); }
+.documentation-diagram figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-2) var(--tg-space-4); padding: var(--tg-space-3) var(--tg-space-4); font-size: var(--sl-text-sm); border-bottom: 1px solid var(--line); }
 .documentation-diagram figcaption strong { flex-basis: 100%; color: var(--ink); overflow-wrap: anywhere; }
 .documentation-diagram figcaption > :is(label, a, button) { display: inline-flex; align-items: center; min-height: var(--tg-control-size); gap: var(--tg-space-2); color: var(--accent-text); cursor: pointer; margin: 0; }
-.diagram-expand { background: none; border: 0; padding: 0; font: inherit; font-weight: 550; }
+.diagram-expand { background: var(--tint); border: 0; border-radius: var(--tg-radius-md); padding: 0 var(--tg-space-3); font: inherit; font-weight: 550; }
 .diagram-expand:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: var(--tg-link-underline-offset); }
 .diagram-reader { width: min(96vw, 100rem); height: 94dvh; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); color: var(--ink); }
 .diagram-reader[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
@@ -58,13 +66,15 @@ body:has(.diagram-reader[open]) { overflow: hidden; }
 .diagram-reader span { min-width: 5ch; font-variant-numeric: tabular-nums; }
 .diagram-reader button { min-height: var(--tg-control-size); padding-inline: var(--tg-space-3); font: inherit; font-weight: 550; border: 1px solid var(--line); border-radius: var(--tg-radius-md); color: var(--accent-text); background: var(--paper); cursor: pointer; }
 .diagram-reader button:hover { border-color: var(--violet); }
-.diagram-pan { position: relative; display: flex; overflow: auto; overscroll-behavior: contain; background: white; }
+.diagram-pan { position: relative; display: flex; overflow: auto; overscroll-behavior: contain; }
+.diagram-pan, .documentation-diagram .diagram-viewport { isolation: isolate; background: radial-gradient(#ece9fd .8px, transparent 1px) center / 18px 18px, white; }
+:is(.diagram-pan, .diagram-viewport) img { mix-blend-mode: multiply; }
 .diagram-pan:focus-visible { outline: var(--tg-focus-width) solid var(--violet); outline-offset: var(--sl-outline-offset-inside); }
 .diagram-pan img { flex: none; max-width: none; height: auto; margin: auto; }
 .documentation-diagram input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--accent-text); }
 .documentation-diagram .diagram-hint { color: var(--muted); margin: 0; }
-.documentation-diagram .diagram-viewport { max-width: 100%; overflow-x: auto; margin: 0; padding-block: var(--tg-space-3); background: white; border-radius: 0 0 var(--tg-radius-md) var(--tg-radius-md); }
-/* Mermaid's neutral palette can follow the page without a second SVG download. */
+.documentation-diagram .diagram-viewport { max-width: 100%; overflow-x: auto; margin: 0; padding-block: var(--tg-space-3); border-radius: 0 0 var(--tg-radius-md) var(--tg-radius-md); }
+/* Adapt the diagram and its backdrop together without a second SVG download. */
 :root[data-theme="dark"] :is(.diagram-viewport, .diagram-pan) { filter: invert(1) hue-rotate(180deg) contrast(.81); }
 .documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
 .documentation-diagram:has(input:checked):not(:has(.diagram-zoom)) img,

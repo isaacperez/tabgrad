@@ -46,19 +46,21 @@ const head = [
   .post-body :global(p) { line-height: 1.75; text-wrap: pretty; }
   .post-body :global(h2) { text-wrap: balance; }
   .post-body > :global(:first-child) { margin-top: 0; }
+  .post-body :global(.expressive-code:has(+ .gradient-example) pre) { border-end-start-radius: 0; border-end-end-radius: 0; }
   .post-body :global(.gradient-example) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--tg-space-3);
     padding: var(--tg-space-4);
-    margin: var(--tg-space-4) 0;
-    border: 1px solid var(--line);
-    border-radius: var(--tg-radius-md);
-    background: var(--surface);
+    margin: 0 0 var(--tg-space-4);
+    border: 1px solid var(--tg-code-border);
+    border-radius: 0 0 var(--tg-radius-lg) var(--tg-radius-lg);
+    background: var(--tg-code-panel-bg);
   }
-  .post-body :global(.gradient-example figcaption) { margin: 0 auto 0 0; color: var(--ink); }
-  .post-body :global(.gradient-example span) { border-radius: var(--tg-radius-sm); padding: var(--tg-space-2) var(--tg-space-3); font-family: var(--tg-font-mono); background: var(--tint); color: var(--accent-text); }
+  .post-body :global(.gradient-example figcaption) { margin: 0 auto 0 0; color: var(--tg-code-text); }
+  .post-body :global(.gradient-example span) { margin: 0; border-radius: var(--tg-radius-sm); padding: var(--tg-space-2) var(--tg-space-3); font-family: var(--tg-font-mono); background: var(--tg-code-bg); color: var(--tg-code-comment); }
+  .post-body :global(.gradient-example strong) { color: var(--tg-code-keyword); }
   @media (width < 32rem) {
     .post-body :global(.gradient-example) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .post-body :global(.gradient-example figcaption) { grid-column: 1 / -1; }

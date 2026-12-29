@@ -58,4 +58,4 @@
 .release-timeline .art-highlight { font: 600 14px var(--sl-font); }
 .version-section h2[id] { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .environment-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); }
-.environment-intro .illustration { width: clamp(6rem, 17vw, 11rem); }
+.environment-intro .illustration { width: min(42%, var(--tg-art-support-size)); }

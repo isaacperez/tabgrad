@@ -19,10 +19,15 @@ const execFileAsync = promisify(execFile);
 const generatedDocs = join(websiteRoot, "src/content/docs");
 const diagramDirectory = join(websiteRoot, "public/diagrams");
 const mermaidConfig = {
-  theme: "neutral", securityLevel: "strict", fontFamily: "Arial, sans-serif",
+  theme: "base", securityLevel: "strict", fontFamily: "Arial, sans-serif",
+  themeVariables: {
+    primaryColor: "#f5f3ff", primaryBorderColor: "#9b8cdf", primaryTextColor: "#211f36",
+    lineColor: "#694ee0", edgeLabelBackground: "#ffffff", clusterBkg: "#faf9ff",
+    clusterBorder: "#cfc8ee", secondaryColor: "#ebe7ff", tertiaryColor: "#ffffff",
+  },
   htmlLabels: false,
   // Keep technical identifiers together while still wrapping prose in long nodes.
-  flowchart: { wrappingWidth: 168 },
+  flowchart: { wrappingWidth: 168, rankSpacing: 36, nodeSpacing: 32, padding: 12 },
   state: { wrappingWidth: 168 },
 };
 
@@ -40,7 +45,7 @@ async function generatedFiles(root) {
   return result;
 }
 
-/** @param {Map<string, {id:string, definition:string}>} diagrams @param {string} rendererKey @returns {Promise<Map<string,{width:number,height:number}>>} */
+/** @param {Map<string, {id:string, layout:string}>} diagrams @param {string} rendererKey @returns {Promise<Map<string,{width:number,height:number}>>} */
 async function prepareDiagrams(diagrams, rendererKey) {
   await mkdir(diagramDirectory, { recursive: true });
   const missing = [];
@@ -53,7 +58,7 @@ async function prepareDiagrams(diagrams, rendererKey) {
     const work = join(websiteRoot, ".generated/mermaid");
     await rm(work, { recursive: true, force: true });
     await mkdir(work, { recursive: true });
-    await writeChanged(join(work, "input.md"), missing.map((diagram) => `\`\`\`mermaid\n${diagram.definition}\n\`\`\`\n`).join("\n"));
+    await writeChanged(join(work, "input.md"), missing.map((diagram) => `\`\`\`mermaid\n${diagram.layout}\n\`\`\`\n`).join("\n"));
     await writeChanged(join(work, "config.json"), JSON.stringify(mermaidConfig));
     await writeChanged(join(work, "browser.json"), JSON.stringify({ executablePath: await puppeteer.executablePath(), headless: true }));
     try {

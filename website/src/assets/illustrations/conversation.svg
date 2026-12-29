@@ -1,15 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="A conversation about code and a shared project">
-  <path class="art-guides" d="M22 84H458M22 214H458M98 37V254M392 22V256"/>
-  <path class="art-detail" d="M94 74h18m-9-9v18M389 215h14m-7-7v14"/>
-  <path class="art-soft" d="M64 128H264Q284 128 284 148V212Q284 232 264 232H148L112 256V232H64Q44 232 44 212V148Q44 128 64 128Z"/>
-  <path class="art-arrow" d="M88 164L72 180L88 196M120 164L136 180L120 196M110 160L98 200"/>
-  <path class="art-detail" d="M160 176H240M160 192H208"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 280 164" role="img" aria-label="Two collaborators reviewing a gradient calculation in a shared editor">
+  <path class="art-guides" d="M5 42H275M5 134H275M56 5V158M224 5V158"/>
   <g class="art-shadow">
-    <path class="art-panel art-outline" d="M196 32H420Q440 32 440 52V148Q440 168 420 168H372L336 196V168H196Q176 168 176 148V52Q176 32 196 32Z"/>
-    <circle class="art-soft" cx="218" cy="72" r="22"/>
-    <circle class="art-primary" cx="218" cy="65" r="7"/>
-    <path class="art-primary" d="M204 83a14 10 0 0 1 28 0 19 19 0 0 1-28 0Z"/>
-    <g class="art-primary"><circle cx="380" cy="72" r="4"/><circle cx="394" cy="72" r="4"/><circle cx="408" cy="72" r="4"/></g>
-    <path class="art-detail" d="M255 64H348M255 80H310M208 112H408M208 132H368"/>
+    <rect class="art-panel art-outline" x="30" y="16" width="210" height="128" rx="12"/>
+    <path d="M31 38H239" class="art-rule"/>
+    <circle class="art-primary" cx="44" cy="27" r="2.6"/>
+    <circle class="art-soft" cx="53" cy="27" r="2.6"/>
+    <circle class="art-soft" cx="62" cy="27" r="2.6"/>
+    <rect class="art-faint" x="101" y="24" width="68" height="6" rx="3"/>
+    <rect class="art-code" x="40" y="48" width="112" height="86" rx="6"/>
+    <rect class="art-soft" x="60" y="78" width="82" height="13" rx="2" opacity=".18"/>
+    <g stroke-width="3">
+      <path d="M52 60H73M66 74H89M98 85H126M52 110H82M93 121H113" class="art-lavender"/>
+      <path d="M80 60H97M95 74H107M66 85H91M66 96H82M89 110H130M52 121H86" class="art-light"/>
+    </g>
+    <path d="M162 68H230M162 88H230M162 108H230M176 52V127M196 52V127M216 52V127" class="art-guides"/>
+    <path d="M164 121H229M196 54V124" class="art-rule"/>
+    <path d="M164 57Q196 185 228 57" class="art-accent" stroke-width="2.4"/>
+    <circle cx="216" cy="96" r="4" class="art-primary"/>
+  </g>
+  <g class="art-shadow">
+    <path d="M95 85 75 78 79 74 66 61 71 56 84 69 88 65Z" class="art-primary art-light" stroke-width="1.5"/>
+    <path d="M220 100 243 108 237 113 249 125 244 130 232 118 227 124Z" class="art-code art-light" stroke-width="1.6"/>
+    <path d="M13 105h15m-7.5-7.5v15M250 35h9m-4.5-4.5v9" class="art-spark" stroke-width="1.8"/>
   </g>
 </svg>

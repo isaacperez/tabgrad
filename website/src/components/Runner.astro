@@ -48,7 +48,7 @@ const source = exampleSource(initial, "python", "cpu");
       </aside>
     </details>
     <div class="runner-introduction">
-      <h2 data-example-title>{initial.title}</h2>
+      <h2 class="sr-only" data-example-title>{initial.title}</h2>
       <p data-example-description><InlineText text={initial.description} /></p>
       <div class="example-tip">
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -134,8 +134,8 @@ const source = exampleSource(initial, "python", "cpu");
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
+          {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
         </div>
-        {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
       </div>
       {!compact && <RunnerInput {id} {source} />}
     </div>
