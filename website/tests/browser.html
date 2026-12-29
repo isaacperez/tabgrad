@@ -133,6 +133,22 @@ async function checkSponsorshipNavigation(frame) {
   }
   return observations;
 }
+function increaseTextSpacing(root) {
+  // WCAG 1.4.12 override conditions, not prescribed authored typography.
+  const saved = new Map([...root.querySelectorAll('*')].map((element) => [element, element.getAttribute('style')]));
+  for (const element of saved.keys()) {
+    element.style.setProperty('line-height', '1.5', 'important');
+    element.style.setProperty('letter-spacing', '0.12em', 'important');
+    element.style.setProperty('word-spacing', '0.16em', 'important');
+    if (element.tagName === 'P') element.style.setProperty('margin-bottom', '2em', 'important');
+  }
+  return () => {
+    for (const [element, style] of saved) {
+      if (style === null) element.removeAttribute('style'); else element.setAttribute('style', style);
+    }
+  };
+}
+const responsiveWidths = [320, 390, 640, 768, 799, 800, 801, 1119, 1120, 1121, 1280];
 function checkResourceStrip(document, context) {
   const runner = document.querySelector('[data-runner]');
   const details = runner.querySelector('.demo-info');
@@ -145,13 +161,21 @@ function checkResourceStrip(document, context) {
   const scale = document.defaultView.devicePixelRatio;
   const cells = [...document.querySelectorAll('.resource-strip > div')];
   assert(cells.length === 3, `the summary retains its three labelled observations: ${context}`);
+  const owner = document.querySelector('[data-run-summary]');
+  if (!details && runner.dataset.state === 'idle') {
+    assert(!owner.getClientRects().length, `idle Playground hides unmeasured resources: ${context}`);
+    return;
+  }
+  const disclosure = owner.querySelector('.resource-details');
+  assert(disclosure.querySelector('summary').getBoundingClientRect().height >= 44, `run details retain a touch target: ${context}`);
+  const showReadings = details && !disclosure.open;
+  if (showReadings) disclosure.open = true;
   const device = document.querySelector('[data-resource-device]');
   const state = document.querySelector('[data-resource-state]');
   assert(device.closest('dd').contains(state) && state.getBoundingClientRect().height > 0,
     `the device and its visible state form a single reading: ${context}`);
   const boxes = cells.map(cell => cell.getBoundingClientRect());
   const columns = boxes.every(box => paintedPixel(scale, box.top) === paintedPixel(scale, boxes[0].top));
-  const owner = document.querySelector('[data-run-summary]');
   const style = document.defaultView.getComputedStyle(owner);
   const availableWidth = owner.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
   const wide = availableWidth >= 50 * parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize);
@@ -168,6 +192,7 @@ function checkResourceStrip(document, context) {
     if (!columns) assert(paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().left) >= paintedPixel(scale, cell.querySelector('dt').getBoundingClientRect().right), `metric values remain beside their labels: ${context}`);
   }
   if (columns) assert(new Set(cells.map(cell => paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().top))).size === 1, `wide metric values align below wrapped labels: ${context}`);
+  if (showReadings) disclosure.open = false;
   if (collapsed) details.querySelector('summary').click();
 }
 function relativeLuminance(color) {
@@ -377,7 +402,8 @@ function checkResultPlacement(document, context) {
       continue;
     }
     assert(paintedPixel(scale, body.top) === paintedPixel(scale, toolbar.bottom), `the workspace follows its execution controls: ${context}`);
-    assert(Math.round(summary.top * scale) >= Math.round(body.bottom * scale), `real metrics follow the workspace without pushing output away: ${context}; ${JSON.stringify({ summary: summary.toJSON(), body: body.toJSON(), scale })}`);
+    if (runner.dataset.state === 'idle') assert(!summary.height, `no space for idle metrics: ${context}`);
+    else assert(Math.round(summary.top * scale) >= Math.round(body.bottom * scale), `real metrics follow the workspace without pushing output away: ${context}; ${JSON.stringify({ summary: summary.toJSON(), body: body.toJSON(), scale })}`);
     const console = runner.querySelector('.run-console').getBoundingClientRect();
     const editor = runner.querySelector('.run-editor').getBoundingClientRect();
     if (Math.round(result.top * scale) !== Math.round(input.top * scale)) {
@@ -529,6 +555,7 @@ async function checkCompactRunStates(frame, preset) {
   await checkCompactCopy(document);
   const positions = compactControlPositions(runner);
   const controlHeight = runner.querySelector('.run-controls').clientHeight;
+  const footerHeight = runner.querySelector('.runner-footer').clientHeight;
   const actions = runner.querySelector('.run-actions');
   const jump = runner.querySelector('[data-jump-run]');
   jump.focus();
@@ -585,6 +612,8 @@ async function checkCompactRunStates(frame, preset) {
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
     assert(runner.querySelector('[data-gradient-plot]')?.hidden === (scenario.state !== 'complete'),
       'only a successful original result can reveal its slopes');
+    if (scenario.state === 'complete') assert(runner.querySelector('.runner-footer').clientHeight === footerHeight,
+      'Offering the graph keeps the Playground link on the same row at 390px');
     const showMotion = scenario.state === 'complete' && document.defaultView.matchMedia('(prefers-reduced-motion: no-preference)').matches;
     for (const element of [document.querySelector('.descent-point'), output]) {
       const style = document.defaultView.getComputedStyle(element);
@@ -1677,6 +1706,8 @@ async function checkInteractive() {
   const run = page.querySelector("[data-run]");
   const output = page.querySelector(".run-output");
   const status = page.querySelector(".run-status");
+  assert(!status.textContent && !page.querySelector('[data-run-summary]').getClientRects().length,
+    'idle Playground leaves the prompt in the console without extra status or empty metrics');
   assert(page.querySelector('[data-resource-time]').textContent === 'Not started' && page.querySelector('[data-resource-memory]').textContent === 'No run yet', 'before execution the UI distinguishes an unrun program from an unavailable measurement');
   const examples = await (await fetch("/__examples.json")).json();
   const expectedSupport = await (await fetch('/__release-support.json')).json();
@@ -1781,9 +1812,16 @@ async function checkInteractive() {
   page.querySelector('[data-run-language="python"]').click();
   assert(await execute(blogExample.python) === '[-2.0, 4.0]', 'the exact Markdown article example executes through the released Python runtime');
   results.push({ name: 'introduction article Python example', passed: true });
-  for (const width of [320, 390, 1280]) {
+  for (const width of responsiveWidths) {
     frame.style.width = `${width}px`;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    checkResourceStrip(page, `completed Playground at ${width}px`);
+    checkResultPlacement(page, `completed Playground at ${width}px`);
+    if (width === 320 || width === 1280) {
+      const restoreSpacing = increaseTextSpacing(page.querySelector('[data-run-summary]'));
+      checkResourceStrip(page, `completed Playground at ${width}px with increased text spacing`);
+      restoreSpacing();
+    }
     const rows = [...page.querySelectorAll('.resource-details dl > div')].filter(row => !row.hidden);
     const valueLeft = rows[0].querySelector('dd').getBoundingClientRect().left;
     for (const row of rows) {
@@ -2082,7 +2120,20 @@ async function checkInteractive() {
         const plot = document.querySelector('[data-gradient-plot]');
         const details = plot.closest('details');
         assert(!plot.hidden && !details.open, 'the plot becomes available without moving the editor');
+        const previousWidth = frame.style.width;
+        frame.style.width = '320px';
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const label = details.querySelector('summary').getBoundingClientRect();
+        const playground = document.querySelector('[data-open-playground]').getBoundingClientRect();
+        assert(label.right < playground.left && Math.abs(label.top - playground.top) < 1,
+          'the graph and Playground share a single row even at 320px');
+        frame.style.width = previousWidth;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         details.open = true;
+        assert(!details.querySelector('.resource-details').open && !details.querySelector('.resource-strip').checkVisibility(),
+          'technical readings stay folded while exploring the graph');
+        const marked = selector => [...document.querySelectorAll(selector)].filter(element =>
+          frame.contentWindow.getComputedStyle(element).boxShadow !== 'none');
         const choices = plot.querySelectorAll('input[type=radio]');
         assert(choices.length === 2 && plot.getBoundingClientRect().height > 0, 'both slopes are available in Details');
         for (const [index, choice] of [...choices].entries()) {
@@ -2098,14 +2149,23 @@ async function checkInteractive() {
             'the tangent slope agrees with the selected derivative in graph units');
           assert(document.querySelector('.run-output').textContent.trim() === examples[0][language].expected,
             'inspecting a slope preserves actual console output');
+          const values = marked('.run-output > span');
+          const inputs = marked('.syntax-layer > :is(.operator, .number)');
+          assert(values.length === 1 && Number(values[0].textContent) === Number(choice.value),
+            'the selected slope marks only its actual console value');
+          assert(Number(inputs.map(token => token.textContent).join('')) === Number(choice.value) / 2,
+            'the selection marks the input literal including its sign');
         }
         details.open = false;
+        assert(!marked('.run-output > span, .syntax-layer > .number').length, 'closing the plot clears both highlights');
+        details.open = true;
         input.value += '\n';
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        assert(plot.hidden, 'an edited draft cannot inherit the last run’s graph');
+        assert(plot.hidden && !marked('.run-output > span').length, 'an edited draft cannot inherit the last run’s graph or highlights');
         input.value = examples[0][language].code;
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        assert(!plot.hidden, 'restoring the source of the last successful run restores its graph');
+        assert(!plot.hidden && marked('.run-output > span').length === 1, 'restoring the source of the last successful run restores its graph and selection');
+        details.open = false;
         assert(!['No run yet', 'Unavailable', ''].includes(document.querySelector('[data-resource-memory]').textContent) && Number(document.querySelector('[data-resource-cpu-kernels]').textContent) > 0, 'Home retains real CPU memory and kernel observations in both languages');
         document.querySelector('.resource-details').open = true;
         checkResourceStrip(document, `completed compact ${language}`);
@@ -2145,7 +2205,7 @@ async function checkInteractive() {
       document.querySelector('[data-run-language="python"]').click();
       results.push({ name: 'Home warnings and errors retain text, failure state and contrast in both themes', passed: true, compactStates });
     }
-    for (const width of [320, 390, 640, 768, 799, 800, 801, 1119, 1120, 1121, 1280]) {
+    for (const width of responsiveWidths) {
       frame.style.width = `${width}px`;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
@@ -2382,9 +2442,16 @@ async function checkInteractive() {
       }
       if (path === '/' || path === '/playground/') {
         const details = document.querySelector('.demo-info');
+        if (details && width === 1280) {
+          const link = document.querySelector('[data-open-playground]');
+          const text = document.createRange();
+          text.selectNodeContents(link.lastChild);
+          assert(text.getBoundingClientRect().left > link.querySelector('span').getBoundingClientRect().right,
+            'the full Playground link separates its words');
+        }
         if (details) details.querySelector('summary').click();
-        for (const control of document.querySelectorAll('.device-choice button, .resource-details summary')) {
-          assert(control.getBoundingClientRect().height >= 44, 'device and details controls retain shared touch targets');
+        for (const control of document.querySelectorAll('.device-choice button')) {
+          assert(control.getBoundingClientRect().height >= 44, 'device controls retain shared touch targets');
         }
         checkResourceStrip(document, `${path} at ${width}px`);
         const input = document.querySelector('.run-editor');
@@ -2613,14 +2680,7 @@ async function checkInteractive() {
       const emptyTitle = document.querySelector('.content-panel:has(.tabgrad-page-start)');
       assert(frame.contentWindow.getComputedStyle(emptyTitle.nextElementSibling).borderTopWidth === '0px', 'empty title wrapper does not duplicate the header separator');
       if (width === 320 || width === 1280) {
-        // WCAG 1.4.12 override conditions, not prescribed authored typography.
-        const saved = new Map([...document.body.querySelectorAll('*')].map((element) => [element, element.getAttribute('style')]));
-        for (const element of saved.keys()) {
-          element.style.setProperty('line-height', '1.5', 'important');
-          element.style.setProperty('letter-spacing', '0.12em', 'important');
-          element.style.setProperty('word-spacing', '0.16em', 'important');
-          if (element.tagName === 'P') element.style.setProperty('margin-bottom', '2em', 'important');
-        }
+        const restoreSpacing = increaseTextSpacing(document.body);
         if (path !== '/') frame.contentWindow.dispatchEvent(new Event('resize'));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `text spacing must not cause page overflow: ${path} at ${width}px`);
@@ -2648,9 +2708,7 @@ async function checkInteractive() {
               && box.left >= left && box.right <= left + parseFloat(style.paddingLeft);
           }), `multi-digit line numbers fit the gutter on one row with increased text spacing: ${path} at ${width}px`);
         }
-        for (const [element, style] of saved) {
-          if (style === null) element.removeAttribute('style'); else element.setAttribute('style', style);
-        }
+        restoreSpacing();
         frame.contentWindow.dispatchEvent(new Event('resize'));
       }
     }

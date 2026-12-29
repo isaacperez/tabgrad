@@ -8,6 +8,7 @@
 #starlight__search .pagefind-ui__results-area { margin-top: 0; }
 #starlight__search .pagefind-ui__message { height: auto; margin: 0; padding-block: var(--tg-space-4); color: var(--muted); font-size: var(--tg-text-interface); }
 #starlight__search .pagefind-ui__result { padding-block: var(--tg-space-6); }
+site-search:has([data-search-scope] option:checked:not([value=""], [value="current"])) #starlight__search .pagefind-ui__result { padding-block: var(--tg-space-4); }
 #starlight__search .pagefind-ui__result-inner { min-width: 0; margin-top: 0; overflow-wrap: anywhere; }
 #starlight__search .pagefind-ui__result-title { line-height: 1.45; }
 #starlight__search .pagefind-ui__result-link { color: var(--accent-text); }

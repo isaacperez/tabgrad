@@ -87,10 +87,23 @@ try {
     await openSearch(doc);
     await search(doc, 'matmul', '/reference/tensor-matmul/');
     assert([...doc.querySelectorAll('.pagefind-ui__result-link')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Default search crossed documentation versions');
+    assert(!doc.querySelector('.pagefind-ui__result-link').textContent.startsWith('v0.3.0 · '),
+      'The selected documentation version is already shown in the scope picker');
     assert(doc.querySelector('[data-search-scope] option[value=""]'), 'Explicit cross-version search is missing');
     const dialog = doc.querySelector('site-search dialog');
     assert(dialog.scrollWidth <= dialog.clientWidth, 'Search dialog overflows its viewport');
     await checkGradients(doc);
+    const scope = doc.querySelector('[data-search-scope]');
+    scope.value = '';
+    scope.dispatchEvent(new Event('change'));
+    await until(() => [...doc.querySelectorAll('.pagefind-ui__result-link')].some(link =>
+      /^v\d+\.\d+\.\d+ · /.test(link.textContent)), 'Cross-version matches identify their release');
+    scope.value = '0.3.0';
+    scope.dispatchEvent(new Event('change'));
+    await until(() => doc.querySelector('.pagefind-ui__result-link') &&
+      [...doc.querySelectorAll('.pagefind-ui__result-link')].every(link =>
+        link.pathname.startsWith('/docs/0.3.0/') && !link.textContent.startsWith('v0.3.0 · ')),
+      'Returning to one version clears cached release prefixes');
     assert(doc.querySelector('meta[property="og:title"]').content.includes('0.3.0'), 'Shared documentation lacks its version');
     doc.querySelector('[data-close-modal]').click();
     assert(!dialog.open, 'Search did not close');
@@ -152,13 +165,15 @@ try {
   await until(() => diagrams.some(view => view.scrollWidth > view.clientWidth && view.tabIndex === 0), 'Wide diagrams remain keyboard accessible');
   const widest = diagrams.reduce((a, b) => a.scrollWidth > b.scrollWidth ? a : b);
   const fit = widest.parentElement.querySelector('input');
-  widest.scrollLeft = 100;
+  assert(widest.clientHeight <= frame.contentWindow.innerHeight * .6 && widest.scrollHeight > widest.clientHeight,
+    'Tall diagrams leave room to navigate the article on a narrow screen');
+  widest.scrollTo(100, 50);
   fit.click();
   const zoom = widest.querySelector('button');
   assert(zoom && zoom.getBoundingClientRect().width && widest.parentElement.querySelector('label').textContent.includes('Overview'),
     'A reduced diagram offers an interactive overview');
   fit.click();
-  assert(widest.scrollLeft === 100, 'Leaving the overview restores the reading position');
+  assert(widest.scrollLeft === 100 && widest.scrollTop === 50, 'Leaving the overview restores both reading axes');
   fit.click();
   const bounds = zoom.getBoundingClientRect();
   const imageBounds = widest.querySelector('img').getBoundingClientRect();

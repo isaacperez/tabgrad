@@ -155,7 +155,7 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 :is(.marketing, .tabgrad-footer) .button.secondary { background: var(--surface); color: var(--ink); }
 .marketing .button.primary:is(a, :enabled):hover { filter: brightness(.92); }
 .marketing .button:is(a, :enabled):active { box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent); }
-:is(.marketing, .tabgrad-footer) .button.secondary:is(a, :enabled):is(:hover, :focus-visible) { border-color: var(--violet); }
+:is(.marketing, .tabgrad-footer) .button.secondary:is(a, :enabled):is(:hover, :focus-visible) { border-color: var(--violet); background: var(--tint); }
 :is(.example-gallery, .post-list) .link-card { min-width: 0; text-decoration: none; }
 :is(.example-gallery, .post-list) .link-card:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); box-shadow: 0 6px 18px #24155812; }
 .example-card-art, :is(.page-intro-art, .post-card-art, .docs-overview-art)::before { background: radial-gradient(color-mix(in srgb, var(--violet) 13%, transparent) .7px, transparent 1px) center / 18px 18px, radial-gradient(ellipse at 52% 66%, var(--tg-art-faint), transparent 72%), var(--paper); }
@@ -163,13 +163,16 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 :is(.page-intro-art, .post-card-art, .docs-overview-art)::before { content: ""; position: absolute; inset: calc(-1 * var(--tg-space-4)); mask-image: radial-gradient(ellipse, black 44%, transparent 72%); z-index: -1; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   /* Switch foreground and surface together when a visitor changes theme. */
-  .badge-link, .marketing .button, .live-runner button, .disclosure > summary, :is(.search-dialog-heading, .diagram-reader) button, :is(.example-gallery, .post-list) .link-card { transition: border-color .18s, box-shadow .18s, filter .18s; }
+  .badge-link, :is(.marketing, .tabgrad-footer) .button, .live-runner button, .disclosure > summary, :is(.search-dialog-heading, .diagram-reader) button, :is(.example-gallery, .post-list) .link-card { transition: border-color .18s, box-shadow .18s, filter .18s, scale .12s; }
+  :is(.marketing, .tabgrad-footer) .button:is(a, :enabled):active { scale: .98; }
 }
 .text-link { font-size: var(--sl-text-base); font-weight: 600; }
 .split-section, .explore-section, .next-section, .version-section { padding-block-start: var(--tg-section-space); }
 .split-section, .next-section { border-block-start: var(--tg-divider); }
 .build-next { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--tg-panel-inset); }
-.next-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tg-space-1); flex-shrink: 0; min-width: 0; max-width: 100%; }
+.next-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tg-space-2); flex-shrink: 0; min-width: 0; max-width: 100%; }
+.next-actions:has(.button) { align-items: stretch; }
+.next-actions:has(.button) a { justify-content: center; text-align: center; }
 .page-intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); padding-block: var(--tg-panel-inset) var(--tg-section-space); align-items: start; }
 .page-intro h1 { overflow-wrap: anywhere; text-wrap: balance; }
 .page-intro-story { display: contents; }
@@ -204,12 +207,25 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 .marketing > section:last-child { padding-bottom: 0; }
 
 /* The documentation sidebar leaves less room than a full-width page. */
+@container site-footer (width < 42rem) {
+  .footer-main { gap: var(--tg-space-6) var(--tg-space-4); }
+  .footer-identity { gap: var(--tg-space-2); }
+  .footer-identity p { line-height: 1.5; }
+  .footer-identity [data-support-link] { margin-block-start: var(--tg-space-1); }
+  .tabgrad-footer nav { gap: var(--tg-space-1); }
+  .tabgrad-footer nav h2 { margin-bottom: var(--tg-space-1); }
+  .footer-bottom { margin-top: var(--tg-space-6); padding-top: var(--tg-space-4); row-gap: var(--tg-space-2); }
+  .footer-meta { margin-inline-start: 0; align-items: flex-start; text-align: start; }
+}
 @container site-footer (min-width: 42rem) {
   .footer-main { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
   .footer-identity { grid-column: auto; }
 }
 
 @media (width < 48rem) {
+  .build-next { gap: var(--tg-space-4); }
+  .build-next h2 { text-wrap: balance; }
+  .next-actions:has(.button) { width: 100%; gap: var(--tg-space-1); }
   .illustrated-intro { gap: var(--tg-space-4); }
   .illustrated-intro .page-intro-art:has(> .illustration) { max-width: min(68%, var(--tg-art-support-size)); }
   .illustrated-intro .page-intro-art:has(> .illustration text) { max-width: var(--tg-art-support-size); }

@@ -262,6 +262,8 @@ Desktop search shows its label and keyboard shortcut in an outlined control.
 Opening the dialog loads Pagefind and its themed styles together. The shell
 and loading message use the initial site stylesheet. A first match on the
 page's own title shares the root excerpt. Distinct section links stay visible.
+When the scope names a release, matching titles omit that version. Broader
+searches label versioned results so identically named pages remain distinct.
 Closing search returns focus to the button or to the shortcut's original
 control, preserving a selection in the editor. If a menu has closed, its
 trigger takes focus instead of the hidden link. Holding the shortcut does
@@ -410,13 +412,15 @@ controls and output together on one high-contrast surface. The console stays
 directly below the controls at the same width, including before the first
 run, after a failure or stop, and after Reset. The illustrated feature row
 always follows the entire example. Opening Details reveals the original
-calculation, measurements and execution context below the actual output
-without displacing the editor. Warnings and error messages stay visible
+calculation and execution context below the actual output. Run details
+groups the measurements and diagnostics in a separate disclosure there.
+Warnings and error messages stay visible
 when Details is closed. A successful run of the original program changes
 Details to Explore gradients. It requires the exact original source in
 both the completed run and the editor, plus the expected console text.
 Choosing a point or its radio control shows the tangent to that input's
-squared term. The graphic never evaluates code or changes console output.
+squared term and highlights its source literal and printed gradient.
+The graphic never evaluates code or changes console text.
 Both editors keep a focusable line for the console even when a program prints
 nothing. The empty-state label is presentation only and leaves stdout intact.
 On narrow Playground screens the initial hint and Explore action share a
@@ -425,7 +429,9 @@ output area without moving it away from the editor.
 Result and measurement controls stay available when resizing or moving focus.
 The device and its state share one reading. Summary rows become columns
 only when the summary itself has enough width; the viewport alone cannot
-establish that space. Playground keeps its full-width measurement summary.
+establish that space. Playground shows its full-width measurement summary
+from the start of a run until reset. The idle console prompt stands alone
+unless a draft or navigation error needs attention.
 The Home FAQ uses the stacked section and native disclosures; its short answers
 point to the maintained capability, integration and project sources. Content
 disclosures put their indicator at the right and use separators only between
@@ -565,7 +571,9 @@ and renderer settings participate in the asset key. Dark mode adapts the
 same SVG.
 The native Fit to width checkbox offers a reversible overview without a
 client-side renderer. With scripting, the generated width and viewport
-size determine whether the control is useful. Fitting a wide diagram removes
+size determine whether the control is useful. In narrow columns, wide
+diagrams have a bounded, keyboard-scrollable viewport. Switching back
+from the overview restores both scroll axes. Fitting a wide diagram removes
 the pan hint and keyboard stop. At reductions beyond half size the checkbox
 is labelled Overview. Toggle it again to return to the previous reading
 position, or select a point on the fitted image to magnify it. The entire

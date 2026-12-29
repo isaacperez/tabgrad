@@ -127,7 +127,13 @@
 .compact-runner[data-state="idle"] .run-output:empty::before { content: "—"; }
 .compact-runner .run-failure, .compact-runner[data-state="error"] .run-console { grid-column: 1 / -1; }
 .compact-runner .run-failure > p { margin-block: 0; }
-.compact-runner .runner-footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--tg-space-3); padding-block: var(--tg-space-2); }
+.compact-runner .runner-footer { container: demo-footer / inline-size; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--tg-space-3); padding-block: var(--tg-space-2); }
+@container demo-footer (width < 22rem) {
+  [data-open-playground] span { display: none; }
+}
+@container demo-footer (width < 16rem) {
+  .demo-info > summary { gap: var(--tg-space-1); }
+}
 .compact-runner .run-details { flex-basis: 100%; margin-block: var(--tg-space-2); }
 .compact-runner .demo-info { min-width: 0; font-size: var(--tg-text-interface); color: var(--muted); }
 .compact-runner .demo-info[open] { width: 100%; }
@@ -155,13 +161,27 @@
 .gradient-options label { --tg-focus-offset: 2px; position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: var(--tg-control-size); gap: 0 var(--tg-space-3); padding: var(--tg-space-2); border: var(--tg-control-edge); border-radius: var(--tg-radius-md); cursor: pointer; }
 .gradient-options label:hover { border-color: var(--violet); }
 .gradient-options label:has(:checked) { border-color: var(--tg-code-number); color: var(--tg-code-number); background: color-mix(in srgb, currentColor 7%, transparent); }
+/* The two input literals correspond to the two values in the verified vector.
+   Keep the selection off the editable text and out of the copy payload. */
+.compact-runner:has(.demo-info[open] .gradient-plot:not([hidden]) #slope-0:checked) :is(
+  .syntax-layer > .operator:has(+ :nth-child(1 of .number)),
+  .syntax-layer > :nth-child(1 of .number),
+  .run-output > span:first-child
+),
+.compact-runner:has(.demo-info[open] .gradient-plot:not([hidden]) #slope-1:checked) :is(.syntax-layer > :nth-child(2 of .number), .run-output > span:last-child) {
+  color: var(--tg-code-number);
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: inset 0 -2px currentColor;
+}
 .compact-runner .demo-context { margin: var(--tg-space-2) 0 var(--tg-space-4); }
 .demo-context strong { display: block; color: var(--ink); margin-bottom: var(--tg-space-1); }
-.compact-runner .run-summary { padding-inline: 0; }
+.compact-runner .run-summary { padding: var(--tg-space-1) 0; border-bottom: var(--tg-divider); margin-bottom: var(--tg-space-3); }
+.compact-runner .resource-details { margin: 0; font-size: inherit; }
+.compact-runner .resource-strip { margin-block: var(--tg-space-2) var(--tg-space-4); }
 .compact-runner .runner-version { margin-inline-end: var(--tg-space-3); }
 .compact-runner .demo-info a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
 .compact-runner .runner-links { margin: 0; color: var(--accent-text); font-weight: 500; }
-.compact-runner .runner-links a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
+.compact-runner .runner-links a { display: inline-flex; align-items: center; gap: var(--tg-space-1); min-height: var(--tg-control-size); }
 .compact-runner .runner-links a:not(:hover, :focus-visible) { text-decoration-line: none; }
 .compact-runner .runner-links > a:first-child { display: none; }
 .compact-runner .runner-note { padding: 0; font-size: var(--tg-text-meta); justify-content: center; text-align: center; }
@@ -174,7 +194,7 @@
   /* Frame one ridge in its own strip below the safety note. */
   .hero-mesh { bottom: calc(-1 * var(--tg-space-12)); }
   .hero-features { margin-top: var(--tg-space-12); }
-  .hero-mesh svg { width: 148%; height: 6rem; mask-image: linear-gradient(transparent 50%, black 63% 90%, transparent); }
+  .hero-mesh svg { width: 148%; height: 6rem; mask-image: linear-gradient(transparent 50%, black 64% 73%, transparent 98%); }
   .hero-mesh .surface-grid path { vector-effect: non-scaling-stroke; stroke-width: .7; }
 }
 @media (min-width: 48rem) {

@@ -54,7 +54,7 @@
   [data-state="loading"] .run-feedback svg { animation: run-progress 1s linear infinite; }
   [data-copied] svg, [data-state="complete"] .run-feedback svg { animation: confirm-action .2s ease-out; }
   [data-state="complete"] .run-output:not(:empty) { animation: reveal-output .2s ease-out; }
-  @keyframes confirm-action { from { scale: .75; opacity: .55; } }
+  @keyframes confirm-action { from { scale: .88; opacity: .65; } }
   @keyframes reveal-output { from { opacity: .45; transform: translateY(3px); } }
 }
 .run-feedback:has(.run-provenance:not([hidden])) { color: var(--accent-text); }
@@ -152,7 +152,7 @@
 }
 .resource-details { margin-top: var(--tg-space-2); font-size: var(--tg-text-meta); }
 .resource-details p { font-size: inherit; }
-.resource-details dl { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, 2fr); column-gap: var(--tg-space-4); row-gap: var(--tg-space-3); padding-block: var(--tg-space-4); border-block: var(--tg-divider); margin: var(--tg-space-4) 0; }
-.resource-details dl > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.resource-details dl > div[hidden] { display: none; }
+.resource-observations { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, 2fr); column-gap: var(--tg-space-4); row-gap: var(--tg-space-3); padding-block: var(--tg-space-4); border-block: var(--tg-divider); margin: var(--tg-space-4) 0; }
+.resource-observations > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.resource-observations > div[hidden] { display: none; }
 .resource-details dd { margin: 0; overflow-wrap: anywhere; }

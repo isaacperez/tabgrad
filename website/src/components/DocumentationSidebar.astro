@@ -112,6 +112,9 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
     for (const view of diagrams) {
       const fit = view.parentElement!.querySelector("input")!;
       const image = view.querySelector("img")!;
+      const link = view.parentElement!.querySelector("a")!;
+      link.textContent = "Open SVG";
+      view.parentElement!.querySelector(".diagram-hint")!.textContent = "Scroll to explore.";
       const expand = document.createElement("button");
       expand.type = "button";
       expand.className = "diagram-expand";
@@ -129,7 +132,7 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
         percentage.textContent = "100%";
         scale.setAttribute("aria-valuetext", percentage.textContent);
         reader.showModal();
-        pan.scrollTo(view.scrollLeft, 0);
+        pan.scrollTo(view.scrollLeft, view.scrollTop);
         pan.focus({ preventScroll: true });
       });
       fit.closest("label")!.after(expand);
@@ -141,10 +144,14 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
       zoom.title = "Select a point to zoom in";
       view.append(zoom);
       let previousPan = 0;
+      let previousTop = 0;
       fit.addEventListener("change", () => {
-        if (fit.checked) previousPan = view.scrollLeft;
+        if (fit.checked) {
+          previousPan = view.scrollLeft;
+          previousTop = view.scrollTop;
+        }
         updateDiagram(view);
-        if (!fit.checked) view.scrollLeft = previousPan;
+        if (!fit.checked) view.scrollTo(previousPan, previousTop);
       });
       zoom.addEventListener("click", event => {
         const before = image.getBoundingClientRect();
@@ -154,9 +161,9 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
         fit.checked = false;
         updateDiagram(view);
         const after = image.getBoundingClientRect();
-        view.scrollLeft = x * after.width - view.clientWidth / 2;
+        view.scrollTo(x * after.width - view.clientWidth / 2, y * after.height - view.clientHeight / 2);
         view.focus({ preventScroll: true });
-        window.scrollBy(0, after.top - before.top + y * (after.height - before.height));
+        window.scrollBy(0, after.top - before.top + y * (after.height - before.height) - view.scrollTop);
       });
       observer.observe(view);
     }

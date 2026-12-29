@@ -13,8 +13,10 @@
 .example-picker button[aria-disabled] { cursor: default; opacity: 0.5; }
 .example-picker button:is(:disabled, [aria-disabled])[aria-pressed="true"] { opacity: 1; }
 .example-picker .illustration { width: min(100%, var(--tg-art-symbol-size)); margin: 0 auto var(--tg-space-2); }
-.example-picker :is(.art-outline, .art-line, .art-detail) { stroke-width: 5; }
-.example-picker :is(.art-arrow, .art-return) { stroke-width: 7; }
+.example-picker :is(.art-outline, .art-line, .art-detail) { stroke-width: 6; }
+.example-picker :is(.art-arrow, .art-return) { stroke-width: 8; }
+.example-picker [data-illustration="first-gradient"] .art-arrow { stroke-width: 10; }
+.example-picker [data-illustration="matrix-products"] .art-line { stroke: var(--tg-art-detail); }
 @keyframes trace-gradient { from { stroke-dashoffset: .9; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible) [pathLength] { stroke-dasharray: 1; animation: trace-gradient .5s ease-out; }
@@ -35,6 +37,9 @@
 .live-runner .runner-toolbar { background: var(--tg-code-bg); }
 .live-runner .runner-workspace { overflow: clip; box-shadow: var(--tg-art-shadow); }
 .live-runner[data-state="idle"] .run-console { scrollbar-gutter: auto; max-block-size: none; overflow: visible; --tg-focus-offset: var(--sl-outline-offset-inside); }
+.live-runner[data-state="idle"] .run-summary { display: none; }
+/* Keep the live region mounted, including when a draft or navigation error replaces idle. */
+.live-runner .run-feedback:has(.run-status:empty) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 .runner-input .editor-header {
   position: sticky;
   top: var(--sl-nav-height);
@@ -89,17 +94,17 @@
   .live-runner:is([data-state="complete"], [data-state="error"], [data-state="stopped"]) .original-jump { display: inline-flex; min-height: var(--tg-control-size); align-items: center; color: var(--accent-text); }
   .runner-result .output-header { flex-wrap: wrap; align-items: center; row-gap: 0; }
 }
-@media (width < 30rem) {
-  .example-chooser [data-example-selection] { min-height: 2lh; align-content: center; }
-}
 @container editor-toolbar (width < 26rem) {
   .editor-tools .copy-editor[data-copied] { position: relative; }
   .copy-editor[data-copied] span { visibility: hidden; }
   .editor-tools .copy-editor[data-copied] svg { display: block; position: absolute; inset: 0; margin: auto; }
 }
 @container editor-toolbar (width < 22rem) {
-  .runner-toolbar .code-top, .runner-toolbar .editor-tools, .runner-toolbar .code-tabs { gap: var(--tg-space-2); }
+  .runner-toolbar .code-top, .runner-toolbar .editor-tools { gap: var(--tg-space-2); }
   .marketing .runner-toolbar .copy-editor { padding-inline: var(--tg-space-2); }
+}
+@container editor-toolbar (width < 18rem) {
+  .runner-toolbar .code-tabs { gap: var(--tg-space-3); }
 }
 @media (min-width: 70rem) {
   .runner-result .output-header { min-height: var(--tg-control-size); align-items: center; }

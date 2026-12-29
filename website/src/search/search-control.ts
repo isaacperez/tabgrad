@@ -1,13 +1,14 @@
 import type { PagefindUI, SearchResult } from "@pagefind/default-ui";
 
-function formatResult(result: SearchResult): SearchResult {
+function formatResult(result: SearchResult, scope: string): SearchResult {
   // Pagefind can reuse cached fragments. Format a view without modifying the index data.
   const [first, ...sections] = result.sub_results;
   const matchesTitle = first?.title === result.meta.title && first.url.startsWith(result.url + "#");
   const path = new URL(result.url, location.origin).pathname;
   const version = /^\/docs\/(\d+\.\d+\.\d+)\//.exec(path)?.[1];
   const meta = { ...result.meta };
-  if (version && !meta.title.startsWith(`v${version} · `)) meta.title = `v${version} · ${meta.title}`;
+  if (version && version !== scope && !meta.title.startsWith(`v${version} · `))
+    meta.title = `v${version} · ${meta.title}`;
   return {
     ...result,
     meta,
@@ -18,6 +19,7 @@ function formatResult(result: SearchResult): SearchResult {
 class VersionedSearch extends HTMLElement {
   #dialog: HTMLDialogElement;
   #status: HTMLElement;
+  #scope: HTMLSelectElement;
   #ui: PagefindUI | undefined;
   #initialization: Promise<void> | undefined;
 
@@ -25,6 +27,7 @@ class VersionedSearch extends HTMLElement {
     super();
     this.#dialog = this.querySelector("dialog")!;
     this.#status = this.querySelector("[data-search-status]")!;
+    this.#scope = this.querySelector("[data-search-scope]")!;
     for (const opener of document.querySelectorAll<HTMLButtonElement>("site-search [data-open-modal], [data-recovery-search]")) {
       opener.hidden = false;
       opener.addEventListener("click", () => {
@@ -34,7 +37,7 @@ class VersionedSearch extends HTMLElement {
       });
     }
     this.querySelector("[data-close-modal]")!.addEventListener("click", () => this.#dialog.close());
-    this.querySelector("[data-search-scope]")!.addEventListener("change", () => this.#filter());
+    this.#scope.addEventListener("change", () => this.#filter());
     this.#dialog.addEventListener("close", () => {
       document.body.removeAttribute("data-search-modal-open");
     });
@@ -80,7 +83,7 @@ class VersionedSearch extends HTMLElement {
   }
 
   #filter(): void {
-    const scope = this.querySelector<HTMLSelectElement>("[data-search-scope]")!.value;
+    const scope = this.#scope.value;
     this.#ui?.triggerFilters({ scope: scope ? [scope] : [] });
   }
 
@@ -93,7 +96,7 @@ class VersionedSearch extends HTMLElement {
       style.textContent = css;
       this.prepend(style);
       this.#ui = new PagefindUI({ element: "#starlight__search", bundlePath: "/pagefind/", showImages: false,
-        showSubResults: true, processResult: formatResult });
+        showSubResults: true, processResult: result => formatResult(result, this.#scope.value) });
       this.#filter();
       this.#status.hidden = true;
       if (this.#dialog.open && document.activeElement === this.querySelector("[data-close-modal]"))

@@ -520,7 +520,7 @@ class Runner {
       reference.textContent = `${this.example.referenceLabel} →`;
     }
     this.clearResult();
-    this.status.textContent = "Ready to run.";
+    this.status.textContent = this.continuation ? "Ready to run." : "";
     this.root.dataset.state = "idle";
     this.syncReset();
     this.syncEditorAction();
@@ -558,6 +558,7 @@ class Runner {
     this.gradientPlot.hidden = this.root.dataset.state !== "complete" ||
       this.example.id !== "first-gradient" || this.editor.value !== this.executedSource ||
       this.executedSource !== exampleSource(this.example, this.language, this.device) ||
+      this.output.querySelector(".output-warning") !== null ||
       this.output.textContent.trim() !== this.example[this.language].expected;
   }
 
@@ -672,6 +673,17 @@ class Runner {
     this.lease = null;
     this.root.dataset.state = failure === null ? "complete" : "error";
     this.syncGradientPlot();
+    if (this.gradientPlot && !this.gradientPlot.hidden) {
+      // Only the verified original vector has a one-to-one mapping to the plot.
+      // Keep every character printed by the program, including spacing and line breaks.
+      const parts = this.output.textContent.split(/(-?\d+(?:\.\d+)?)/);
+      this.output.replaceChildren(...parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        const value = document.createElement("span");
+        value.textContent = part;
+        return value;
+      }));
+    }
     this.summary.finish(failure === null ? "complete" : "error", performance.now() - this.started);
     this.status.textContent =
       failure === null ? "Finished." : "Could not finish. Check the output.";

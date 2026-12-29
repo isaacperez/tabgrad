@@ -148,7 +148,7 @@ const source = exampleSource(initial, "python", "cpu");
           <summary><span>Details</span><span>Explore gradients</span></summary>
           <GradientPlot />
           <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
-          <RunSummary />
+          <RunSummary compact />
         </>}
         <p class="run-context"><span data-context-language="python"><code>import torch</code> loads Tabgrad’s supported PyTorch operations.</span><span data-context-language="javascript" hidden>The playground provides <code>session</code> for this JavaScript example.</span></p>
         <span class="runner-version">v{assets.runtimeVersion}</span>
@@ -172,7 +172,7 @@ const source = exampleSource(initial, "python", "cpu");
           </svg>
           Copy original example link
         </button>}
-        {compact && <a data-open-playground href="/playground/">Continue in Playground →</a>}
+        {compact && <a data-open-playground href="/playground/"><span>Continue in</span> Playground →</a>}
       </div>
       {!compact && <p class="link-feedback" role="status" data-link-feedback></p>}
     </div>

@@ -1,7 +1,7 @@
 [
   {
     "id": "first-gradient",
-    "title": "Calculate gradients automatically",
+    "title": "First gradient",
     "summary": "See how changing an input affects the result.",
     "description": "After `backward()`, `x.grad` is 2 × `x` for this sum of squares.",
     "reference": "docs/reference/backward-gradients.md",
@@ -43,7 +43,7 @@
   },
   {
     "id": "weighted-sum",
-    "title": "Calculate a weighted sum",
+    "title": "Weighted sum",
     "summary": "Change the weights and see how they affect the result.",
     "description": "Multiply each input by its weight, then add the products. Each gradient equals its weight.",
     "reference": "docs/reference/functional-gradients.md",
@@ -85,7 +85,7 @@
   },
   {
     "id": "functional-gradients",
-    "title": "Calculate gradients for multiple tensors",
+    "title": "Two inputs",
     "summary": "See how two inputs affect the same result.",
     "description": "Get gradients for `x` and `y` with `autograd.grad()` and compare `dx` with `dy`.",
     "reference": "docs/reference/functional-gradients.md",
@@ -129,7 +129,7 @@
   },
   {
     "id": "matrix-products",
-    "title": "Multiply matrices and calculate gradients",
+    "title": "Matrix product",
     "summary": "Multiply two tables of numbers and explore the result.",
     "description": "Multiply `a` by `b` and inspect the product and both input gradients.",
     "reference": "docs/reference/tensor-matmul.md",
