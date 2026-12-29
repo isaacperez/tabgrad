@@ -2125,8 +2125,11 @@ async function checkInteractive() {
       checkQuestionLayout(document, `${path} at ${width}px`);
       if (path === '/' && width < 768) {
         const note = document.querySelector('.runner-note').getBoundingClientRect();
-        const marker = document.querySelector('.hero-mesh [stroke-width="20"]').getBoundingClientRect();
-        assert(marker.top - note.bottom >= 10, `the mesh halo clears the mobile editor note at ${width}px`);
+        const halo = document.querySelector('.hero-mesh [stroke-width="20"]');
+        // A zero-length path can return the SVG origin for its bounding box.
+        // Project its point into CSS pixels to compare the non-scaling radius.
+        const center = halo.getPointAtLength(0).matrixTransform(halo.getScreenCTM());
+        assert(center.y - note.bottom >= 10, `the mesh halo clears the mobile editor note at ${width}px`);
       }
       if (path === '/start/') {
         const labels = document.querySelectorAll('[data-illustration="project-files"] text');
