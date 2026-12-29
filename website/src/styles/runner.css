@@ -21,7 +21,7 @@
   .editor-tools svg { display: none; }
 }
 .marketing .editor-feedback { margin: var(--tg-space-2) var(--tg-runner-gutter) 0; color: var(--muted); font-size: var(--tg-text-interface); }
-.marketing .copy-editor { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: var(--tg-radius-sm); min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); font-size: var(--tg-text-interface); }
+.marketing .copy-editor { background: none; border: 1px solid var(--tg-control-border); color: var(--ink); border-radius: var(--tg-radius-md); min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); font-size: var(--tg-text-interface); }
 .run-actions { display: grid; align-items: center; border-radius: var(--tg-radius-md); }
 .run-actions .button { grid-area: 1 / 1; min-width: 5.5rem; padding-inline: var(--tg-space-3); }
 .live-runner[data-busy="true"] [data-run], .live-runner:not([data-busy="true"]) [data-stop] { visibility: hidden; }
@@ -131,7 +131,7 @@
 .execution-label { display: none; font-size: var(--tg-text-interface); color: var(--muted); }
 .device-choice { display: inline-flex; align-items: stretch; max-width: 100%; border-radius: var(--tg-radius-md); background: var(--tg-code-panel-bg); }
 .device-choice button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tg-control-size); padding: var(--tg-space-2) var(--tg-space-3); background: none; border: 0; border-radius: var(--tg-radius-sm); color: var(--muted); font-size: var(--tg-text-interface); }
-.device-choice button[aria-pressed="true"] { color: var(--ink); background: var(--line); }
+.device-choice button[aria-pressed="true"] { color: var(--ink); background: var(--tint); box-shadow: inset 0 0 0 1px var(--violet); }
 .run-summary { container: run-summary / inline-size; padding: var(--tg-space-4) var(--tg-runner-gutter); border-top: 1px solid var(--line); }
 .resource-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--tg-space-4); row-gap: var(--tg-space-3); margin: 0; }
 .resource-strip > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; min-width: 0; }

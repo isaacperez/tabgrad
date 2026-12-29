@@ -655,6 +655,39 @@ function checkDisclosureType(document, context) {
   }
 }
 
+function checkPanelInset(panel, context) {
+  const win = panel.ownerDocument.defaultView;
+  const rem = parseFloat(win.getComputedStyle(panel.ownerDocument.documentElement).fontSize);
+  const inset = (win.matchMedia('(min-width: 70rem)').matches ? 1.5 : 1) * rem;
+  const edge = panel.getBoundingClientRect().left + parseFloat(win.getComputedStyle(panel).borderLeftWidth);
+  const content = panel.querySelector('h3, .post-card-copy, .sl-heading-wrapper, .release-label');
+  assert(Math.abs(content.getBoundingClientRect().left - edge - inset) < 1,
+    `card content uses the shared inset: ${panel.className} ${context}`);
+  if (panel.matches('.integration-source')) {
+    const summary = panel.querySelector('summary');
+    const start = summary.getBoundingClientRect().left + parseFloat(win.getComputedStyle(summary).paddingLeft);
+    assert(Math.abs(start - edge - inset) < 1, `file name and disclosure align: ${context}`);
+  }
+}
+
+function checkSpacing(document, context) {
+  const win = document.defaultView;
+  const root = win.getComputedStyle(document.documentElement);
+  const rem = parseFloat(root.fontSize);
+  const sectionSpace = (win.matchMedia('(min-width: 48rem)').matches ? 3 : 2) * rem;
+  const footer = win.getComputedStyle(document.querySelector('.tabgrad-footer'));
+  assert(parseFloat(footer.marginTop) === sectionSpace && footer.marginTop === footer.paddingTop,
+    `the footer divider has equal breathing room on both sides: ${context}`);
+  for (const section of document.querySelectorAll('.split-section, .explore-section, .next-section, .version-section')) {
+    assert(parseFloat(win.getComputedStyle(section).paddingTop) === sectionSpace,
+      `major sections share the footer rhythm: ${section.className} ${context}`);
+  }
+  // Tabbed file panels are measured when each tab becomes active.
+  for (const panel of document.querySelectorAll('.example-gallery .link-card, .post-card, .docs-route, .integration-source:not(starlight-tabs *), .current-release')) {
+    checkPanelInset(panel, context);
+  }
+}
+
 function checkQuestionLayout(document, context) {
   const section = document.querySelector('#faq');
   if (!section) return;
@@ -670,6 +703,8 @@ function checkQuestionLayout(document, context) {
     const style = document.defaultView.getComputedStyle(question);
     assert(style.borderTopWidth === (index ? '1px' : '0px') && style.borderBottomWidth === '0px' && style.borderLeftWidth === '0px' && style.borderRightWidth === '0px', `only neighbouring questions have a separator: ${context}`);
     const summary = question.querySelector('summary');
+    if (!question.open) assert(Math.abs(summary.getBoundingClientRect().height - question.clientHeight) < 1,
+      `the entire closed FAQ row responds to a click: ${context}`);
     const marker = document.defaultView.getComputedStyle(summary, '::before');
     assert(marker.order === '1' && document.defaultView.getComputedStyle(summary).justifyContent === 'space-between', `content disclosure puts the indicator after the question: ${context}`);
   }
@@ -1959,6 +1994,8 @@ async function checkInteractive() {
         assert(!question.open && question.querySelector('summary') && question.querySelector('p a[href]'), 'each FAQ starts closed with an answer linked to the current detail');
         question.querySelector('summary').click();
         assert(question.open && question.querySelector('p').getBoundingClientRect().height > 0, 'the native FAQ exposes its readable answer');
+        assert(question.getBoundingClientRect().bottom - question.lastElementChild.getBoundingClientRect().bottom >= 16,
+          'the last line of the answer clears the next separator');
         question.querySelector('summary').click();
         assert(!question.open, 'the native FAQ closes again');
       }
@@ -1995,6 +2032,9 @@ async function checkInteractive() {
         theme.value = selection;
         theme.dispatchEvent(new Event('change', { bubbles: true }));
         await until(() => document.documentElement.dataset.theme === selection, 'diagnostic theme');
+        const secondary = frame.contentWindow.getComputedStyle(document.querySelector('.hero-actions .secondary'));
+        assert(contrastRatio(secondary.borderTopColor, secondary.backgroundColor) >= 3,
+          `secondary actions have a distinct boundary in ${selection}`);
         const background = frame.contentWindow.getComputedStyle(document.querySelector('.run-output')).backgroundColor;
         assert(background === frame.contentWindow.getComputedStyle(document.querySelector('.runner-result')).backgroundColor,
           'errors outside the output pre share the tested console background');
@@ -2061,6 +2101,7 @@ async function checkInteractive() {
         assert(pre.scrollWidth > pre.clientWidth, 'Original line breaks can be restored');
       }
       checkDisclosureType(document, `${path} at ${width}px`);
+      checkSpacing(document, `${path} at ${width}px`);
       checkQuestionLayout(document, `${path} at ${width}px`);
       for (const [image, authoredWidth] of diagramSizes) {
         assert(image.getBoundingClientRect().width >= authoredWidth, `technical diagram labels must not shrink below their authored size: ${path} at ${width}px`);
@@ -2156,6 +2197,7 @@ async function checkInteractive() {
           assert(panel && !panel.hidden && panel.querySelector('pre code'), `file tab exposes its copyable source: ${path} at ${width}px`);
           const disclosure = panel.querySelector('.integration-source details');
           if (disclosure) {
+            checkPanelInset(disclosure.closest('.integration-source'), `${control.textContent} at ${width}px`);
             assert(!disclosure.open, 'complete integration source starts collapsed');
             disclosure.querySelector('summary').click();
             assert(disclosure.open && disclosure.querySelector('[data-code]') && disclosure.querySelector('pre').getBoundingClientRect().height > 0, 'each file can reveal its complete copyable code');

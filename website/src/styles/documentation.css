@@ -24,7 +24,7 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .docs-overview-art { width: 100%; max-width: var(--tg-art-symbol-size); min-width: 0; justify-self: center; }
 .docs-paths { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-4); }
 .docs-overview a { color: var(--accent-text); }
-.docs-route { min-width: 0; padding: clamp(var(--tg-space-4), 3cqi, var(--tg-space-6)); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); }
+.docs-route { min-width: 0; padding: var(--tg-panel-inset); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); }
 .sl-markdown-content .docs-overview .sl-heading-wrapper.level-h2 { margin: 0 0 var(--tg-space-4); }
 .docs-overview h2 { font-size: var(--sl-text-2xl); margin: 0; text-wrap: balance; }
 .docs-route > p { color: var(--muted); margin: 0 0 var(--tg-space-4); text-wrap: pretty; }
@@ -33,7 +33,7 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 .docs-route:first-child ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); column-gap: var(--tg-space-2); }
 .docs-route li:has(> strong) { grid-column: 1 / -1; }
 .docs-route li a:is(:hover, :focus-visible) { color: var(--ink); }
-.docs-source { border-top: 1px solid var(--line); margin-top: var(--tg-space-12); padding-top: var(--tg-space-6); font-size: var(--tg-text-interface); color: var(--muted); }
+.docs-source { border-top: 1px solid var(--line); margin-top: var(--tg-section-space); padding-top: var(--tg-space-6); font-size: var(--tg-text-interface); color: var(--muted); }
 .docs-source h2 { font-size: var(--sl-text-lg); }
 @container docs-overview (min-width: 26rem) {
   .docs-overview-intro { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
@@ -64,7 +64,7 @@ body:has(.diagram-reader[open]) { overflow: hidden; }
 .diagram-reader > div:first-child { display: flex; align-items: center; justify-content: center; gap: var(--tg-space-3); padding: var(--tg-space-2) var(--tg-space-3); font-size: var(--tg-text-interface); }
 .diagram-reader input { flex: 1; min-width: 0; max-width: 16rem; height: var(--tg-control-size); accent-color: var(--violet); cursor: pointer; }
 .diagram-reader span { min-width: 5ch; font-variant-numeric: tabular-nums; }
-.diagram-reader button { min-height: var(--tg-control-size); padding-inline: var(--tg-space-3); font: inherit; font-weight: 550; border: 1px solid var(--line); border-radius: var(--tg-radius-md); color: var(--accent-text); background: var(--paper); cursor: pointer; }
+.diagram-reader button { min-height: var(--tg-control-size); padding-inline: var(--tg-space-3); font: inherit; font-weight: 550; border: 1px solid var(--tg-control-border); border-radius: var(--tg-radius-md); color: var(--accent-text); background: var(--paper); cursor: pointer; }
 .diagram-reader button:hover { border-color: var(--violet); }
 .diagram-pan { position: relative; display: flex; overflow: auto; overscroll-behavior: contain; }
 .diagram-pan, .documentation-diagram .diagram-viewport { isolation: isolate; background: radial-gradient(#ece9fd .8px, transparent 1px) center / 18px 18px, white; }

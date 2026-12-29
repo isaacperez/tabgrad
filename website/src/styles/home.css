@@ -7,11 +7,11 @@
 .badge-link strong { background: var(--tint); color: var(--accent-text); border-radius: inherit; padding-inline: var(--tg-space-2); font: 600 1em/1.8 var(--tg-font-mono); }
 .badge-link svg { flex: none; }
 .marketing .badge-link:is(:hover, :focus-visible) { color: var(--accent-text); border-color: color-mix(in srgb, var(--violet) 55%, var(--line)); background: color-mix(in srgb, var(--tint) 35%, var(--surface)); }
-.hero-mesh { position: absolute; overflow: hidden; z-index: -1; pointer-events: none; grid-area: 1 / 1 / 3 / -1; inset: 0 min(0px, calc(50% - 50vw + var(--tg-space-4))) calc(-1 * var(--tg-space-12)); color: var(--violet); background: radial-gradient(ellipse 56% 80% at 78% 80%, color-mix(in srgb, currentColor 8%, transparent), transparent); mask-image: linear-gradient(90deg, transparent, black 12% 94%, transparent); }
+.hero-mesh { position: absolute; overflow: hidden; z-index: -1; pointer-events: none; grid-area: 1 / 1 / 3 / -1; inset: 0 min(0px, calc(50% - 50vw + var(--tg-space-4))) calc(-1 * var(--tg-section-space)); color: var(--violet); background: radial-gradient(ellipse 56% 80% at 78% 80%, color-mix(in srgb, currentColor 8%, transparent), transparent); mask-image: linear-gradient(90deg, transparent, black 12% 94%, transparent); }
 .hero-mesh::before { content: ""; position: absolute; inset: 0; background: radial-gradient(currentColor .7px, transparent 1px) center / 20px 20px; opacity: .16; mask-image: linear-gradient(115deg, transparent 39%, black 94%); }
 .hero-mesh svg { position: absolute; bottom: 0; width: 100%; height: min(100%, 38rem); mask-image: linear-gradient(transparent, black 52% 91%, transparent); }
 .descent-point { opacity: 0; stroke-width: 10; }
-.hero-features { grid-column: 1 / -1; display: grid; gap: var(--tg-space-6); border-block: 1px solid var(--line); margin: var(--tg-space-12) 0 0; padding: var(--tg-space-8) 0; list-style: none; }
+.hero-features { grid-column: 1 / -1; display: grid; gap: var(--tg-space-6); border-block: 1px solid var(--line); margin: var(--tg-section-space) 0 0; padding: var(--tg-panel-inset) 0; list-style: none; }
 .hero-features li { display: grid; grid-template-columns: 3.75rem 1fr; gap: var(--tg-space-1) var(--tg-space-4); align-content: start; }
 .hero-features svg { grid-row: span 2; align-self: center; width: 100%; color: var(--violet); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .hero-features h2 { font-size: var(--sl-text-xl); letter-spacing: -.025em; margin: 0; }
@@ -20,17 +20,17 @@
 .marketing .hero-actions { gap: var(--tg-space-3); }
 .hero-actions .button { flex-grow: 1; min-height: var(--tg-space-12); gap: var(--tg-space-2); }
 .hero-actions .button span { font-size: var(--sl-text-xl); line-height: 1; }
-.explore-section { padding-top: var(--tg-space-16); padding-bottom: var(--tg-space-4); }
-.section-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--tg-space-6); margin-bottom: var(--tg-space-8); }
+.explore-section { padding-top: var(--tg-section-space); }
+.section-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--tg-space-6); margin-bottom: var(--tg-panel-inset); }
 .section-heading > div { flex: 1 1 var(--tg-intro-measure); min-width: 0; }
 .section-heading h2 { margin: 0; }
 .section-heading p { margin-block: var(--tg-space-4) 0; }
-.example-gallery { --card-inset: var(--tg-space-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-6); }
-.example-gallery .link-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: var(--tg-space-4); overflow: hidden; padding: 0 0 var(--card-inset); }
-.example-gallery h3 { font-size: var(--sl-text-lg); margin: 0 var(--card-inset); text-wrap: balance; }
-.example-gallery p { font-size: var(--sl-text-base); margin: 0 var(--card-inset); text-wrap: pretty; }
-.example-gallery strong { color: var(--accent-text); font-size: var(--sl-text-base); margin-inline: var(--card-inset); text-wrap: balance; }
-.example-card-art { padding: var(--tg-space-4) var(--card-inset); border-bottom: 1px solid var(--line); }
+.example-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--tg-panel-inset); }
+.example-gallery .link-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: var(--tg-space-4); overflow: hidden; padding: 0 0 var(--tg-panel-inset); }
+.example-gallery h3 { font-size: var(--sl-text-lg); margin: 0 var(--tg-panel-inset); text-wrap: balance; }
+.example-gallery p { font-size: var(--sl-text-base); margin: 0 var(--tg-panel-inset); text-wrap: pretty; }
+.example-gallery strong { color: var(--accent-text); font-size: var(--sl-text-base); margin-inline: var(--tg-panel-inset); text-wrap: balance; }
+.example-card-art { padding: var(--tg-space-4) var(--tg-panel-inset); border-bottom: 1px solid var(--line); }
 .example-card-art .illustration { max-width: var(--tg-art-support-size); margin-inline: auto; }
 
 @keyframes descend {
@@ -49,11 +49,10 @@
   .example-gallery .link-card:is(:hover, :focus-visible) .art-back { transform: translate(-2px, 2px); }
 }
 
-.question-list > details { padding-block: var(--tg-space-3); }
 .question-list > details + details { border-top: 1px solid var(--line); }
-.question-list > details > summary { width: 100%; text-wrap: pretty; }
-.question-list > details:is([open], :hover) > summary { color: var(--accent-text); }
-.question-list > details > p { margin: var(--tg-space-3) 0; }
+.question-list > details > summary { width: 100%; padding-block: var(--tg-space-4); text-wrap: pretty; }
+.question-list > details[open] > summary, .question-list > details > summary:is(:hover, :focus-visible) { color: var(--accent-text); }
+.question-list > details[open] { padding-block-end: var(--tg-space-4); }
 
 /* One continuous workspace keeps the source, controls and output together. */
 .marketing .hero .compact-runner { min-width: 0; align-self: start; grid-template-columns: minmax(0, 1fr); gap: var(--tg-space-3); }
@@ -173,7 +172,6 @@
   .marketing .hero { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: var(--tg-space-4); }
   .hero-features li { grid-template-columns: minmax(0, 1fr); }
   .hero-features svg { grid-row: auto; width: var(--tg-space-12); margin-bottom: var(--tg-space-2); }
-  .example-gallery { --card-inset: var(--tg-space-4); gap: var(--tg-space-4); }
 }
 @media (width < 50rem) {
   .marketing .hero-actions .button { padding-inline: var(--tg-space-3); font-size: var(--tg-text-interface); }

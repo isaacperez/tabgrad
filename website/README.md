@@ -196,9 +196,22 @@ Marketing body text follows its allocated column; section-wide explanations
 are not constrained by a separate reading-width cap. Deliberate short hero
 introductions and long-form documentation/legal reading retain their measures.
 
-Spacing follows a short quarter-rem scale; corner radii and comfortable control
-sizes are shared. Measures in `ch` constrain introductions and prose. These are
-explicit design choices, not values mandated by an accessibility standard.
+Spacing follows a quarter-rem scale. Use the same spacing for the same
+relationship, even on pages with different column counts.
+
+| Relationship | Shared role | At the default root size |
+| --- | --- | --- |
+| Between major sections and on either side of the footer divider | `--tg-section-space` | 32px, then 48px from 48rem |
+| Content inside overview cards, file panels, menus and dialogs | `--tg-panel-inset` | 16px, then 24px from 70rem |
+| Tools, editor, output and measurements | `--tg-runner-gutter` | 16px across screen sizes |
+| Passive separators and panel edges | `--line` | 1px |
+| Outlined buttons and form controls | `--tg-control-border` | 1px, including on dark code surfaces |
+
+Use the small radius on inline elements, medium on controls and large on
+outer cards. Interaction states can change color and inset rings without
+changing dimensions. Keep row padding on the clickable summary so that
+the whole FAQ row responds. Use the focus outline independently of selection.
+Measures in `ch` constrain introductions and prose. These are design choices.
 Grouped actions share a minimum interaction size. Home pairs the primary
 Playground action with Get started. In a single column the pair spans the
 editor width. When the actions wrap, each fills the width of the introduction.
