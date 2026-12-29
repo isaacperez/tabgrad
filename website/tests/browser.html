@@ -223,6 +223,9 @@ async function checkNavigation(document, context) {
   }
   trigger.click();
   assert(menu.matches(':popover-open'), `Menu opens the native navigation: ${context}`);
+  const padding = document.defaultView.getComputedStyle(menu).padding;
+  assert(padding === document.defaultView.getComputedStyle(document.querySelector('site-search .dialog-frame')).padding,
+    `open navigation and search share the same panel inset: ${context}`);
   const bounds = menu.getBoundingClientRect();
   assert(bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth && bounds.top >= 0 && bounds.bottom <= document.documentElement.clientHeight, `navigation fits the viewport: ${context}`);
   assert(menu.scrollWidth <= menu.clientWidth, `navigation requires no horizontal scrolling: ${context}`);

@@ -203,7 +203,7 @@ relationship, even on pages with different column counts.
 | --- | --- | --- |
 | Between major sections and on either side of the footer divider | `--tg-section-space` | 32px, then 48px from 48rem |
 | Content inside overview cards, file panels, menus and dialogs | `--tg-panel-inset` | 16px, then 24px from 70rem |
-| Tools, editor, output and measurements | `--tg-runner-gutter` | 16px across screen sizes |
+| Editor, output and measurements | `--tg-runner-gutter` | 16px across screen sizes |
 | Passive separators and panel edges | `--line` | 1px |
 | Outlined buttons and form controls | `--tg-control-border` | 1px, including on dark code surfaces |
 
@@ -310,8 +310,9 @@ and architecture diagram. The documentation overview is curated navigation; tech
 pages still render the admitted repository Markdown and preserve its anchors.
 Sidebar sizing and reading roles use the same theme tokens.
 The runner's editor, result, toolbar, metrics and footer share the horizontal
-`--tg-runner-gutter` token. It uses the spacing scale without reducing code type
-or applying an example-specific width rule.
+`--tg-runner-gutter` token. When the Home toolbar is narrower than 20rem,
+only its language and tool row uses a 12px inset so the controls fit without
+reducing the code size.
 Documentation routes share a row when two cards and their gap fit in the
 reading column. Paired routes align headings, descriptions and links through
 subgrid. Unequal text lengths retain common alignment without fixed heights;
