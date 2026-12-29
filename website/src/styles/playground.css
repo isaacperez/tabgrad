@@ -13,9 +13,7 @@
 .example-picker button[aria-disabled] { cursor: default; opacity: 0.5; }
 .example-picker button:is(:disabled, [aria-disabled])[aria-pressed="true"] { opacity: 1; }
 .example-picker .illustration { width: min(100%, var(--tg-art-symbol-size)); margin: 0 auto var(--tg-space-2); }
-/* Small symbols retain their silhouettes without full-scene guides or blur. */
-.example-picker .art-shadow { filter: none; }
-.example-picker .art-guides { display: none; }
+.example-picker .art-inverse { fill: var(--paper); }
 .example-picker :is(.art-outline, .art-line, .art-detail) { stroke-width: 5; }
 .example-picker :is(.art-arrow, .art-return) { stroke-width: 7; }
 @keyframes trace-gradient { from { stroke-dashoffset: .9; } to { stroke-dashoffset: 0; } }
@@ -112,8 +110,8 @@
   .runner-introduction { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: center; gap: var(--tg-space-6); }
   .example-tip { margin-top: 0; border-left: 1px solid var(--line); padding-left: var(--tg-space-4); }
   .example-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .live-runner .example-picker button { flex-direction: row; gap: var(--tg-space-3); text-align: start; text-wrap: pretty; overflow-wrap: anywhere; }
-  .example-picker .illustration { flex: 0 0 42%; margin: 0; }
+  .live-runner .example-picker button { flex-direction: row; gap: var(--tg-space-2); padding-inline: var(--tg-space-2); text-align: start; text-wrap: pretty; overflow-wrap: anywhere; }
+  .example-picker .illustration { flex: 0 0 7rem; margin: 0; }
   .runner-body :is(.runner-input, .runner-result) { padding-block: var(--tg-space-3) var(--tg-space-6); }
   .runner-body .panel-header { margin-bottom: var(--tg-space-2); }
   .example-chooser { --tg-example-picker-mode: wide; }
@@ -135,11 +133,14 @@
 .matrix-terms dd::before, .matrix-terms dd::after { content: ""; position: absolute; inset-block: 0; width: var(--tg-space-2); border-block: 1px solid var(--muted); }
 .matrix-terms dd::before { left: 0; border-left: 1px solid var(--muted); }
 .matrix-terms dd::after { right: 0; border-right: 1px solid var(--muted); }
-@container example (min-width: 16rem) and (width < 41rem) {
-  .diagram-terms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-2); }
-  .matrix-terms { grid-template-columns: minmax(0, 3fr) minmax(0, 2.4fr); }
+@container example (min-width: 14rem) and (width < 41rem) {
+  .example-diagram :is(.diagram-formula, .diagram-calculation) { margin-bottom: var(--tg-space-2); }
+  .example-diagram .diagram-prompt { margin-bottom: 0; }
+  .diagram-terms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-2); margin-block: var(--tg-space-3); }
   .diagram-terms > div { padding: var(--tg-space-2); }
   .diagram-terms > div:last-child { grid-column: 1 / -1; }
+  .matrix-terms { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); }
+  .matrix-terms .term-row [data-operand] { padding-block: 0; line-height: 1.75; }
 }
 @container example (min-width: 41rem) {
   .diagram-terms { grid-template-columns: repeat(3, minmax(0, 1fr)); }

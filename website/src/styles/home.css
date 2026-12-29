@@ -152,7 +152,8 @@
   .hero-copy { gap: var(--tg-space-3); }
   .hero-description { font-size: var(--sl-text-lg); line-height: 1.45; }
   .hero-actions { width: 100%; }
-  .hero-mesh svg { width: 180%; height: 7rem; }
+  /* Keep the crest and its halo in the gutter below the safety note. */
+  .hero-mesh svg { width: 180%; height: 3.75rem; mask-image: linear-gradient(transparent 46%, black 65% 91%, transparent); }
 }
 @media (min-width: 48rem) {
   .marketing .hero { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--tg-space-8); }

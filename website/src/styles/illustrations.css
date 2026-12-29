@@ -17,9 +17,7 @@
 .artwork .art-guides { fill: none; stroke: var(--tg-art-line); stroke-width: 2; stroke-dasharray: 2 10; stroke-linecap: round; }
 .artwork .art-arrow { fill: none; stroke: var(--tg-art-primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .artwork .art-return { fill: none; stroke: var(--tg-art-primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-.artwork .art-code-stroke, .artwork .art-code-light { fill: none; stroke: var(--tg-code-keyword); stroke-width: 8; stroke-linecap: round; }
-.artwork .art-code-light { stroke: var(--tg-code-text); }
-.artwork .art-code-rule { fill: none; stroke: var(--tg-code-border); stroke-width: 2; }
+.artwork .art-code-stroke { fill: none; stroke: var(--tg-code-keyword); stroke-width: 8; stroke-linecap: round; }
 .artwork .art-code-mark { fill: var(--tg-code-comment); }
 .artwork .art-cube-grid { fill: none; stroke: var(--tg-code-text); stroke-width: 1.5; opacity: .5; }
 

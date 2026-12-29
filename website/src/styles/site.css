@@ -181,6 +181,7 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
 @media (width < 48rem) {
   .illustrated-intro { gap: var(--tg-space-4); }
   .illustrated-intro .page-intro-art:has(> .illustration) { max-width: min(68%, var(--tg-art-support-size)); }
+  .illustrated-intro .page-intro-art:has(> .illustration text) { max-width: var(--tg-art-support-size); }
   .illustrated-intro .project-actions .button { flex-grow: 1; }
 }
 @media (48rem <= width < 70rem) {

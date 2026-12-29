@@ -1,21 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 300 154" role="img" aria-label="Both examples use index.html. Python also uses python-worker.js in the same folder.">
-  <path class="art-guides" d="M4 35H296M4 126H296M28 5V149M272 5V149"/>
-  <path class="art-side" d="M19 54V28q0-9 10-9h72l14 13h152q12 0 12 12v72H19Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="Both examples use index.html. Python also uses python-worker.js in the same folder.">
+  <path class="art-side" d="M16 66V29Q16 18 27 18H86Q92 18 96 22L103 29H232Q244 29 244 41V74Z"/>
   <g class="art-shadow">
-    <rect x="14" y="41" width="272" height="96" rx="12" class="art-panel art-outline"/>
-    <path class="art-rule" d="M15 89H285"/>
-    <path class="art-faint art-accent" stroke-width="1.4" d="M30 54H41L47 60V76H30ZM41 54V60H47M30 102H41L47 108V124H30ZM41 102V108H47"/>
-    <path class="art-accent" d="M34 66h9m-9 4h6m-6 44h9m-9 4h6"/>
-    <g class="art-ink" font-size="15" font-weight="600" font-family="monospace">
-      <text x="57" y="70">index.html</text>
-      <text x="57" y="118">python-worker.js</text>
-    </g>
-    <rect x="188" y="53" width="84" height="24" rx="6" class="art-faint"/>
-    <rect x="211" y="101" width="61" height="24" rx="6" class="art-faint"/>
-    <g class="art-ink" font-size="12" font-weight="600" text-anchor="middle">
-      <text x="230" y="69">JS + Python</text>
-      <text x="241.5" y="117">Python</text>
+    <rect x="12" y="41" width="236" height="96" rx="12" class="art-panel art-outline"/>
+    <path class="art-rule" d="M28 89H232"/>
+    <path class="art-faint art-accent" stroke-width="1.5" d="M31 54H42L48 60V76H31ZM42 54V60H48M31 102H42L48 108V124H31ZM42 102V108H48"/>
+    <path class="art-accent" d="M35 66h9m-9 4h6m-6 44h9m-9 4h6"/>
+    <g class="art-ink art-extension">
+      <text x="62" y="71">index.html</text>
+      <text x="62" y="119">python-worker.js</text>
     </g>
   </g>
-  <path class="art-accent" d="M240 10v12M234 16h12" stroke-width="2"/>
 </svg>

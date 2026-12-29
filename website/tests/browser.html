@@ -49,6 +49,12 @@ async function checkThemeAppearance(frame) {
   for (const resolved of ['dark', 'light']) {
     document.documentElement.dataset.theme = resolved;
     checkResolvedThemeIcon(document);
+    for (const example of ['weighted-sum', 'functional-gradients']) {
+      const result = document.querySelector(`[data-illustration="${example}"] .art-result`);
+      const symbol = frame.contentWindow.getComputedStyle(result.querySelector('.art-inverse')).fill;
+      const surface = frame.contentWindow.getComputedStyle(result.querySelector('rect')).fill;
+      assert(contrastRatio(symbol, surface) >= 4.5, `${example} result remains legible in ${resolved}`);
+    }
   }
   document.documentElement.dataset.theme = actual;
   const picker = document.querySelector('starlight-theme-select select');
@@ -1563,6 +1569,17 @@ async function checkRecoveryAndSearch() {
   await visit('/playground/?example=matrix-products&language=javascript&device=cpu#original-example');
   assert(find('.expected-output').open && find('[data-example="matrix-products"]').ariaPressed === 'true',
     'Opening the fragment directly reveals the requested example');
+  for (const width of [320, 390]) {
+    frame.style.width = width + 'px';
+    await tick();
+    const matrices = find('[data-example-diagram="matrix-products"] .matrix-terms');
+    const [left, right, product] = [...matrices.children].map(term => term.getBoundingClientRect());
+    assert(left.top === right.top && left.right <= right.left && product.top >= Math.max(left.bottom, right.bottom),
+      `matrix inputs stay together above their product at ${width}px`);
+    assert(matrices.getBoundingClientRect().height <= 320 && [...matrices.querySelectorAll('button')].every(cell =>
+      cell.getBoundingClientRect().height >= 44 && cell.getBoundingClientRect().width >= 44),
+      `matrix tracing fits compactly without shrinking result targets at ${width}px`);
+  }
 
   for (const [width, height] of [[320, 480], [640, 320]]) {
     frame.style.width = width + 'px';
@@ -2106,6 +2123,20 @@ async function checkInteractive() {
       checkDisclosureType(document, `${path} at ${width}px`);
       checkSpacing(document, `${path} at ${width}px`);
       checkQuestionLayout(document, `${path} at ${width}px`);
+      if (path === '/' && width < 768) {
+        const note = document.querySelector('.runner-note').getBoundingClientRect();
+        const marker = document.querySelector('.hero-mesh [stroke-width="20"]').getBoundingClientRect();
+        assert(marker.top - note.bottom >= 10, `the mesh halo clears the mobile editor note at ${width}px`);
+      }
+      if (path === '/start/') {
+        const labels = document.querySelectorAll('[data-illustration="project-files"] text');
+        assert([...labels].map(name => name.textContent).join(' ') === 'index.html python-worker.js',
+          'the illustrated folder identifies the entry page and the Python worker');
+        for (const name of labels) assert(name.getBoundingClientRect().height >= 12, `folder labels remain legible at ${width}px`);
+      }
+      if (path === '/playground/' && width >= 1120) for (const drawing of document.querySelectorAll('.example-picker .illustration')) {
+        assert(drawing.getBoundingClientRect().width >= 112, `desktop example diagrams retain their symbols at ${width}px`);
+      }
       for (const [image, authoredWidth] of diagramSizes) {
         assert(image.getBoundingClientRect().width >= authoredWidth, `technical diagram labels must not shrink below their authored size: ${path} at ${width}px`);
         const viewport = image.parentElement;

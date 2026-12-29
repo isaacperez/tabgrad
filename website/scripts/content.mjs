@@ -135,9 +135,9 @@ export function adaptDocument(entry, documents, revision, options = {}) {
     }
     if (node.type === "code" && node.lang === "mermaid") {
       const definition = node.value;
-      // Flat flows can follow the reading direction down the page. Grouped
-      // flows have authored lanes whose directions must stay together.
-      const layout = /^\s*subgraph\b/m.test(definition) ? definition
+      // Flowcharts can follow the page unless a lane has its own direction
+      // relative to the parent flow. Keep the published source intact.
+      const layout = /^\s*direction\s+(?:TB|TD|BT|LR|RL)\b/im.test(definition) ? definition
         : definition.replace(/^(flowchart|graph)\s+LR\b/, "$1 TB");
       const id = sha256(layout + (options.diagramKey ?? ""));
       const label = `${metadata.title}: ${heading}`;

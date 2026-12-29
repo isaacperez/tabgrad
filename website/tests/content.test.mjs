@@ -154,6 +154,16 @@ test("diagrams remain attributable and preserve their source", () => {
   assert.equal(textContent(findElement(parseFragment(rendered), "code")), result.diagrams[0].definition);
 });
 
+test("groups without explicit lane directions can follow the page vertically", () => {
+  const source = "docs/concepts/a.md";
+  const definition = "flowchart LR\n subgraph Lane\n  A --> B\n end\n B --> C";
+  const entry = { source, body: "# Example\n\n```mermaid\n" + definition + "\n```\n" };
+  const result = adaptDocument(entry, createDocumentIndex([entry]), "a".repeat(40));
+  assert.equal(result.diagrams[0].layout, definition.replace("flowchart LR", "flowchart TB"));
+  assert.equal(result.diagrams[0].definition, definition);
+  assert.equal(textContent(findElement(parseFragment(result.render()), "code")), definition);
+});
+
 test("grouped flowcharts keep the directions of their authored lanes", () => {
   const source = "docs/concepts/a.md";
   const definition = "flowchart LR\n subgraph Lane\n  direction TB\n  A --> B\n end";

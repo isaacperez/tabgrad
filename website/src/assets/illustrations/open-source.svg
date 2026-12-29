@@ -1,28 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="A curve sketched in a notebook becomes a working browser example">
-  <path class="art-guides" d="M8 37h243M8 118h243M46 7v140M211 7v140"/>
-  <g class="art-shadow" transform="rotate(-8 70 85)">
-    <rect class="art-side" x="21" y="33" width="94" height="102" rx="8"/>
-    <rect class="art-panel art-outline" x="19" y="29" width="93" height="101" rx="7"/>
-    <path class="art-rule" d="M33 29v101M41 48h60M41 62h60M41 76h60M41 90h60M41 104h60M41 118h60" opacity=".7"/>
-    <path class="art-rim" stroke-width="2.6" d="M15 45h11m-11 16h11m-11 16h11m-11 16h11m-11 16h11"/>
-    <path class="art-accent" stroke-width="2.3" d="M45 51q22 76 53-4"/>
-    <circle class="art-primary" cx="88" cy="69" r="3.5"/>
-    <path class="art-rim" stroke-width="2.3" d="M45 101h21m6 0h19m-46 12h9m6 0h17"/>
-    <path class="art-primary" d="M87 30h12v17l-6-4-6 4z"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="The expression x squared plus y squared traced on a paraboloid">
+  <path class="art-guides" d="M82 48V104L164 137L246 104V48M164 116V137"/>
+  <path class="art-soft" opacity=".58" d="M82 48Q164 184 246 48A82 30 0 0 1 82 48Z"/>
+  <ellipse class="art-faint art-accent" cx="164" cy="48" rx="82" ry="30" stroke-width="1.5"/>
+  <g class="art-accent" stroke-width=".95" opacity=".54">
+    <ellipse cx="164" cy="63.9" rx="71.8" ry="26.3"/>
+    <ellipse cx="164" cy="77.8" rx="61.5" ry="22.5"/>
+    <ellipse cx="164" cy="89.4" rx="51.3" ry="18.8"/>
+    <ellipse cx="164" cy="99" rx="41" ry="15"/>
+    <ellipse cx="164" cy="106.4" rx="30.8" ry="11.3"/>
+    <ellipse cx="164" cy="111.8" rx="20.5" ry="7.5"/>
+    <ellipse cx="164" cy="114.9" rx="10.3" ry="3.8"/>
+    <path d="M164 78Q164 184 164 18M138.7 76.5Q164 184 189.3 19.5M115.8 72.3Q164 184 212.2 23.7"/>
+    <path d="M86 57.3Q164 184 242 38.7M82 48Q164 184 246 48M86 38.7Q164 184 242 57.3"/>
+    <path d="M97.7 30.4Q164 184 230.3 65.6M115.8 23.7Q164 184 212.2 72.3M138.7 19.5Q164 184 189.3 76.5"/>
   </g>
-  <path class="art-accent" stroke-width="2.2" d="M119 60q4-17 20-20m-7-5 7 5-6 7"/>
+  <path class="art-accent" stroke-width="2.6" d="M97.7 65.6Q164 184 230.3 30.4"/>
+  <circle class="art-panel art-accent" stroke-width="2.6" cx="210.4" cy="70.3" r="5"/>
+  <path class="art-accent" d="M91 116H164" stroke-dasharray="2 4" stroke-width="1.5"/>
+  <circle class="art-primary" cx="164" cy="116" r="4"/>
   <g class="art-shadow">
-    <rect class="art-panel art-outline" x="146" y="19" width="99" height="94" rx="9"/>
-    <path class="art-rule" d="M146 36h99"/>
-    <circle class="art-primary" cx="157" cy="28" r="2"/>
-    <circle class="art-soft" cx="164" cy="28" r="2"/>
-    <circle class="art-soft" cx="171" cy="28" r="2"/>
-    <path class="art-guides" d="M158 56h75m-75 15h75m-75 15h75M177 46v56m18-56v56m18-56v56"/>
-    <path class="art-accent" stroke-width="2.3" d="M162 51q33 88 66 0"/>
-    <path class="art-rim" stroke-width="1.8" d="M208 93.99 231 47.53"/>
-    <circle class="art-primary" cx="220" cy="69.75" r="4"/>
-    <rect class="art-code" x="108" y="94" width="81" height="39" rx="7"/>
-    <path class="art-light" stroke-width="2" d="m118 105 5 4-5 4m12-3h12m-12 12h28"/>
-    <path class="art-lavender" stroke-width="2.5" d="M148 110h21m-4 12h11"/>
+    <rect class="art-code art-outline" x="10" y="96" width="93" height="40" rx="9"/>
+    <text class="art-chalk art-extension" text-anchor="middle" x="56.5" y="122">x² + y²</text>
   </g>
 </svg>

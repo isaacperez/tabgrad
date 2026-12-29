@@ -1,9 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="An embedded calculation and gradient curve inside a website">
-  <path class="art-guides" d="M14 80H246M127 8V146M28 115H238"/>
   <g class="art-back">
     <rect x="52" y="16" width="164" height="106" rx="11" class="art-soft art-rim" opacity=".65"/>
-    <path d="M216 48h9q8 0 8 8v44m-189-42H25v21" class="art-spark" stroke-dasharray="2 4"/>
-    <circle cx="233" cy="100" r="3" class="art-primary"/>
   </g>
   <g class="art-shadow">
     <rect x="44" y="22" width="164" height="106" rx="11" class="art-panel art-outline"/>
@@ -13,7 +10,6 @@
     <path d="M60 59h34" class="art-accent" stroke-width="5"/>
     <path d="M60 70h40m-40 8h29" class="art-muted" stroke-width="3.5"/>
     <rect x="114" y="54" width="81" height="62" rx="6" class="art-faint"/>
-    <path d="M120 73h69m-69 16h69m-53-29v49m32-49v49" class="art-rim" stroke-dasharray="1 4" opacity=".6"/>
     <path d="M121 105h67m-36 4V61" class="art-rim"/>
     <path d="M122 68Q152 136 182 68V105H122Z" class="art-primary" opacity=".13"/>
     <path d="M122 68Q152 136 182 68" class="art-accent" stroke-width="2.6"/>
@@ -21,10 +17,8 @@
     <circle cx="172" cy="86.89" r="4" class="art-panel art-accent" stroke-width="2.4"/>
   </g>
   <g class="art-shadow art-foreground">
-    <rect x="27" y="92" width="70" height="47" rx="10" class="art-primary" opacity=".42"/>
     <rect x="31" y="88" width="70" height="47" rx="10" class="art-code art-outline"/>
     <path d="M55 103l-9 8 9 8m22-16 9 8-9 8" class="art-light" stroke-width="3.4"/>
     <path d="M70 99l-8 24" class="art-lavender" stroke-width="3.4"/>
-    <path d="M94 111l23 9-9 3 6 8-4 3-6-8-3 9z" class="art-badge"/>
   </g>
 </svg>

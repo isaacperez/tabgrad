@@ -386,7 +386,8 @@ navigation to that fragment all open and focus the explanation. Each
 execution state selects one decorative icon next to the live status text.
 The progress indicator and example illustrations respect reduced motion.
 Home draws the decorative mesh at build time, only behind the introduction
-and live example. On success a point travels down the ridge once as the output
+and live example. On narrow screens the crest and its halo sit below the
+editor's safety note. On success a point travels down the ridge once as the output
 appears. This is decoration, independent of the program and its measurements.
 While editing, the compact editor accents the numbered line at the caret,
 including soft wraps, and clears the accent for a selection or on blur.
@@ -447,7 +448,9 @@ aligns the artwork, headings, descriptions and actions within each row while
 text keeps its natural height.
 
 Versions separates available capability groups, execution requirements,
-versioned limits and release history. History rows stack on narrow screens.
+versioned limits and release history. The opening illustration plots the
+Playground release and up to two predecessors from the release data.
+History rows stack on narrow screens.
 On wider screens each version, title and release link share a row with
 documentation links aligned under the title.
 Backend cards share content rows through subgrid, including their nested native
@@ -468,6 +471,9 @@ no script, external resource or IDs that could collide when repeated.
 theme tokens; each SVG owns its geometry. Depth uses the same subtle panel
 shadow throughout, without detached ground ellipses. No drawing is a screenshot or a live
 execution indicator. The original brand logos remain unmodified.
+About relates a sum of squares to its surface. Contact pins two annotations
+to one curve. The setup folder uses the two actual file names and has room
+for the longer one even on a narrow phone.
 
 `IntegrationMap` keeps essential labels as native text. `ExampleDiagram` reads
 explanatory data from the existing example catalogue, under the original-example
@@ -480,6 +486,9 @@ the calculation without starting the runtime or changing the console.
 The first gradient also outlines the matching forward square with a dashed
 border. Only the original input contributes to the displayed derivative.
 In a matrix product the highlighted row and column meet at the selected result.
+When three terms cannot fit across, the two input matrices share a row
+above the product from 14rem of available space. Only the noninteractive
+input cells become more compact. Result buttons retain the control minimum.
 The shortcut and calculation cells become available when their actions are
 connected. The native disclosure and the original values remain readable
 while scripts load. On narrow screens the selector identifies the current
@@ -523,9 +532,10 @@ of shrinking their labels to fit a phone. The build reads each viewBox and write
 image dimensions into only the diagram HTML it owns. A named, focusable viewport
 contains horizontal scrolling; captions, full-size links and original Mermaid
 source stay outside that viewport. The build gives technical identifiers
-room in both flowcharts and state diagrams. The renderer lays out flat
-left-to-right flows vertically to make the sequence easier to follow in
-narrow reading columns. Grouped flows retain their authored directions.
+room in both flowcharts and state diagrams. The renderer lays out
+left-to-right flows vertically unless a lane declares its own direction.
+Sequence diagrams wrap messages between participants at their original
+type size and preserve the order of the lifelines.
 The source disclosure always preserves the original Mermaid text. Layout
 and renderer settings participate in the asset key. Dark mode adapts the
 same SVG.

@@ -25,20 +25,20 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
       </nav>
       <span slot="illustration" class="illustration" data-illustration="release-history" aria-hidden="true">
         <svg class="artwork art-scene release-timeline" viewBox="0 0 260 154">
-          <path class="art-guides" d="M14 34H246M14 120H246M134 6V148" />
-          <path class="art-rim" stroke-width="2" d="M40 36V125" />
-          {previousReleases.slice(0, 2).map((previous, i) => <g transform={`translate(40 ${83 + i * 37})`}>
-            <path class="art-rim" d="M0 0H19" />
-            <circle class="art-panel art-outline" r="5" />
-            <text class="art-ink" x="28" y="5">v{previous.version}</text>
-          </g>)}
-          <g class="art-shadow">
-            <rect class="art-code" x="18" y="14" width="224" height="44" rx="12" />
-            <circle class="art-side" cx="40" cy="36" r="10" />
-            <circle class="art-code" cx="40" cy="36" r="4" />
-            <text class="art-chalk" x="64" y="41">v{release.version}</text>
-            <text class="art-highlight" x="150" y="41">Playground</text>
+          <path class="art-spark" stroke-width="1.5" d="M40 110C76 110 64 42 100 42H132C154 42 166 38 201 38M130 74H166C190 74 183 38 216 38" />
+          <path class="art-accent" stroke-width="2.6" d="M13 110H50C88 110 82 74 117 74H134C170 74 165 38 201 38H247" />
+          <g class="art-panel art-rim" stroke-width="1.5">
+            <circle cx="100" cy="42" r="3.5" />
+            <circle cx="166" cy="74" r="3.5" />
           </g>
+          {previousReleases.slice(0, 2).map((previous, i) => <g transform={`translate(${130 - i * 90} ${74 + i * 36})`}>
+            <circle class="art-panel art-accent" stroke-width="2.5" r="6" />
+            <text class="art-ink" text-anchor="middle" y="29">v{previous.version}</text>
+          </g>)}
+          <circle class="art-primary" opacity=".18" cx="216" cy="38" r="19" />
+          <circle class="art-primary" cx="216" cy="38" r="11" />
+          <circle class="art-panel" cx="216" cy="38" r="4" />
+          <text class="art-version" text-anchor="middle" x="216" y="74">v{release.version}</text>
         </svg>
       </span>
     </PageIntro>

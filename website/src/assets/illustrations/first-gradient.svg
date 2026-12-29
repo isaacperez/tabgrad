@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="A quadratic curve, its slope and the return gradient">
-  <path class="art-faint" d="M68 28Q240 372 412 28V200H68Z"/>
-  <path class="art-guides" d="M44 64H436M44 132H436M172 40V200M308 40V200M376 40V200"/>
-  <path class="art-line" d="M44 200H436M240 216V32"/>
-  <path class="art-detail" d="M432 196L436 200L432 204M236 36L240 32L244 36"/>
-  <path class="art-arrow" d="M68 28Q240 372 412 28"/>
-  <path class="art-detail" d="M352 136L420 16M124 131L202 200"/>
-  <circle class="art-panel art-outline" cx="164" cy="166" r="14"/>
-  <circle class="art-primary art-result" cx="392" cy="66" r="18"/>
-  <path class="art-return" pathLength="1" d="M416 66H428Q444 66 444 82V226Q444 242 428 242H180Q164 242 164 226V192M149 207L164 192L179 207"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 480 280" role="img" aria-label="Two tangents show the negative and positive slopes of the same quadratic">
+  <path class="art-faint" d="M28 36Q216 412 404 36V224H28Z"/>
+  <path class="art-line" d="M24 224H448M216 248V24"/>
+  <path class="art-detail" stroke-dasharray="6 14" d="M130 185V224M388 67V224"/>
+  <path class="art-arrow" d="M28 36Q216 412 404 36"/>
+  <g class="art-rim" stroke-width="8">
+    <path d="M68 128L192 241M344 147L416 15"/>
+  </g>
+  <g class="art-accent art-panel" stroke-width="8">
+    <circle cx="130" cy="184.7" r="15"/>
+    <circle class="art-result" cx="388" cy="66.6" r="15"/>
+  </g>
 </svg>

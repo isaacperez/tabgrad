@@ -28,6 +28,9 @@ const mermaidConfig = {
   htmlLabels: false,
   // Keep technical identifiers together while still wrapping prose in long nodes.
   flowchart: { wrappingWidth: 168, rankSpacing: 36, nodeSpacing: 32, padding: 12 },
+  // Give wrapped loop labels room while keeping the margins outside lifelines small.
+  sequence: { wrap: true, width: 130, actorMargin: 52, diagramMarginX: 10, labelBoxWidth: 40 },
+  themeCSS: ".messageText, .loopText tspan { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }",
   state: { wrappingWidth: 168 },
 };
 
