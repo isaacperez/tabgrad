@@ -2188,10 +2188,14 @@ async function checkInteractive() {
           const cpu = document.querySelector('[data-run-device="cpu"]').getBoundingClientRect();
           const run = document.querySelector('[data-run]').getBoundingClientRect();
           assert(cpu.bottom > run.top && cpu.top < run.bottom, 'mobile Playground keeps the device and primary action on one row');
-          const input = document.querySelector('.run-editor');
-          const line = parseFloat(frame.contentWindow.getComputedStyle(input).lineHeight);
-          if (width === 390) assert(input.getBoundingClientRect().top + frame.contentWindow.scrollY + 8 * line <= 844,
-            'the mobile Playground shows at least eight lines without scrolling');
+          if (width === 390) {
+            const input = document.querySelector('.run-editor');
+            const style = frame.contentWindow.getComputedStyle(input);
+            const firstLine = input.getBoundingClientRect().top + frame.contentWindow.scrollY
+              + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+            assert(firstLine + 8 * parseFloat(style.lineHeight) <= 844,
+              'the mobile Playground shows at least eight complete lines without scrolling');
+          }
         }
         const compact = frame.contentWindow.getComputedStyle(summary).display !== 'none';
         if (compact) {

@@ -14,6 +14,6 @@
   <path class="art-return" pathLength="1" d="M408 191V230Q408 262 376 262H48Q16 262 16 230V193H40M26 179L40 193L26 207"/>
   <g class="art-result">
     <rect x="356" y="91" width="104" height="98" rx="24" class="art-primary"/>
-    <path d="M428 118H389L410 140L389 162H428" stroke="white" stroke-width="8"/>
+    <path class="art-code-light" d="M428 118H389L410 140L389 162H428"/>
   </g>
 </svg>
