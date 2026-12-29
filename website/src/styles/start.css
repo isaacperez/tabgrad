@@ -3,7 +3,7 @@
 .setup-steps li::marker { content: counter(list-item, decimal-leading-zero); font: 600 var(--tg-text-interface) var(--tg-font-mono); color: var(--accent-text); }
 .setup-steps li:not(:last-child)::before { content: ""; position: absolute; inset-block: 1lh calc(-1 * var(--tg-space-4)); inset-inline-start: -1ch; border-inline-start: 1px solid var(--tg-art-line); }
 .integration-guide { display: grid; }
-.integration-source { margin-block-end: var(--tg-space-6); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background: var(--surface); overflow: hidden; }
+.integration-source { margin-block-end: var(--tg-space-6); overflow: hidden; }
 .integration-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); padding: var(--tg-space-4) var(--tg-panel-inset); }
 .integration-file > div { flex: 1; min-width: min(100%, var(--tg-card-min)); }
 .marketing .integration-file h3 { margin: 0 0 var(--tg-space-2); font-size: var(--sl-text-lg); }
@@ -14,7 +14,7 @@
 @media (width < 30rem) {
   .integration-file .button { width: 100%; }
 }
-.integration-source > .disclosure { border-top: 1px solid var(--line); }
+.integration-source > .disclosure { border-top: var(--tg-divider); }
 .integration-source > .disclosure[open] > summary, .integration-source > .disclosure > summary:is(:hover, :focus-visible) { color: var(--accent-text); background: var(--paper); }
 /* Keep the shared focus ring inside the file card's clipped rounded edge. */
 .integration-source > .disclosure > summary { --tg-focus-offset: calc(-1 * var(--tg-space-1)); width: 100%; padding: var(--tg-space-3) var(--tg-panel-inset); }

@@ -46,9 +46,16 @@ async function checkThemeAppearance(frame) {
   // The provider owns system observation. Exercise both possible resolved roots,
   // separately from the actual browser preference tested by the auto selection.
   const actual = document.documentElement.dataset.theme;
+  const editorEdges = new Set();
   for (const resolved of ['dark', 'light']) {
     document.documentElement.dataset.theme = resolved;
     checkResolvedThemeIcon(document);
+    const workspace = frame.contentWindow.getComputedStyle(document.querySelector('.runner-workspace'));
+    const toolbar = frame.contentWindow.getComputedStyle(document.querySelector('.code-top'));
+    const copy = frame.contentWindow.getComputedStyle(document.querySelector('.copy-editor'));
+    editorEdges.add([workspace.borderTopColor, copy.borderTopColor].join('/'));
+    assert(toolbar.borderBottomColor === workspace.borderTopColor && contrastRatio(copy.borderTopColor, workspace.backgroundColor) >= 3,
+      `editor dividers and actionable edges retain the local dark palette in ${resolved}`);
     for (const example of ['weighted-sum', 'functional-gradients']) {
       const result = document.querySelector(`[data-illustration="${example}"] .art-result`);
       const symbol = frame.contentWindow.getComputedStyle(result.querySelector('.art-inverse')).fill;
@@ -56,6 +63,7 @@ async function checkThemeAppearance(frame) {
       assert(contrastRatio(symbol, surface) >= 4.5, `${example} result remains legible in ${resolved}`);
     }
   }
+  assert(editorEdges.size === 1, 'Changing the site theme keeps the same editor divider and control colors');
   document.documentElement.dataset.theme = actual;
   const picker = document.querySelector('starlight-theme-select select');
   picker.value = 'dark';
@@ -696,6 +704,14 @@ function checkSpacing(document, context) {
   const rem = parseFloat(root.fontSize);
   const sectionSpace = (win.matchMedia('(min-width: 48rem)').matches ? 3 : 2) * rem;
   const footer = win.getComputedStyle(document.querySelector('.tabgrad-footer'));
+  const menu = win.getComputedStyle(document.querySelector('.site-menu'));
+  assert(menu.borderTopWidth === '1px' && parseFloat(menu.borderTopLeftRadius) === rem,
+    `panels use a thin edge and the large radius: ${context}`);
+  for (const panel of document.querySelectorAll('site-search dialog, .example-gallery .link-card, .post-card, .docs-route, .integration-source, .current-release, .runner-workspace, .documentation-diagram')) {
+    const style = win.getComputedStyle(panel);
+    assert(style.borderTopWidth === menu.borderTopWidth && style.borderTopLeftRadius === menu.borderTopLeftRadius,
+      `panel edges match across pages: ${panel.className} ${context}`);
+  }
   assert(parseFloat(footer.marginTop) === sectionSpace && footer.marginTop === footer.paddingTop,
     `the footer divider has equal breathing room on both sides: ${context}`);
   for (const section of document.querySelectorAll('.split-section, .explore-section, .next-section, .version-section')) {

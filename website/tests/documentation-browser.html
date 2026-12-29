@@ -4,6 +4,14 @@
 const token = new URL(location.href).searchParams.get('token');
 const frame = document.querySelector('iframe');
 function assert(value, message) { if (!value) throw new Error(message); }
+function checkFocus(control) {
+  control.focus({ preventScroll: true });
+  if (control.matches(':focus-visible')) {
+    const style = frame.contentWindow.getComputedStyle(control);
+    assert(style.outlineStyle === 'solid' && style.outlineWidth === '3px',
+      'Documentation shares the keyboard focus ring on ' + control.outerHTML.slice(0, 60));
+  }
+}
 async function until(test, message) {
   const deadline = performance.now() + 30000;
   while (!test()) {
@@ -55,9 +63,19 @@ try {
     assert(doc.querySelector('meta[name="tabgrad-documentation-version"]').content === '0.3.0', 'Page lost its selected version');
     assert(doc.querySelector('link[rel="canonical"]').href.endsWith('/docs/0.3.0/javascript-api/'), 'Canonical version differs');
     const menu = doc.querySelector('.docs-menu-toggle');
-    if (width === 390) { assert(menu, 'Mobile docs navigation is missing'); menu.click(); }
+    if (width === 390) {
+      assert(menu, 'Mobile docs navigation is missing');
+      const bounds = menu.getBoundingClientRect();
+      assert(bounds.width >= 44 && bounds.height >= 44, 'The documentation menu shares the header control size');
+      menu.click();
+    }
     const selector = doc.querySelector('[data-documentation-version]');
+    const group = selector.parentElement;
+    const gap = doc.querySelector('#starlight__sidebar .top-level').getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    assert(Math.abs(gap - parseFloat(frame.contentWindow.getComputedStyle(group).paddingBottom)) < 1,
+      'Version picker divider has equal space above and below');
     assert(selector.selectedOptions[0].textContent.includes('0.3.0'), 'Selector differs from document version');
+    checkFocus(doc.querySelector('#starlight__sidebar a[aria-current="page"]'));
     const labels = [...selector.options].filter(option => option.textContent.includes('(Playground)'));
     assert(labels.length === 1 && labels[0].textContent.trim() === `v${runtime} (Playground)`
       && !selector.textContent.includes('(latest)'), 'Only the configured runtime is labeled as the Playground version');
@@ -164,6 +182,13 @@ try {
   assert(reader.matches(':modal') && enlarged.src === widest.querySelector('img').src,
     'The enlarged view opens the selected diagram in a modal');
   const scale = reader.querySelector('input');
+  checkFocus(scale);
+  checkFocus(reader.querySelector('button'));
+  const close = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('[data-close-modal]'));
+  const readerClose = frame.contentWindow.getComputedStyle(reader.querySelector('button'));
+  for (const property of ['borderRadius', 'minHeight', 'paddingInlineStart', 'fontSize']) {
+    assert(close[property] === readerClose[property], 'Dialog controls share ' + property);
+  }
   const initialWidth = enlarged.getBoundingClientRect().width;
   scale.value = '175';
   scale.dispatchEvent(new Event('input'));
@@ -201,6 +226,20 @@ try {
       jump.click();
       assert(doc.activeElement === filter, 'The shortcut focuses the operation search');
       const type = doc.querySelector("[data-operation-dtype]");
+      const style = element => frame.contentWindow.getComputedStyle(element);
+      const picker = doc.querySelector('[data-documentation-version]');
+      filter.blur();
+      const searchBox = filter.getBoundingClientRect();
+      const typeBox = type.getBoundingClientRect();
+      assert(searchBox.top === typeBox.top || (searchBox.bottom < typeBox.top && searchBox.width === typeBox.width),
+        'Operation fields align on one line or stack at full width at ' + width);
+      for (const field of [filter, type]) {
+        for (const property of ['minHeight', 'paddingInlineStart', 'border', 'borderRadius', 'backgroundColor', 'fontSize']) {
+          assert(style(field)[property] === style(picker)[property], 'Documentation fields share ' + property);
+        }
+        assert(style(field.parentElement).rowGap === style(picker.parentElement).rowGap,
+          'Documentation labels have the same gap before their fields');
+      }
       const rows = () => [...doc.querySelectorAll("[data-operation-row]:not([hidden])")];
       const input = (control, value) => {
         control.value = value;
@@ -210,6 +249,9 @@ try {
       input(filter, "Tensor.matmul");
       assert(rows().length === 1 && rows()[0].id === "operation-matmul", "Alias search or module filtering is incorrect");
       assert(!rows()[0].open, "Operation detail did not start collapsed");
+      const headings = rows()[0].parentElement.querySelector(".operation-columns");
+      assert(frame.contentWindow.getComputedStyle(rows()[0]).borderTopWidth === (headings.getClientRects().length ? "1px" : "0px"),
+        "Only a visible column heading separates a filtered result from the top of its panel at " + width);
       const summary = rows()[0].querySelector("summary");
       summary.focus();
       assert(doc.activeElement === summary, "Operation detail does not receive keyboard focus");

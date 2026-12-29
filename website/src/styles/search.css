@@ -2,7 +2,7 @@
 
 #starlight__search { --pagefind-ui-primary: var(--accent-text); --pagefind-ui-text: var(--ink); --pagefind-ui-background: var(--paper); --pagefind-ui-border: var(--line); --pagefind-ui-font: var(--sl-font); --pagefind-ui-border-radius: var(--tg-radius-md); }
 #starlight__search .pagefind-ui__filter-panel { display: none; }
-#starlight__search :is(.pagefind-ui__search-input, .pagefind-ui__button) { border: 1px solid var(--tg-control-border); }
+#starlight__search :is(.pagefind-ui__search-input, .pagefind-ui__button) { border: var(--tg-control-edge); }
 #starlight__search .pagefind-ui__search-input::placeholder { opacity: 1; color: var(--muted); }
 #starlight__search .pagefind-ui__search-clear { min-height: var(--tg-control-size); padding-inline: var(--tg-space-2); color: var(--muted); font-size: var(--tg-text-interface); }
 #starlight__search .pagefind-ui__results-area { margin-top: 0; }

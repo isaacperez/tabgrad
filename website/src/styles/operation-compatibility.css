@@ -16,27 +16,16 @@
 .operation-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(7rem, 9.5rem);
+  align-items: end;
   gap: var(--tg-space-3);
   margin-block-end: var(--tg-space-3);
 }
 
-.operation-filters label {
-  display: grid;
-  gap: var(--tg-space-1);
-  font-size: var(--tg-text-interface);
-  font-weight: 600;
-}
-
-.operation-filters :is(input, select) {
-  min-width: 0;
-  min-height: var(--tg-control-size);
-  padding-inline: var(--tg-space-3);
-  border: 1px solid var(--tg-control-border);
-  border-radius: var(--tg-radius-md);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 400;
+/* Leave room for both the search hint and the native clear button. */
+@container (width < 19rem) {
+  .operation-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .operation-modules {
@@ -50,13 +39,6 @@
 
 .operation-modules a {
   color: inherit;
-  text-underline-offset: var(--tg-link-underline-offset);
-  text-decoration-thickness: var(--tg-link-underline-thickness);
-}
-
-.operation-compatibility :focus-visible {
-  outline: var(--tg-focus-width) solid var(--violet);
-  outline-offset: var(--tg-space-1);
 }
 
 .operation-count,
@@ -69,31 +51,14 @@
   margin-block-start: var(--tg-space-6);
 }
 
-.operation-return, .operation-jump {
-  display: block;
-  padding: 0;
-  min-height: var(--tg-control-size);
-  font: 500 var(--tg-text-interface)/1.5 var(--sl-font);
-  background: transparent;
-  border: 0;
-  color: var(--accent-text);
-  cursor: pointer;
-}
-
 .operation-return { margin-inline-start: auto; }
-.operation-return:hover, .operation-jump:hover {
-  text-decoration: underline;
-  text-underline-offset: var(--tg-link-underline-offset);
-}
 
 .operation-module:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--tg-space-2); }
 .operation-module h3, .operation-module .operation-jump { margin: 0; overflow-wrap: anywhere; }
 .operation-module .operation-list, .operation-module .operation-return { grid-column: 1 / -1; }
 
 .operation-list {
-  border: 1px solid var(--line);
-  border-radius: var(--tg-radius-lg);
-  background: var(--surface);
+  overflow: clip;
 }
 
 .operation-columns,
@@ -111,10 +76,11 @@
 }
 
 .operation-row {
-  border-block-start: 1px solid var(--line);
+  border-block-start: var(--tg-divider);
 }
 
 .operation-row summary {
+  --tg-focus-offset: var(--sl-outline-offset-inside);
   min-height: var(--tg-control-size);
   list-style: none;
   cursor: pointer;
@@ -124,7 +90,7 @@
   display: none;
 }
 
-.operation-row summary:hover {
+.operation-row summary:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--tint) 48%, var(--surface));
 }
 
@@ -211,7 +177,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) 1.25rem;
   }
 
-  .operation-row:first-of-type {
+  .operation-list > :nth-child(1 of .operation-row:not([hidden])) {
     border-block-start: 0;
   }
 

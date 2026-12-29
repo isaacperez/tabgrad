@@ -1,19 +1,18 @@
-.marketing .current-release { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--tg-panel-inset); padding: var(--tg-panel-inset); border: 1px solid var(--line); border-radius: var(--tg-radius-lg); background-image: radial-gradient(ellipse at top right, var(--tint), transparent 70%); }
+.marketing .current-release { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--tg-panel-inset); background-image: radial-gradient(ellipse at top right, var(--tint), transparent 70%); }
 .current-release h2 { margin: var(--tg-space-2) 0; font-size: var(--sl-text-5xl); font-variant-numeric: tabular-nums; }
 .marketing .release-label { font: 500 var(--tg-text-interface)/1.5 var(--tg-font-mono); color: var(--accent-text); margin: 0; }
 .current-release .action-links { row-gap: var(--tg-space-2); }
 @media (width < 30rem) {
   .current-release .action-links { display: grid; width: 100%; }
 }
-.version-section { padding-block-start: var(--tg-section-space); }
 .version-section h2 { font-size: var(--sl-text-h2); }
-.capability-list { margin-top: var(--tg-space-8); border-top: 1px solid var(--line); }
-.capability-row { display: grid; gap: var(--tg-space-3); padding-block: var(--tg-space-6); border-bottom: 1px solid var(--line); }
+.capability-list { margin-top: var(--tg-space-8); border-top: var(--tg-divider); }
+.capability-row { display: grid; gap: var(--tg-space-3); padding-block: var(--tg-space-6); border-bottom: var(--tg-divider); }
 .capability-row h3 { font-size: var(--sl-text-xl); margin: 0; }
 .capability-row p { margin: 0; }
 .capability-row a { align-self: start; justify-self: start; }
 .compatibility-grid, .release-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tg-card-min)), 1fr)); gap: var(--tg-space-8); margin-block: var(--tg-space-8); }
-.compatibility-grid article, .release-limits > div { padding-top: var(--tg-space-6); border-top: 1px solid var(--line); }
+.compatibility-grid article, .release-limits > div { padding-top: var(--tg-space-6); border-top: var(--tg-divider); }
 .compatibility-grid { row-gap: var(--tg-space-4); margin-bottom: 0; }
 .compatibility-grid article { display: grid; grid-template-rows: subgrid; grid-row: span 5; }
 .compatibility-grid h3 { font-size: var(--sl-text-2xl); margin: 0; }
@@ -28,7 +27,7 @@
 .support-records { display: flex; flex-wrap: wrap; gap: var(--tg-space-3) var(--tg-space-6); }
 .release-history-entry { position: relative; display: grid; gap: var(--tg-space-2) var(--tg-space-6); padding-block: var(--tg-space-6); padding-inline-start: var(--tg-space-6); }
 .release-history-entry:last-child { padding-bottom: 0; }
-.release-history-entry::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: var(--tg-space-1); border-inline-start: 1px solid var(--line); }
+.release-history-entry::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: var(--tg-space-1); border-inline-start: var(--tg-divider); }
 .release-history-entry:first-of-type::before { top: calc(var(--tg-space-6) + 1em); }
 .release-history-entry:last-child::before { bottom: auto; height: calc(var(--tg-space-6) + 1em); }
 .release-history-entry::after { content: ""; position: absolute; top: calc(var(--tg-space-6) + 1em); inset-inline-start: var(--tg-space-1); transform: translate(-45%, -50%); width: var(--tg-space-2); aspect-ratio: 1; border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 var(--tg-space-1) var(--paper); }
@@ -36,7 +35,7 @@
 .release-history-entry > .link-card { display: grid; align-items: baseline; gap: inherit; text-decoration: none; }
 .release-history-entry strong { justify-self: start; padding: var(--tg-space-1) var(--tg-space-2); border-radius: var(--tg-radius-md); font: 600 var(--tg-text-interface)/1.5 var(--tg-font-mono); background: var(--tint); color: var(--accent-text); }
 .release-history-entry [data-link-title], .release-history-entry .text-link { font-size: var(--tg-text-interface); font-weight: 600; color: var(--accent-text); }
-.release-history-entry .action-links { row-gap: 0; border-top: 1px solid var(--line); }
+.release-history-entry .action-links { row-gap: 0; border-top: var(--tg-divider); }
 
 @media (min-width: 48rem) {
   .release-history-entry { grid-template-columns: auto minmax(0, 1fr) auto; }

@@ -57,7 +57,7 @@
   --sl-nav-height: calc(var(--tg-control-size) + 2 * var(--sl-nav-pad-y));
   --sl-content-width: 55rem; /* Reading column; Starlight widens splash pages. */
   --sl-sidebar-width: 16rem;
-  --sl-color-accent-low: #343046;
+  --sl-color-accent-low: var(--tg-code-tint);
   --sl-color-accent: #7357ff;
   --sl-color-accent-high: #a796ff;
   --sl-color-bg: #11111b;
@@ -71,10 +71,12 @@
   --tg-control-border: var(--tg-code-control-border);
   --violet: #b19dff;
   --accent-text: var(--sl-color-text-accent);
-  --tint: #343046;
+  --tint: var(--sl-color-accent-low);
   --error: var(--tg-code-error);
   --tg-code-bg: #1a1b2b;
+  --tg-code-tint: #343046;
   --tg-code-action: #6545e9;
+  --tg-code-action-border: #896fff;
   --tg-code-panel-bg: #222335;
   --tg-code-text: #f0eef6;
   --tg-code-border: #414253;
@@ -111,7 +113,6 @@
   --line: #e2e2ed;
   --tg-control-border: #8c8ca4;
   --violet: var(--tg-code-action);
-  --tint: #ede8ff;
   --error: #ad233b;
   --tg-art-panel: #fff;
   --tg-art-line: #b9b3ce;
@@ -122,6 +123,25 @@
   --tg-art-highlight: #c5b7ff;
   --tg-art-side: #a796ff;
   --tg-art-shadow: 0 4px 10px #22233314;
+}
+/* The editor keeps its own palette in both site themes. */
+.ink-surface {
+  color-scheme: dark;
+  --ink: var(--tg-code-text);
+  --paper: var(--tg-code-bg);
+  --surface: var(--tg-code-bg);
+  --muted: var(--tg-code-comment);
+  --line: var(--tg-code-border);
+  --tg-control-border: var(--tg-code-control-border);
+  --violet: var(--tg-code-keyword);
+  --accent-text: var(--tg-code-keyword);
+  --error: var(--tg-code-error);
+  --tint: var(--tg-code-tint);
+}
+/* Resolve each border where its local colors are defined. */
+:root, .ink-surface {
+  --tg-divider: 1px solid var(--line);
+  --tg-control-edge: 1px solid var(--tg-control-border);
 }
 @media (min-width: 48rem) {
   :root { --tg-section-space: var(--tg-space-12); }

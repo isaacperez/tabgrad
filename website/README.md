@@ -205,13 +205,26 @@ relationship, even on pages with different column counts.
 | Between major sections and on either side of the footer divider | `--tg-section-space` | 32px, then 48px from 48rem |
 | Content inside overview cards, file panels, menus and dialogs | `--tg-panel-inset` | 16px, then 24px from 70rem |
 | Editor, output and measurements | `--tg-runner-gutter` | 16px across screen sizes |
-| Passive separators and panel edges | `--line` | 1px |
-| Outlined buttons and form controls | `--tg-control-border` | 1px, including on dark code surfaces |
+| Passive separators and panel edges | `--tg-divider` | 1px solid `--line` |
+| Outlined buttons and form controls | `--tg-control-edge` | 1px solid `--tg-control-border` |
+| Label to field | `--tg-space-2` | 8px |
+| Horizontal padding inside ordinary fields and dialog actions | `--tg-space-3` | 12px |
+| Minimum height of buttons and ordinary fields | `--tg-control-size` | 44px |
+
+Define colors and border roles in `tokens.css`. Resolve the border roles on
+both the page and `.ink-surface` so editors keep their local contrast in
+either theme. Use the shared panel, field, dialog and interaction rules in
+`site.css`. Page styles own layout and exceptions such as the full-width
+artwork inside a card. Pagefind reserves space for its search and clear icons.
+The compact theme selector, checkboxes and zoom slider keep their native geometry.
 
 Use the small radius on inline elements, medium on controls and large on
 outer cards. Interaction states can change color and inset rings without
 changing dimensions. Keep row padding on the clickable summary so that
 the whole FAQ row responds. Use the focus outline independently of selection.
+Set `--tg-focus-offset` to `--sl-outline-offset-inside` where scrolling or
+rounded edges would clip an outer ring. Keep the ring on the visible label
+when a radio input is visually hidden.
 Measures in `ch` constrain introductions and prose. These are design choices.
 Grouped actions share a minimum interaction size. Home pairs the primary
 Playground action with Get started. In a single column the pair spans the
