@@ -894,10 +894,18 @@ function resetPresentation(page) {
 async function checkPresentation(page, execute, examples) {
   const input = page.querySelector('textarea');
   const stdout = page.querySelector('.run-output');
+  // The iframe can reflow before its resize handler collapses the desktop picker.
+  // Measure execution only after the control has reached the requested layout.
+  async function sizePlayground(width, mode) {
+    frame.style.width = width + 'px';
+    const chooser = page.querySelector('[data-example-chooser]');
+    await until(() => frame.contentWindow.innerWidth === width && chooser.dataset.exampleChooser === mode
+      && chooser.open === (mode === 'wide'), 'Playground layout at ' + width + 'px');
+  }
   await presentationCase('a single result keeps the mobile editor anchored', async () => {
     const width = frame.style.width;
     try {
-      frame.style.width = '390px';
+      await sizePlayground(390, 'compact');
       for (const language of ['javascript', 'python']) {
         resetPresentation(page);
         page.querySelector('[data-run-language="' + language + '"]').click();
@@ -917,7 +925,7 @@ async function checkPresentation(page, execute, examples) {
   await presentationCase('progress and short streaming output share a stable mobile row', async () => {
     const width = frame.style.width;
     try {
-      frame.style.width = '390px';
+      await sizePlayground(390, 'compact');
       resetPresentation(page);
       input.value = 'console.log(42); await new Promise(() => {});';
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -938,7 +946,7 @@ async function checkPresentation(page, execute, examples) {
   await presentationCase('gradient descent is a reversible illustration of the original result', async () => {
     const width = frame.style.width;
     try {
-      frame.style.width = '1280px';
+      await sizePlayground(1280, 'wide');
       resetPresentation(page);
       const demo = page.querySelector('[data-descent]');
       assert(demo && demo.hidden, 'no simulated result before the first run');
@@ -963,7 +971,7 @@ async function checkPresentation(page, execute, examples) {
       await execute();
       assert(demo.hidden && stdout.textContent === original, 'an edited program with identical output cannot activate the illustration');
       resetPresentation(page);
-      frame.style.width = '390px';
+      await sizePlayground(390, 'compact');
       await execute();
       assert(!demo.hidden && !demo.open && reading() === '5', 'on mobile a fresh result offers a collapsed, reset simulation');
       page.querySelector('[data-explore-gradients]').click();
