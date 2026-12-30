@@ -891,17 +891,17 @@ function resetPresentation(page) {
   page.querySelector('[data-run-language="javascript"]').click();
   page.querySelector('[data-restore]').click();
 }
+async function sizePlayground(width, mode) {
+  // The iframe can reflow before its resize handler collapses the desktop picker.
+  // Measure execution only after the control has reached the requested layout.
+  frame.style.width = width + 'px';
+  const chooser = frame.contentDocument.querySelector('[data-example-chooser]');
+  await until(() => frame.contentWindow.innerWidth === width && chooser.dataset.exampleChooser === mode
+    && chooser.open === (mode === 'wide'), 'Playground layout at ' + width + 'px');
+}
 async function checkPresentation(page, execute, examples) {
   const input = page.querySelector('textarea');
   const stdout = page.querySelector('.run-output');
-  // The iframe can reflow before its resize handler collapses the desktop picker.
-  // Measure execution only after the control has reached the requested layout.
-  async function sizePlayground(width, mode) {
-    frame.style.width = width + 'px';
-    const chooser = page.querySelector('[data-example-chooser]');
-    await until(() => frame.contentWindow.innerWidth === width && chooser.dataset.exampleChooser === mode
-      && chooser.open === (mode === 'wide'), 'Playground layout at ' + width + 'px');
-  }
   await presentationCase('a single result keeps the mobile editor anchored', async () => {
     const width = frame.style.width;
     try {
