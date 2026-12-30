@@ -11,7 +11,7 @@
 #starlight__sidebar a { padding-block: var(--tg-space-2); border-radius: var(--tg-radius-sm); }
 #starlight__sidebar a[aria-current="page"] { color: var(--accent-text); background: var(--tint); font-weight: 600; box-shadow: inset 3px 0 var(--violet); }
 #starlight__sidebar details:has(a[aria-current="page"]) > summary .large { color: var(--accent-text); }
-.sl-markdown-content :is(h2, h3) { text-wrap: balance; }
+.sl-markdown-content :is(h1, h2, h3) { text-wrap: balance; }
 .sl-markdown-content:not(:has(.marketing)) > p { text-wrap: pretty; }
 starlight-toc nav > ul { margin-top: var(--tg-space-2); }
 starlight-toc a { padding-block: var(--tg-space-1); line-height: 1.5; border-inline-start: 2px solid var(--line); border-radius: 0; }
@@ -40,6 +40,9 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
   .docs-overview-art { max-width: var(--tg-art-support-size); }
 }
 @container docs-overview (width < 26rem) {
+  .docs-overview-art { max-width: 11rem; }
+  .docs-overview-art :is(.art-lattice, .art-shadow, .art-guides, .art-projection, .art-primary:first-of-type) { display: none; }
+  .docs-overview-art .artwork { margin-bottom: -12%; }
   .docs-overview-intro { gap: var(--tg-space-2); margin-bottom: var(--tg-space-4); }
   .docs-overview-intro p:last-child { margin-bottom: 0; }
 }
@@ -80,6 +83,8 @@ body:has(.diagram-reader[open]) { overflow: hidden; }
 .documentation-diagram img { display: block; max-width: none; height: auto; margin: auto; }
 .documentation-diagram:has(input:checked):not(:has(.diagram-zoom)) img,
 .diagram-viewport:has(.diagram-zoom:not([hidden])) img { max-width: 100%; }
+.documentation-diagram[data-tall] .diagram-viewport:has(.diagram-zoom:not([hidden])) img { width: auto; max-height: 60svh; }
+.documentation-diagram:has(.diagram-viewport[tabindex="-1"]) .diagram-hint { display: none; }
 .diagram-viewport:has(.diagram-zoom:not([hidden])) { position: relative; min-height: var(--tg-control-size); }
 .documentation-diagram .diagram-zoom { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; cursor: zoom-in; --tg-focus-offset: var(--sl-outline-offset-inside); }
 .documentation-diagram:has(.diagram-zoom:not([hidden])) figcaption::after { content: "Select a point to zoom in."; color: var(--muted); }
@@ -102,9 +107,23 @@ body:has(.diagram-reader[open]) { overflow: hidden; }
   .table-pairs :is(th, td):first-child { width: 36%; }
   .table-pairs :is(th, td) { overflow-wrap: anywhere; }
 }
+.sl-markdown-content .table-viewport.table-fields > table { inline-size: 100%; overflow-wrap: anywhere; }
+.table-defaults th:nth-child(2) { width: 7rem; }
+@container (width < 44rem) {
+  .table-fields > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-fields tbody, .table-fields tbody tr, .table-fields tbody td { display: block; }
+  .table-fields tbody tr + tr { border-top: var(--tg-divider); }
+  .table-fields tbody td { text-align: start; border: 0; padding-block: var(--tg-space-2); }
+  .sl-markdown-content .table-fields tbody td:first-child { position: static; background: var(--surface); box-shadow: none; font-weight: 600; }
+  .table-fields tbody td:not(:first-child)::before { display: block; content: attr(data-label) / ""; color: var(--muted); font: 550 var(--tg-text-meta)/1.5 var(--sl-font); }
+  .table-fields tbody td:last-child { padding-bottom: var(--tg-space-4); }
+}
 .chapter-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--tg-space-3); margin-block: var(--tg-space-6) var(--tg-space-2); color: var(--accent-text); font-size: var(--tg-text-interface); font-weight: 550; }
 .chapter-intro span { display: inline-flex; align-items: center; gap: var(--tg-space-3); }
 .chapter-intro svg { width: 3.5rem; height: auto; }
+@media (width < 48rem) {
+  .chapter-intro { margin-block: var(--tg-space-3) var(--tg-space-1); }
+}
 .chapter-intro circle { fill: var(--paper); stroke-width: 2; }
 .chapter-intro a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); color: var(--muted); font-weight: 500; text-decoration-line: none; }
 .chapter-intro a:is(:hover, :focus-visible) { color: var(--accent-text); }

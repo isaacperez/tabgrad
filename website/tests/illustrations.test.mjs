@@ -4,6 +4,12 @@ import { readFile } from "node:fs/promises";
 import { loadIllustration, illustrationNames } from "../scripts/illustrations.mjs";
 import { checkDiagram } from "../scripts/verify-output.mjs";
 
+test("blog artwork labels the loss and both derivatives separately", async () => {
+  const drawing = await loadIllustration("browser");
+  assert.match(drawing, />Loss<.*>5</s);
+  assert.match(drawing, />Gradient<.*>\[−2, 4\]</s);
+});
+
 test("owned inline illustrations are inert and safe to repeat within a page", async () => {
   for (const name of illustrationNames) {
     const markup = await loadIllustration(name);

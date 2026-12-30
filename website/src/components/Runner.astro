@@ -7,6 +7,7 @@ import RunControls from "./RunControls.astro";
 import RunnerInput from "./RunnerInput.astro";
 import Illustration from "./Illustration.astro";
 import ExampleDiagram from "./ExampleDiagram.astro";
+import GradientDescent from "./GradientDescent.astro";
 import GradientPlot from "./GradientPlot.astro";
 import InlineText from "./InlineText.astro";
 interface Props {
@@ -124,7 +125,6 @@ const source = exampleSource(initial, "python", "cpu");
             </svg>
             Output
           </strong>
-          {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
         </div>
         <div class="run-failure" data-run-failure tabindex="-1" hidden>
           <p class="output-error" data-error-summary></p>
@@ -135,10 +135,26 @@ const source = exampleSource(initial, "python", "cpu");
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
+          {!compact && <button type="button" class="text-button" data-explore-gradients>Explore gradients ↓</button>}
+          {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
           {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
         </div>
       </div>
-      {!compact && <RunnerInput {id} {source} />}
+      {!compact && <>
+        <RunnerInput {id} {source} />
+        <div class="runner-exploration">
+          <GradientDescent />
+          <details class="expected-output disclosure">
+            <summary id="original-example">How this example works</summary>
+            <p data-example-scope>Based on the original code.</p>
+            {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
+              <ExampleDiagram id={example.id} diagram={example.diagram} />
+            </div>)}
+            <strong class="expected-output-label">Expected console output</strong>
+            <pre data-expected-output>{initial.python.expected}</pre>
+          </details>
+        </div>
+      </>}
     </div>
     {!compact && <RunSummary />}
     <div class="runner-footer">
@@ -154,15 +170,6 @@ const source = exampleSource(initial, "python", "cpu");
         <span class="runner-version">v{assets.runtimeVersion}</span>
         {compact && <a href="/docs/concepts/python-in-the-browser/">How browser Python works&nbsp;→</a>}
       </Caption>
-      {!compact && <details class="expected-output disclosure">
-        <summary id="original-example">How this example works</summary>
-        <p data-example-scope>Based on the original code.</p>
-        {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
-          <ExampleDiagram id={example.id} diagram={example.diagram} />
-        </div>)}
-        <strong class="expected-output-label">Expected console output</strong>
-        <pre data-expected-output>{initial.python.expected}</pre>
-      </details>}
       <div class="runner-links">
         <a data-example-reference href={"/" + initial.reference.replace(/\.md$/, "/")}>{initial.referenceLabel} →</a>
         {!compact && <button class="text-button" type="button" disabled data-copy-example>

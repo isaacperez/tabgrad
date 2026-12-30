@@ -33,13 +33,16 @@ const captureDraft = `
 <script>
   const explanation = document.querySelector<HTMLDetailsElement>(".expected-output")!;
   const explore = document.querySelector<HTMLButtonElement>("[data-explore-example]")!;
-  function showExplanation() {
-    explanation.open = true;
-    const summary = explanation.querySelector("summary")!;
+  function showExplanation(panel = explanation) {
+    panel.open = true;
+    const summary = panel.querySelector("summary")!;
     summary.focus({ preventScroll: true });
     summary.scrollIntoView({ block: "start" });
   }
-  explore.addEventListener("click", showExplanation);
+  explore.addEventListener("click", () => showExplanation());
+  document.querySelector("[data-explore-gradients]")!.addEventListener("click", () => {
+    showExplanation(document.querySelector<HTMLDetailsElement>("[data-descent]")!);
+  });
   document.querySelector<HTMLAnchorElement>(".original-jump")!.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     showExplanation();

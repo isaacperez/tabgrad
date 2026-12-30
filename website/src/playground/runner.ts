@@ -68,7 +68,7 @@ class Runner {
   private editor: HTMLTextAreaElement;
   private syntax: SyntaxEditor;
   private output: HTMLPreElement;
-  private gradientPlot: HTMLFieldSetElement | null;
+  private gradientPlot: HTMLElement | null;
   private status: HTMLSpanElement;
   private outputNotice: HTMLSpanElement;
   private actions: HTMLDivElement;
@@ -101,7 +101,7 @@ class Runner {
       required(root, "[data-syntax-notice]", HTMLParagraphElement),
     );
     this.output = required(root, ".run-output", HTMLPreElement);
-    this.gradientPlot = root.querySelector("[data-gradient-plot]");
+    this.gradientPlot = root.querySelector("[data-gradient-plot], [data-descent]");
     this.status = required(root, ".run-status", HTMLSpanElement);
     this.outputNotice = required(root, "[data-output-notice]", HTMLSpanElement);
     this.actions = required(root, ".run-actions", HTMLDivElement);
@@ -673,7 +673,10 @@ class Runner {
     this.lease = null;
     this.root.dataset.state = failure === null ? "complete" : "error";
     this.syncGradientPlot();
-    if (this.gradientPlot && !this.gradientPlot.hidden) {
+    if (this.gradientPlot instanceof HTMLDetailsElement && !this.gradientPlot.hidden) {
+      this.gradientPlot.open = this.root.querySelector("[data-example-chooser]")?.getAttribute("data-example-chooser") === "wide";
+      this.gradientPlot.dispatchEvent(new Event("descent-start"));
+    } else if (this.gradientPlot && !this.gradientPlot.hidden) {
       // Only the verified original vector has a one-to-one mapping to the plot.
       // Keep every character printed by the program, including spacing and line breaks.
       const parts = this.output.textContent.split(/(-?\d+(?:\.\d+)?)/);

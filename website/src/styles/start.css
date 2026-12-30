@@ -10,9 +10,12 @@
 .marketing .integration-file h3 code { background: none; padding: 0; color: var(--ink); }
 .integration-file p { font-size: var(--tg-text-interface); text-wrap: pretty; }
 .integration-file .section-label { margin-bottom: var(--tg-space-1); }
-.marketing .integration-file .button { font-size: var(--tg-text-interface); }
+.marketing :is(.integration-file, .downloads) .button { font-size: var(--tg-text-interface); }
+.marketing .downloads { gap: var(--tg-space-2); margin-top: var(--tg-space-3); }
+.marketing .downloads .button { gap: var(--tg-space-2); padding-inline: var(--tg-space-3); }
+.marketing .downloads .button svg { flex: none; }
 @media (width < 30rem) {
-  .integration-file .button { width: 100%; }
+  :is(.integration-file, .downloads) .button { width: 100%; }
 }
 .integration-source > .disclosure { border-top: var(--tg-divider); }
 .integration-source > .disclosure[open] > summary, .integration-source > .disclosure > summary:is(:hover, :focus-visible) { color: var(--accent-text); background: var(--paper); }

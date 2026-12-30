@@ -45,7 +45,7 @@ const example = page?.version === siteData.runtimeVersion
         <circle cx="8" cy="7" r="3" /><circle cx="8" cy="29" r="3" />
       </>}
     </svg>
-    {label}
+    {label} · v{page?.version}
   </span>
   {example && <a href={`/playground/?example=${example.id}&language=python&device=cpu#original-example`}>Explore in Playground →</a>}
 </div>}

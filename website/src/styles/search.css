@@ -8,6 +8,12 @@
 #starlight__search .pagefind-ui__results-area { margin-top: 0; }
 #starlight__search .pagefind-ui__message { height: auto; margin: 0; padding-block: var(--tg-space-4); color: var(--muted); font-size: var(--tg-text-interface); }
 #starlight__search .pagefind-ui__result { padding-block: var(--tg-space-6); }
+#starlight__search .pagefind-ui__result[data-grouped] { display: none; }
+.search-editions { margin-top: var(--tg-space-2); }
+.search-editions > summary { color: var(--muted); }
+.search-editions > div { display: flex; flex-wrap: wrap; column-gap: var(--tg-space-3); border-top: var(--tg-divider); }
+.search-editions a { display: inline-flex; align-items: center; min-height: var(--tg-control-size); font-size: var(--tg-text-interface); color: var(--accent-text); }
+.search-editions a:first-child { font-weight: 600; }
 site-search:has([data-search-scope] option:checked:not([value=""], [value="current"])) #starlight__search .pagefind-ui__result { padding-block: var(--tg-space-4); }
 #starlight__search .pagefind-ui__result-inner { min-width: 0; margin-top: 0; overflow-wrap: anywhere; }
 #starlight__search .pagefind-ui__result-title { line-height: 1.45; }

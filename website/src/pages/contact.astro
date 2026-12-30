@@ -17,10 +17,11 @@ import { repositoryUrl, maintainerContact } from "../../scripts/config.mjs";
         <a class="button primary project-text-link" href={maintainerContact.linkedInUrl}><Icon name="linkedin" />Find me on LinkedIn ↗</a>
         <a class="button secondary project-text-link" href={maintainerContact.url}><Icon name="x.com" />Find me on X ↗</a>
       </div>
-      <div class="action-links">
+      <nav class="action-links" aria-label="Contact by topic">
         <a class="text-link" href="#work">Work with me ↓</a>
         <a class="text-link" href="#bugs">Report a bug ↓</a>
-      </div>
+        <a class="text-link" href="#sponsorship">Sponsor Tabgrad ↓</a>
+      </nav>
       <Illustration slot="illustration" name="conversation" />
     </PageIntro>
     <SplitSection id="work" title="Work with me.">

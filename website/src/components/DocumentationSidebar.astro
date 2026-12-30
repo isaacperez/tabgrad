@@ -93,22 +93,26 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
       // The generated width stays constant even while CSS scales the image.
       const width = Number(image.getAttribute("width"));
       const wide = width > view.clientWidth;
+      const tall = Number(image.getAttribute("height")) > window.innerHeight;
+      const fits = !wide && !tall;
       const zoom = view.querySelector("button")!;
       const label = figure.querySelector("label span")!;
       // A diagram reduced below half size is useful for orientation, not reading labels.
-      label.textContent = width > 2 * view.clientWidth ? "Overview" : "Fit to width";
+      label.textContent = width > 2 * view.clientWidth ? "Overview" : tall ? "Fit to screen" : "Fit to width";
       const scrollable = wide && !fit.checked;
-      if ((!wide && (document.activeElement === fit || document.activeElement === zoom))
+      if ((fits && (document.activeElement === fit || document.activeElement === zoom))
         || (!scrollable && document.activeElement === view))
         figure.querySelector("a")!.focus({ preventScroll: true });
-      figure.toggleAttribute("data-fits", !wide);
-      zoom.hidden = !wide || !fit.checked;
+      figure.toggleAttribute("data-fits", fits);
+      figure.toggleAttribute("data-tall", tall);
+      zoom.hidden = fits || !fit.checked;
       view.tabIndex = scrollable ? 0 : -1;
       view.setAttribute("aria-label", scrollable ? `Scrollable diagram: ${image.alt}` : image.alt);
     }
     const observer = new ResizeObserver(entries => {
       for (const { target } of entries) if (target instanceof HTMLElement) updateDiagram(target);
     });
+    window.addEventListener("resize", () => diagrams.forEach(updateDiagram));
     for (const view of diagrams) {
       const fit = view.parentElement!.querySelector("input")!;
       const image = view.querySelector("img")!;

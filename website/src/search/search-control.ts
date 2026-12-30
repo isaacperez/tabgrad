@@ -1,20 +1,4 @@
-import type { PagefindUI, SearchResult } from "@pagefind/default-ui";
-
-function formatResult(result: SearchResult, scope: string): SearchResult {
-  // Pagefind can reuse cached fragments. Format a view without modifying the index data.
-  const [first, ...sections] = result.sub_results;
-  const matchesTitle = first?.title === result.meta.title && first.url.startsWith(result.url + "#");
-  const path = new URL(result.url, location.origin).pathname;
-  const version = /^\/docs\/(\d+\.\d+\.\d+)\//.exec(path)?.[1];
-  const meta = { ...result.meta };
-  if (version && version !== scope && !meta.title.startsWith(`v${version} · `))
-    meta.title = `v${version} · ${meta.title}`;
-  return {
-    ...result,
-    meta,
-    sub_results: matchesTitle ? [{ ...first, url: result.url }, ...sections] : result.sub_results,
-  };
-}
+import type { PagefindUI } from "@pagefind/default-ui";
 
 class VersionedSearch extends HTMLElement {
   #dialog: HTMLDialogElement;
@@ -22,6 +6,8 @@ class VersionedSearch extends HTMLElement {
   #scope: HTMLSelectElement;
   #ui: PagefindUI | undefined;
   #initialization: Promise<void> | undefined;
+  #groupEditions?: typeof import("./search-results").groupEditions;
+  #editions = new MutationObserver(() => this.#updateEditions());
 
   constructor() {
     super();
@@ -48,6 +34,7 @@ class VersionedSearch extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.#editions.disconnect();
     window.removeEventListener("keydown", this.#shortcut);
     this.#ui?.destroy();
   }
@@ -84,19 +71,35 @@ class VersionedSearch extends HTMLElement {
 
   #filter(): void {
     const scope = this.#scope.value;
+    this.#updateEditions();
     this.#ui?.triggerFilters({ scope: scope ? [scope] : [] });
+  }
+
+  #updateEditions(): void {
+    this.#editions.disconnect();
+    const root = this.querySelector<HTMLElement>("#starlight__search")!;
+    for (const item of root.querySelectorAll("[data-grouped]")) item.removeAttribute("data-grouped");
+    if (this.#scope.value) {
+      for (const group of root.querySelectorAll(".search-editions")) group.remove();
+      return;
+    }
+    this.#groupEditions?.(root, this.#scope.dataset.preferred!);
+    this.#editions.observe(root, { subtree: true, childList: true, attributeFilter: ["href"] });
   }
 
   async #prepare(): Promise<void> {
     try {
       // Astro promotes ordinary CSS imports to the initial page, even here.
-      const [{ PagefindUI }, { default: css }] = await Promise.all([import("@pagefind/default-ui"), import("../styles/search.css?inline")]);
+      const [{ PagefindUI }, { default: css }, results] = await Promise.all([
+        import("@pagefind/default-ui"), import("../styles/search.css?inline"), import("./search-results"),
+      ]);
       if (!this.isConnected) return;
+      this.#groupEditions = results.groupEditions;
       const style = document.createElement("style");
       style.textContent = css;
       this.prepend(style);
       this.#ui = new PagefindUI({ element: "#starlight__search", bundlePath: "/pagefind/", showImages: false,
-        showSubResults: true, processResult: result => formatResult(result, this.#scope.value) });
+        showSubResults: true, processResult: result => results.formatResult(result, this.#scope.value) });
       this.#filter();
       this.#status.hidden = true;
       if (this.#dialog.open && document.activeElement === this.querySelector("[data-close-modal]"))

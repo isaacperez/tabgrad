@@ -37,6 +37,7 @@
 .art-scene .art-lavender { stroke: var(--tg-art-highlight); }
 .art-scene .art-light { stroke: var(--tg-code-text); }
 .art-scene .art-extension { font: 600 17px var(--tg-font-mono); letter-spacing: -.03em; }
+.art-scene .art-readings { font-size: 15px; }
 .art-scene .art-ink { fill: var(--ink); }
 .art-scene .art-chalk { fill: var(--tg-code-text); }
 .art-scene .art-badge { fill: var(--sl-color-accent); stroke: var(--tg-code-text); stroke-width: 2; }

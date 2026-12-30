@@ -1,6 +1,6 @@
 ---
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
-import { Code, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Code, Icon, Tabs, TabItem } from "@astrojs/starlight/components";
 import PageIntro from "../components/PageIntro.astro";
 import Illustration from "../components/Illustration.astro";
 import SplitSection from "../components/SplitSection.astro";
@@ -10,7 +10,7 @@ import IntegrationSource from "../components/IntegrationSource.astro";
 import startStyles from "../styles/start.css?inline";
 import { integrationFiles } from "../../scripts/integration-files.mjs";
 import data from "../../.generated/site-data.json";
-const [javascriptFile] = integrationFiles(data);
+const [javascriptFile, ...pythonFiles] = integrationFiles(data);
 const description =
   "Add Tabgrad to your website and run Python or JavaScript on your visitors’ devices.";
 ---
@@ -19,8 +19,8 @@ const description =
   <div class="not-content marketing">
     <PageIntro title="Get started" accent="with Tabgrad" description={description}>
       <nav class="project-actions" aria-label="Choose an integration example">
-        <a class="button secondary" href="#html">JavaScript ↓</a>
-        <a class="button secondary" href="#python">Python ↓</a>
+        <a class="button secondary" href="#html">JavaScript · 1 file ↓</a>
+        <a class="button secondary" href="#python">Python · 2 files ↓</a>
       </nav>
       <Illustration slot="illustration" name="project-files" />
     </PageIntro>
@@ -48,7 +48,13 @@ const description =
           <p>Pyodide runs Python in the browser. This example connects it to Tabgrad, so you can use <code>import torch</code> without installing Python on your computer.</p>
         </Fragment>
         <ol class="setup-steps">
-          <li>Save both files in the same folder.</li>
+          <li>Save both files in the same folder.
+            <div class="project-actions downloads" role="group" aria-label="Download both Python files">
+              {pythonFiles.map(file => <a class="button secondary" href={"/" + file.path} download={file.name}>
+                <Icon name="download" size="1em" /><span class="sr-only">Download </span>{file.name}
+              </a>)}
+            </div>
+          </li>
           <li>Serve the folder over HTTPS or localhost and open <code>index.html</code>.</li>
           <li>Click <strong>Run Python</strong> to load the runtime and execute the example.</li>
         </ol>
@@ -56,7 +62,6 @@ const description =
           <TabItem label="index.html">
             <IntegrationSource
               name="index.html"
-              href="/examples/python/index.html.txt"
               position="1 of 2"
               code={data.integrationPythonHtml}
               lang="html"
@@ -66,7 +71,6 @@ const description =
           <TabItem label="python-worker.js">
             <IntegrationSource
               name="python-worker.js"
-              href="/examples/python/python-worker.js.txt"
               position="2 of 2"
               code={data.integrationPythonWorker}
               lang="javascript"

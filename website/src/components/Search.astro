@@ -13,7 +13,7 @@ const scope = documentationSearchScope(data, Astro.url.pathname);
       <div class="search-dialog-heading"><strong>Search</strong><button type="button" data-close-modal>Close</button></div>
       <div class="search-scope">
         <label for="search-scope">Search in</label>
-        <select id="search-scope" data-search-scope>
+        <select id="search-scope" data-search-scope data-preferred={scope === "current" ? data.runtimeVersion : scope}>
           <option value="current" selected={scope === "current"}>Site and current docs</option>
           {data.releases.filter(release => release.available).map(release => <option value={release.version} selected={scope === release.version}>v{release.version} docs</option>)}
           <option value="">All versions and pages</option>

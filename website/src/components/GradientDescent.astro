@@ -1,0 +1,88 @@
+---
+import examples from "../playground/examples.json";
+
+const [x, y] = examples.find(example => example.id === "first-gradient")!.diagram.terms[0].value[0];
+const rate = 0.25;
+const radius = 2.6;
+// Orthographic view of the sum of squares. Each grid line is exactly quadratic.
+function project(a: number, b: number) {
+  return [160 + 55 * (2 * a - b) / Math.sqrt(5), 153 - 15.6 * (a*a + b*b) - 12 * (a + 2*b) / Math.sqrt(5)];
+}
+function coordinates(point: number[]) {
+  return point.map(value => value.toFixed(1)).join(" ");
+}
+function arc(from: number[], middle: number[], to: number[]) {
+  const control = middle.map((v, i) => 2 * v - (from[i] + to[i]) / 2);
+  return `M${coordinates(from)}Q${coordinates(control)} ${coordinates(to)}`;
+}
+const grid = [];
+for (let i = -9; i <= 9; i++) {
+  const a = i * radius / 10;
+  const b = Math.sqrt(radius * radius - a * a);
+  grid.push(arc(project(a, -b), project(a, 0), project(a, b)),
+    arc(project(-b, a), project(0, a), project(b, a)));
+}
+const steps = Array.from({ length: 4 }, (_, step) => {
+  const scale = (1 - 2 * rate) ** step;
+  const a = x * scale, b = y * scale;
+  return {
+    input: `[${a}, ${b}]`, loss: a*a + b*b, gradient: `[${2*a}, ${2*b}]`,
+    point: coordinates(project(a, b)),
+    path: arc(project(x, y), project((x+a)/2, (y+b)/2), project(a, b)),
+  };
+});
+---
+<details class="disclosure descent" data-descent hidden>
+  <summary>Gradient descent</summary>
+  <div class="descent-body">
+    <svg viewBox="0 0 320 178" aria-hidden="true" fill="none">
+      <path d={grid.join("")} stroke="var(--accent-text)" opacity=".46" stroke-width=".85" />
+      <ellipse cx="160" cy={153 - 15.6*radius*radius} rx={55*radius} ry={12*radius} stroke="var(--accent-text)" />
+      <path d={arc(project(x, y), project(x/2, y/2), project(0, 0))} stroke="var(--tg-code-number)" stroke-width="2" stroke-dasharray="3 4" />
+      <path data-path stroke="var(--tg-code-number)" stroke-width="2.5" />
+      <circle cx="160" cy="153" r="3" stroke="var(--ink)" fill="var(--paper)" />
+      <g data-marker fill="var(--tg-code-number)">
+        <circle r="13" opacity=".22" />
+        <circle r="6" stroke="var(--paper)" stroke-width="2" />
+      </g>
+    </svg>
+    <div>
+      <p>Simulation · Learning rate {rate}</p>
+      <dl aria-live="polite" aria-atomic="true">
+        <div><dt>Input</dt><dd data-input></dd></div>
+        <div><dt>Loss</dt><dd data-loss></dd></div>
+        <div><dt>Gradient</dt><dd data-gradient></dd></div>
+      </dl>
+      <div class="descent-actions">
+        <button type="button" class="button secondary" data-previous>Previous</button>
+        <button type="button" class="button primary" data-next>Take a step</button>
+      </div>
+      <p data-step></p>
+    </div>
+  </div>
+  <script type="application/json" is:inline set:html={JSON.stringify(steps)}></script>
+</details>
+<script>
+  const demo = document.querySelector<HTMLDetailsElement>("[data-descent]")!;
+  const samples: { input: string; loss: number; gradient: string; point: string; path: string }[] =
+    JSON.parse(demo.querySelector("script")!.textContent);
+  const previous = demo.querySelector<HTMLButtonElement>("[data-previous]")!;
+  const next = demo.querySelector<HTMLButtonElement>("[data-next]")!;
+  let step = 0;
+  function showStep(index: number) {
+    step = index;
+    const sample = samples[index];
+    demo.querySelector("[data-input]")!.textContent = sample.input;
+    demo.querySelector("[data-loss]")!.textContent = String(sample.loss);
+    demo.querySelector("[data-gradient]")!.textContent = sample.gradient;
+    demo.querySelector("[data-marker]")!.setAttribute("transform", `translate(${sample.point})`);
+    demo.querySelector("[data-path]")!.setAttribute("d", sample.path);
+    demo.querySelector("[data-step]")!.textContent = `Step ${step} of ${samples.length - 1}`;
+    previous.disabled = step === 0;
+    next.disabled = step === samples.length - 1;
+  }
+  previous.addEventListener("click", () => showStep(step - 1));
+  next.addEventListener("click", () => showStep(step + 1));
+  demo.addEventListener("descent-start", () => showStep(0));
+  showStep(0);
+</script>

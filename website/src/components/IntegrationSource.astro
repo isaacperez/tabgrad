@@ -3,7 +3,7 @@ import { Code } from "@astrojs/starlight/components";
 import { Icon } from "@astrojs/starlight/components";
 interface Props {
   name: string;
-  href: string;
+  href?: string;
   code: string;
   lang: string;
   description: string;
@@ -18,7 +18,7 @@ const { name, href, code, lang, description, position } = Astro.props;
       <h3><code>{name}</code></h3>
       <p>{description}</p>
     </div>
-    <a class="button secondary" href={href} download={name}><Icon name="download" size="1em" />Download<span class="sr-only"> {name}</span></a>
+    {href && <a class="button secondary" href={href} download={name}><Icon name="download" size="1em" />Download<span class="sr-only"> {name}</span></a>}
   </div>
   <details class="disclosure content-disclosure">
     <summary>View and copy the code</summary>

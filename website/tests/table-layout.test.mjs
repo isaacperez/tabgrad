@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { responsiveTables } from "../scripts/table-layout.mjs";
 
+test("settings can repeat the authored headings beside each value in a narrow layout", () => {
+  const labels = ["Setting", "Default", "Accepted values", "Meaning"];
+  const cells = (tagName, values) => values.map(value => ({
+    type: "element", tagName, properties: {}, children: [{ type: "text", value }],
+  }));
+  const fields = cells("td", ["budget", "1 MiB", "positive", "Total allowance"]);
+  const table = { type: "element", tagName: "table", properties: {}, children:
+    [cells("th", labels), fields].map(children => ({ type: "element", tagName: "tr", properties: {}, children })) };
+  const tree = { type: "root", children: [table] };
+  responsiveTables()(tree);
+  assert.deepEqual(fields.map(cell => cell.properties.dataLabel), labels);
+  assert.equal(tree.children[0].children[0], table);
+});
+
 test("table wrapping keeps its native headers, authored cells and attributes intact", () => {
   const table = {type:"element", tagName:"table", properties:{id:"methods"}, children:[
     {type:"element",tagName:"thead",properties:{},children:[{type:"element",tagName:"tr",properties:{},children:[

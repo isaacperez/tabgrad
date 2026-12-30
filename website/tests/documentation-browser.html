@@ -61,6 +61,7 @@ try {
       && frame.contentDocument?.readyState === 'complete', 'Canonical version did not load');
     const doc = frame.contentDocument;
     assert(doc.querySelector('meta[name="tabgrad-documentation-version"]').content === '0.3.0', 'Page lost its selected version');
+    assert(doc.title.startsWith('v0.3.0 · '), 'Documentation tabs must identify their edition');
     assert(doc.querySelector('link[rel="canonical"]').href.endsWith('/docs/0.3.0/javascript-api/'), 'Canonical version differs');
     const menu = doc.querySelector('.docs-menu-toggle');
     if (width === 390) {
@@ -94,10 +95,21 @@ try {
     assert(dialog.scrollWidth <= dialog.clientWidth, 'Search dialog overflows its viewport');
     await checkGradients(doc);
     const scope = doc.querySelector('[data-search-scope]');
+    await search(doc, 'matmul', '/reference/tensor-matmul/');
     scope.value = '';
     scope.dispatchEvent(new Event('change'));
     await until(() => [...doc.querySelectorAll('.pagefind-ui__result-link')].some(link =>
       /^v\d+\.\d+\.\d+ · /.test(link.textContent)), 'Cross-version matches identify their release');
+    await until(() => doc.querySelector('.search-editions a'), 'Matching editions need grouped links');
+    assert(doc.querySelector('.pagefind-ui__result:not([data-grouped]) .pagefind-ui__result-link').pathname.startsWith('/docs/0.3.0/'),
+      'A matching document keeps the reader’s edition first');
+    for (const group of doc.querySelectorAll('.search-editions')) {
+      const link = group.closest('.pagefind-ui__result').querySelector('.pagefind-ui__result-link');
+      for (const other of group.querySelectorAll('a')) {
+        assert(other.pathname !== link.pathname && other.pathname.replace(/^\/docs\/[^/]+/, '') === link.pathname.replace(/^\/docs\/[^/]+/, ''),
+          'grouped editions must belong to the same document');
+      }
+    }
     scope.value = '0.3.0';
     scope.dispatchEvent(new Event('change'));
     await until(() => doc.querySelector('.pagefind-ui__result-link') &&
@@ -143,6 +155,33 @@ try {
   await until(() => frame.contentWindow.innerWidth === 1280, 'Wider document did not lay out');
   wrap().click();
   assert(!wrap(), 'Returning to lines that now fit removes the control');
+  frame.src = '/docs/0.9.0/reference/memory-capacity/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/0.9.0/reference/memory-capacity/'
+    && frame.contentDocument?.readyState === 'complete', 'Memory settings did not load');
+  const settings = frame.contentDocument.querySelector('.table-defaults');
+  assert(settings, 'Memory settings expose their field headings');
+  for (const width of [320, 390, 768, 1440]) {
+    frame.style.width = width + 'px';
+    await until(() => frame.contentWindow.innerWidth === width, 'Settings layout did not resize');
+    assert(settings.scrollWidth <= settings.clientWidth, 'Settings overflow at ' + width + 'px');
+    const [name, value, accepted, meaning] = settings.querySelector('tbody tr').cells;
+    assert([value, accepted, meaning].every((cell, index) =>
+      cell.dataset.label === settings.querySelector('thead tr').cells[index + 1].textContent),
+      'Settings retain the correct labels');
+    assert(settings.clientWidth < 704 ? value.getBoundingClientRect().top >= name.getBoundingClientRect().bottom
+      : value.getBoundingClientRect().width < meaning.getBoundingClientRect().width,
+      'Settings stack on narrow screens and reserve space for explanations on desktop');
+  }
+  frame.src = '/docs/architecture/operation-admission/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/operation-admission/'
+    && frame.contentDocument?.readyState === 'complete', 'Operation flow did not load');
+  frame.style.width = '390px';
+  const tall = [...frame.contentDocument.querySelectorAll('.diagram-viewport')].find(view =>
+    Number(view.querySelector('img').getAttribute('height')) > frame.contentWindow.innerHeight);
+  assert(tall && frame.contentDocument.querySelector('.chapter-intro').textContent.includes('v' + runtime), 'chapter shows its release beside the flow');
+  await until(() => tall.parentElement.querySelector('label').getClientRects().length, 'Tall diagrams offer fitting even if narrow');
+  tall.parentElement.querySelector('input').click();
+  assert(tall.querySelector('img').height <= frame.contentWindow.innerHeight * .6, 'The full flow fits in the overview');
   frame.src = '/docs/architecture/';
   await until(() => frame.contentWindow.location.pathname === '/docs/architecture/'
     && frame.contentDocument?.readyState === 'complete', 'Architecture overview did not load');

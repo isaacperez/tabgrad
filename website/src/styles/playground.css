@@ -29,13 +29,27 @@
 .example-tip { display: flex; align-items: flex-start; gap: var(--tg-space-2); margin-top: var(--tg-space-3); font-size: var(--tg-text-interface); }
 .example-tip svg { flex: none; margin-block-start: var(--tg-space-1); color: var(--accent-text); }
 .live-runner .example-tip p { color: var(--ink); }
-.edit-jump, .original-jump { display: none; }
+.edit-jump, .original-jump, [data-explore-gradients] { display: none; }
 .runner-toolbar .editor-guidance { min-height: 1lh; line-height: 1.5; font-size: var(--tg-text-meta); }
 .runner-toolbar .editor-guidance .editor-feedback { margin-block: 0; text-align: end; font: inherit; }
 /* The reserved feedback line already supplies the space above Run. */
 .live-runner .runner-toolbar .run-controls { padding-block: 0 calc(1.5 * var(--tg-text-meta)); }
 .live-runner .runner-toolbar { background: var(--tg-code-bg); }
 .live-runner .runner-workspace { overflow: clip; box-shadow: var(--tg-art-shadow); }
+.runner-exploration { min-width: 0; padding: 0 var(--tg-runner-gutter) var(--tg-space-3); }
+.runner-exploration > details { margin: 0; border-top: var(--tg-divider); }
+.runner-exploration > details > summary { width: 100%; color: var(--accent-text); }
+.descent-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--tg-space-2); align-items: center; padding-bottom: var(--tg-space-4); }
+.descent-body svg { width: 100%; max-width: 22rem; justify-self: center; }
+.marketing .descent-body p { font-size: var(--tg-text-meta); color: var(--muted); text-align: center; margin: 0; }
+.descent-body dl { margin: var(--tg-space-2) 0; }
+.descent-body dl div { display: flex; justify-content: space-between; gap: var(--tg-space-2); flex-wrap: wrap; padding-block: var(--tg-space-1); }
+.descent-body dt { font-weight: 400; color: var(--muted); font-size: var(--tg-text-interface); }
+.descent-body dd { margin: 0; font: 500 var(--tg-text-interface)/1.5 var(--tg-font-mono); }
+.descent-body [data-loss] { color: var(--tg-code-number); }
+.descent-body [data-gradient] { color: var(--accent-text); }
+.descent-actions { display: flex; flex-wrap: wrap; gap: var(--tg-space-2); margin-bottom: var(--tg-space-2); }
+.marketing .descent-actions .button { flex: 1 1 auto; font-size: var(--tg-text-interface); padding-inline: var(--tg-space-2); }
 .live-runner[data-state="idle"] .run-console { scrollbar-gutter: auto; max-block-size: none; overflow: visible; --tg-focus-offset: var(--sl-outline-offset-inside); }
 .live-runner[data-state="idle"] .run-summary { display: none; }
 /* Keep the live region mounted, including when a draft or navigation error replaces idle. */
@@ -84,14 +98,34 @@
   .example-tip .edit-jump { display: inline-flex; align-items: center; min-height: var(--tg-control-size); margin-inline-start: auto; padding-inline-start: var(--tg-space-1); color: var(--accent-text); font-weight: 600; white-space: nowrap; }
   /* Keep Run above the editor, reserving room for code in landscape. */
   .live-runner .run-editor { scroll-margin-block-start: min(calc(var(--sl-nav-height) + 11.5rem), 100svh - var(--sl-nav-height) - 5.5rem); }
-  .live-runner .runner-toolbar .run-controls { padding-block-end: var(--tg-space-3); }
+  .live-runner .runner-toolbar .run-controls { position: relative; padding-block-end: var(--tg-space-3); }
   .live-runner .runner-input { padding-block-start: var(--tg-space-1); }
   .live-runner .syntax-editor :is(.run-editor, .syntax-layer) { line-height: 1.5; }
-  .live-runner[data-state="idle"] .runner-result { padding-block: 0; }
-  .live-runner[data-state="idle"] .output-header { display: none; }
-  .live-runner[data-state="idle"] .run-console { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); }
+  .live-runner:is([data-state="idle"], [data-state="loading"], [data-state="complete"]) .runner-result { padding-block: 0; }
+  .live-runner:is([data-state="idle"], [data-state="loading"], [data-state="complete"]) .output-header { display: none; }
+  /* Until the first line arrives, let progress occupy the empty console row. */
+  .live-runner[data-state="loading"] .run-console { min-height: var(--tg-control-size); }
+  .live-runner[data-state="loading"]:has(.run-output:empty) .run-feedback {
+    display: flex; align-items: center; order: 2; flex-basis: 100%; max-width: none;
+    min-height: var(--tg-control-size); margin-block: var(--tg-space-1) calc(-1 * (var(--tg-control-size) + var(--tg-space-3)));
+    z-index: 1; pointer-events: none;
+  }
+  .live-runner[data-state="loading"] .run-feedback svg { top: calc(50% - .5em); }
+  .live-runner:is([data-state="idle"], [data-state="complete"]) .run-console { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); scrollbar-gutter: auto; --tg-focus-offset: var(--sl-outline-offset-inside); }
+  .live-runner[data-state="complete"] .run-output { min-width: 0; font-size: var(--sl-text-base); }
+  .live-runner[data-state="complete"] :is(.original-jump, [data-explore-gradients]) { margin-inline-start: auto; font-size: var(--tg-text-meta); }
+  /* The success announcement stays live. Reuse its icon next to the result. */
+  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) {
+    position: absolute; top: 100%; inset-inline-start: var(--tg-runner-gutter);
+    height: var(--tg-control-size); width: var(--tg-space-4); padding: 0; z-index: 1; pointer-events: none;
+  }
+  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) .run-status { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) svg { top: calc(50% - .5em); }
+  .live-runner[data-state="complete"]:has(.run-provenance[hidden]) .run-console { padding-inline-start: var(--tg-space-6); }
   .live-runner[data-state="idle"] .run-output:empty::before { content: "Run to see output."; }
   .live-runner:is([data-state="complete"], [data-state="error"], [data-state="stopped"]) .original-jump { display: inline-flex; min-height: var(--tg-control-size); align-items: center; color: var(--accent-text); }
+  .live-runner:has([data-descent]:not([hidden])) .run-console .original-jump { display: none; }
+  .live-runner:has([data-descent]:not([hidden])) [data-explore-gradients] { display: inline-flex; align-items: center; color: var(--accent-text); }
   .runner-result .output-header { flex-wrap: wrap; align-items: center; row-gap: 0; }
 }
 @container editor-toolbar (width < 26rem) {
@@ -119,7 +153,10 @@
   .example-chooser { --tg-example-picker-mode: wide; }
   /* Keep focus available until the controller transfers it during a resize. */
   .disclosure.example-chooser[open] > summary:not(:focus) { display: none; }
-  .live-runner:not(.compact-runner) .runner-body { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "input result"; }
+  .live-runner:not(.compact-runner) .runner-body { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "input result" "input explanation"; grid-template-rows: auto 1fr; }
+  .runner-exploration { grid-area: explanation; border-inline-start: var(--tg-divider); background: var(--tg-code-panel-bg); }
+  .runner-body .runner-result { padding-bottom: var(--tg-space-3); }
+  .live-runner [data-explore-example] { display: none; }
 }
 @container run-controls (width >= 36rem) {
   .live-runner .execution-label { display: inline; }
@@ -151,7 +188,7 @@
 .expected-output-label { display: block; margin-bottom: var(--tg-space-3); font-size: var(--tg-text-interface); }
 .runner-result [data-explore-example].text-button { color: var(--accent-text); font-weight: 550; }
 .live-runner:not([data-state="idle"]) [data-explore-example] { display: none; }
-.expected-output summary { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
+.runner-exploration summary { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .diagram-prompt { color: var(--muted); font-size: var(--tg-text-interface); }
 .term-row { display: flex; justify-content: center; align-items: center; gap: var(--tg-space-1); }
 .term-row > * { flex: 1; min-width: 0; max-width: 5rem; border-radius: var(--tg-radius-sm); background: var(--surface); padding: var(--tg-space-2) 0; text-align: center; }

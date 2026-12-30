@@ -56,5 +56,7 @@
 .release-timeline { font: 600 15px var(--tg-font-mono); }
 .release-timeline .art-version { fill: var(--accent-text); }
 .version-section h2[id] { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
+.version-history details .action-links { row-gap: var(--tg-space-1); }
+.version-history details { margin-bottom: var(--tg-space-4); }
 .environment-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); }
 .environment-intro .illustration { width: clamp(9rem, 42%, var(--tg-art-support-size)); }

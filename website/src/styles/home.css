@@ -189,6 +189,19 @@
 
 /* The Home editor can share a row before the full Playground and navigation fit. */
 @media (width < 48rem) {
+  .example-gallery .link-card:not(:last-child) {
+    grid-row: auto;
+    grid-template-columns: minmax(0, 1fr) clamp(5rem, 26%, 8rem);
+    grid-template-rows: auto auto auto;
+    gap: var(--tg-space-2) var(--tg-space-3);
+    padding: var(--tg-panel-inset);
+  }
+  .example-gallery .link-card:not(:last-child) :is(h3, p, strong) { margin: 0; }
+  .example-gallery .link-card:not(:last-child) p { grid-column: 1 / -1; font-size: var(--tg-text-interface); }
+  .example-gallery .link-card:not(:last-child) strong { grid-column: 1 / -1; }
+  .example-gallery .link-card:not(:last-child) .example-card-art { grid-area: 1 / 2; padding: 0; border: 0; background: none; align-self: center; }
+  .example-gallery h3 { align-self: center; }
+  .compact-runner .editor-tools [data-jump-run] { color: var(--accent-text); background: var(--tint); }
   .hero-copy { gap: var(--tg-space-3); }
   .hero-description { font-size: var(--sl-text-lg); line-height: 1.45; }
   .hero-actions { width: 100%; }

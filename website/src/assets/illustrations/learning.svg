@@ -12,9 +12,9 @@
     <path d="M79.5 23.2Q155.5 72.7 231.5 26.2M71 24.8Q147 77.8 223 34.8M62.5 26.7Q138.5 83.2 214.5 43.7M54 29Q130 89 206 53M37 34.8Q113 101.8 189 72.8M28.5 38.2Q104.5 108.7 180.5 83.2"/>
   </g>
   <path class="art-accent" stroke-width="2.8" d="M45.5 31.7Q121.5 95.2 197.5 62.7"/>
-  <path class="art-accent" stroke-width="1.5" stroke-dasharray="2 4" opacity=".72" d="M159.5 78V114"/>
+  <path class="art-accent art-projection" stroke-width="1.5" stroke-dasharray="2 4" opacity=".72" d="M159.5 78V114"/>
   <circle class="art-primary" cx="83.5" cy="57.4" r="3.4"/>
   <circle class="art-primary" cx="121.5" cy="71.2" r="3.4"/>
   <circle class="art-sample" cx="159.5" cy="72.9" r="5"/>
-  <ellipse class="art-primary" cx="159.5" cy="114" rx="4.3" ry="2.6"/>
+  <ellipse class="art-primary art-projection" cx="159.5" cy="114" rx="4.3" ry="2.6"/>
 </svg>

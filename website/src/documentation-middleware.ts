@@ -27,6 +27,8 @@ export const onRequest = defineRouteMiddleware(async (context, next) => {
     route.hasSidebar = true;
     route.sidebar = documentationSidebar(data, context.url.pathname);
     route.pagination = { prev: undefined, next: undefined };
+    const title = route.head.find(entry => entry.tag === "title");
+    if (title) title.content = `v${document.version} · ${title.content}`;
     const socialTitle = route.head.find(entry => entry.tag === "meta" && entry.attrs?.property === "og:title");
     if (socialTitle?.attrs) socialTitle.attrs.content = `${socialTitle.attrs.content} · Tabgrad ${document.version}`;
     if (document.alias) {

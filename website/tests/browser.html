@@ -894,6 +894,62 @@ function resetPresentation(page) {
 async function checkPresentation(page, execute, examples) {
   const input = page.querySelector('textarea');
   const stdout = page.querySelector('.run-output');
+  await presentationCase('a single result keeps the mobile editor anchored', async () => {
+    const width = frame.style.width;
+    try {
+      frame.style.width = '390px';
+      for (const language of ['javascript', 'python']) {
+        resetPresentation(page);
+        page.querySelector('[data-run-language="' + language + '"]').click();
+        await page.fonts.ready;
+        const top = () => input.getBoundingClientRect().top + frame.contentWindow.scrollY;
+        const before = top();
+        const run = execute();
+        const loading = top();
+        await run;
+        assert(Math.abs(loading - before) < 1, language + ' moved the editor while loading by ' + (loading - before) + 'px');
+        assert(Math.abs(top() - before) < 1, language + ' moved the editor by ' + (top() - before) + 'px');
+        assert(stdout.getBoundingClientRect().height && page.querySelector('[data-explore-gradients]').getBoundingClientRect().height >= 44,
+          'actual output and the explanation are available together');
+      }
+    } finally { frame.style.width = width; resetPresentation(page); }
+  });
+  await presentationCase('gradient descent is a reversible illustration of the original result', async () => {
+    const width = frame.style.width;
+    try {
+      frame.style.width = '1280px';
+      resetPresentation(page);
+      const demo = page.querySelector('[data-descent]');
+      assert(demo && demo.hidden, 'no simulated result before the first run');
+      await execute();
+      const original = stdout.textContent;
+      const reading = () => demo.querySelector('[data-loss]').textContent;
+      const marker = () => demo.querySelector('[data-marker]').getAttribute('transform');
+      const previous = demo.querySelector('[data-previous]');
+      const next = demo.querySelector('[data-next]');
+      assert(!demo.hidden && demo.open && previous.disabled && reading() === '5', 'the original loss opens alongside code');
+      const start = marker();
+      for (const expected of ['1.25', '0.3125', '0.078125']) {
+        next.click();
+        assert(reading() === expected && marker() !== start && original === stdout.textContent, 'steps move the sample and preserve stdout');
+      }
+      assert(next.disabled, 'the last step is bounded');
+      previous.click();
+      assert(reading() === '0.3125' && demo.querySelector('[data-gradient]').textContent === '[-0.5, 1]', 'previous restores the matching gradient');
+      input.value += '\n// edited';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(demo.hidden, 'no descent for stale output');
+      await execute();
+      assert(demo.hidden && stdout.textContent === original, 'an edited program with identical output cannot activate the illustration');
+      resetPresentation(page);
+      frame.style.width = '390px';
+      await execute();
+      assert(!demo.hidden && !demo.open && reading() === '5', 'on mobile a fresh result offers a collapsed, reset simulation');
+      page.querySelector('[data-explore-gradients]').click();
+      assert(demo.open && page.activeElement === demo.querySelector('summary')
+        && next.getBoundingClientRect().height >= 44, 'the mobile result opens the simulation and focuses its controls');
+    } finally { frame.style.width = width; resetPresentation(page); }
+  });
   await presentationCase('Python examples accept edited inputs and retain their numerical checks', async () => {
     try {
       await checkEditablePythonExamples({ examples, execute, select(id) {
@@ -2052,6 +2108,12 @@ async function checkInteractive() {
     }
     if (path.startsWith('/blog/')) {
       const doc = frame.contentDocument;
+      const cover = doc.querySelector('[data-illustration="browser"]');
+      const plot = cover.querySelector('[data-curve]');
+      assert(plot && plot.getBoundingClientRect().left > cover.querySelector('.art-code').getBoundingClientRect().right,
+        'the curve clears the full calculation panel');
+      assert(cover.textContent.includes('Loss') && cover.textContent.includes('5') && cover.textContent.includes('Gradient')
+        && cover.textContent.includes('[−2, 4]'), 'the drawing distinguishes the scalar loss from its gradient');
       assert(!doc.querySelector('[data-runner], iframe'), 'reading the blog does not create an execution environment');
       const meta = path === '/blog/' ? doc.querySelector('.post-card[href="/blog/introducing-tabgrad/"] .post-meta') : doc.querySelector('.post-meta');
       assert(meta?.textContent.includes('Isaac Pérez') && meta.querySelector('time[datetime="2026-11-11"]')?.textContent === 'November 11, 2026', 'the introduction carries its real author and calendar date');
@@ -2288,9 +2350,10 @@ async function checkInteractive() {
         assert(frame.contentWindow.getComputedStyle(viewport).overflowX === 'auto' && viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, 'only the diagram viewport can scroll horizontally');
         const fit = viewport.parentElement.querySelector('input[type=checkbox]');
         const hint = viewport.parentElement.querySelector('.diagram-hint');
-        assert(Boolean(fit.getClientRects().length) === wide && Boolean(hint.getClientRects().length) === wide, 'Only wide diagrams offer fit and panning');
+        const tall = Number(image.getAttribute('height')) > frame.contentWindow.innerHeight;
+        assert(Boolean(fit.getClientRects().length) === (wide || tall) && Boolean(hint.getClientRects().length) === wide, 'Oversized diagrams offer fitting, only wide ones need a panning hint');
         assert(!fit.checked, 'Fit is opt-in');
-        if (!wide) continue;
+        if (!wide && !tall) continue;
         fit.click();
         assert(viewport.tabIndex === -1 && !hint.getClientRects().length && fit.getClientRects().length, 'Fit removes the pan stop and hint while preserving restore');
         assert(image.getBoundingClientRect().width <= viewport.clientWidth + 1, 'The whole diagram fits on request');
@@ -2386,8 +2449,13 @@ async function checkInteractive() {
         }
         controls[0].click();
       }
+      if (path === '/start/') {
+        const files = [...document.querySelectorAll('a[download][href^="/examples/python/"]')].filter(link => link.getClientRects().length);
+        assert(new Set(files.map(link => link.download)).size === 2, 'both Python files can be downloaded without switching tabs');
+      }
       if (path === '/start/') for (const source of document.querySelectorAll('.integration-source')) {
-        const link = source.querySelector('a[download]');
+        const name = source.querySelector('h3 code').textContent;
+        const link = source.closest('.split-section').querySelector('a[download="' + name + '"]');
         assert(link && ['index.html', 'python-worker.js'].includes(link.download) && link.pathname.endsWith('.txt'), 'source downloads use the actual file name without adding executable page routes');
         const download = await fetch(link.href);
         assert(download.ok && download.headers.get('content-type')?.startsWith('text/plain'), 'the file is available as plain text');
