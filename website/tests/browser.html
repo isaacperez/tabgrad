@@ -2275,10 +2275,16 @@ async function checkInteractive() {
         const previousWidth = frame.style.width;
         frame.style.width = '320px';
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const label = details.querySelector('summary').getBoundingClientRect();
-        const playground = document.querySelector('[data-open-playground]').getBoundingClientRect();
-        assert(label.right < playground.left && Math.abs(label.top - playground.top) < 1,
-          'the graph and Playground share a single row even at 320px');
+        const summary = details.querySelector('summary');
+        // The disclosure marker can use a different font baseline on each OS.
+        for (const font of ['', '"Courier New", monospace']) {
+          summary.style.setProperty('--tg-font-mono', font);
+          const label = summary.getBoundingClientRect();
+          const playground = document.querySelector('[data-open-playground]').getBoundingClientRect();
+          assert(label.right < playground.left && Math.abs(label.top - playground.top) < 1,
+            `the graph and Playground share a single row at 320px with ${font || 'system monospace'}: ${label.top}, ${playground.top}`);
+        }
+        summary.style.removeProperty('--tg-font-mono');
         details.open = true;
         const [left, right] = plot.querySelectorAll('.gradient-options label');
         for (const field of ['span', 'strong']) {

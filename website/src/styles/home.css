@@ -131,7 +131,7 @@
 .compact-runner[data-state="idle"] .run-output:empty::before { content: "—"; }
 .compact-runner .run-failure, .compact-runner[data-state="error"] .run-console { grid-column: 1 / -1; }
 .compact-runner .run-failure > p { margin-block: 0; }
-.compact-runner .runner-footer { container: demo-footer / inline-size; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--tg-space-3); padding-block: var(--tg-space-2); }
+.compact-runner .runner-footer { container: demo-footer / inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 var(--tg-space-3); padding-block: var(--tg-space-2); }
 @container demo-footer (width < 22rem) {
   [data-open-playground] span { display: none; }
 }
