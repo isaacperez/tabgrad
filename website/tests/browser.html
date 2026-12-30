@@ -2651,7 +2651,9 @@ async function checkInteractive() {
       if (path === '/versions/') {
         const nav = document.querySelector('.release-nav').getBoundingClientRect();
         const intro = document.querySelector('.page-intro').getBoundingClientRect();
-        assert(nav.left === intro.left && nav.top >= intro.bottom && nav.right <= intro.right,
+        // Firefox rounds the shared horizontal edge separately for each rectangle.
+        const scale = frame.contentWindow.devicePixelRatio;
+        assert(nav.left === intro.left && paintedPixel(scale, nav.top) >= paintedPixel(scale, intro.bottom) && nav.right <= intro.right,
           'the compatibility index begins on the heading edge, after the entire introduction');
         const runtimeLabel = document.querySelector('.current-release h2');
         assert(parseFloat(frame.contentWindow.getComputedStyle(runtimeLabel).fontSize) <= parseFloat(frame.contentWindow.getComputedStyle(document.documentElement).fontSize),
