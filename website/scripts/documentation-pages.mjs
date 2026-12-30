@@ -37,7 +37,7 @@ function overview(group, index, runtimeVersion, artwork) {
 # Tabgrad docs
 
 <p class="docs-lead">Guides and reference for Tabgrad ${group.version}.${group.candidate ? ' Candidate preview; this version has not been published.' : ''}</p>
-${current ? '<p><a class="text-link" href="/playground/">Try an example in the playground&nbsp;→</a></p>' : `<p>The current playground runs Tabgrad ${runtimeVersion}.</p>`}
+${current ? '<p><a class="text-link" href="/playground/">Run an example in the Playground&nbsp;→</a></p>' : `<p>The current playground runs Tabgrad ${runtimeVersion}.</p>`}
 </div><div class="docs-overview-art">${artwork.replaceAll("\n", "")}</div></div>
 <p class="documentation-notice" data-version-missing hidden>This page is not available in the selected version. Its documentation starts here.</p>
 <div class="docs-paths">
@@ -45,12 +45,13 @@ ${current ? '<p><a class="text-link" href="/playground/">Try an example in the p
 
 ## Add Tabgrad to your website
 
-Load the matching files, connect Python when needed and run a calculation in your page.
+Start with an HTML page, then add a Python worker if you need one.
 
 ${current ? '- **[Get started →](/start/)**' : ''}
 ${overviewLink(index, "docs/reference/browser-package.md", "JavaScript setup")}
 ${overviewLink(index, "docs/reference/python-host.md", "Python setup")}
-${index.has("docs/reference/webgpu-runtime.md") && index.has("docs/reference/python-host.md") ? `- GPU: [JavaScript setup](${index.get("docs/reference/webgpu-runtime.md").route}) · [Python setup](${index.get("docs/reference/python-host.md").route}#acquire-a-managed-gpu-connection)` : ''}
+${index.has("docs/reference/webgpu-runtime.md") && index.has("docs/reference/python-host.md") ? `- [JavaScript with WebGPU](${index.get("docs/reference/webgpu-runtime.md").route})
+- [Python with WebGPU](${index.get("docs/reference/python-host.md").route}#acquire-a-managed-gpu-connection)` : ''}
 
 </section>
 <section class="docs-route">
@@ -67,7 +68,7 @@ ${overviewLink(index, "docs/concepts/python-in-the-browser.md", "Python in the b
 
 ## Reference
 
-Find supported operations, arguments, results and errors for JavaScript and Python.
+Look up an operation, its arguments, return value and possible errors.
 
 ${overviewLink(index, "docs/javascript-api.md", "JavaScript API")}
 ${overviewLink(index, "docs/reference/python-tensors.md", "Python tensors")}

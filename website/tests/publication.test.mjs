@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { siteOrigin, socialHead, robotsTxt, articleStructuredData } from "../scripts/publication.mjs";
+import { siteOrigin, socialHead, robotsTxt, articleStructuredData, sectionCards } from "../scripts/publication.mjs";
+import { illustrationNames } from "../scripts/illustrations.mjs";
 import { integrationFiles } from "../scripts/integration-files.mjs";
 import { socialMarkup } from "../scripts/social-images.mjs";
 
@@ -38,6 +39,17 @@ test("social metadata shares a real absolute origin and a per-article image", ()
   assert.equal(values["og:image"], "https://example.invalid/social/a-post.png");
   assert.equal(values["twitter:image"], values["og:image"]);
   assert.equal(values["og:image:alt"], "A <title>");
+});
+
+test("section previews use distinct local illustrations and stable public paths", () => {
+  const drawings = new Set();
+  for (const [path, card] of sectionCards) {
+    assert.equal(path, `/${card.id}/`);
+    assert.ok(card.label && card.title && card.description && illustrationNames.includes(card.illustration));
+    drawings.add(card.illustration);
+  }
+  assert.equal(drawings.size, sectionCards.size);
+  assert.equal(sectionCards.get("/docs/").illustration, "learning");
 });
 
 test("download filenames preserve both Python sources and wrap only the HTML body example", () => {

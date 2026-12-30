@@ -4,6 +4,7 @@ import puppeteer from "puppeteer";
 import { parse } from "parse5";
 import { websiteRoot, repositoryRoot } from "./config.mjs";
 import { loadIllustration } from "./illustrations.mjs";
+import { sectionCards } from "./publication.mjs";
 import { escapeHtml, sha256, writeChanged } from "./files.mjs";
 
 /** Fixed 1200×630 share format, using the website's actual paint/type/spacing roles.
@@ -14,11 +15,12 @@ export function socialMarkup(card, assets) {
 ${assets.styles}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: var(--sl-font), sans-serif; }
-.share-card { width: 1200px; height: 630px; padding: var(--tg-space-16); background: var(--paper); color: var(--ink); display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: var(--tg-space-8); }
+.share-card { position:relative; isolation:isolate; width:1200px; height:630px; padding:var(--tg-space-16); background:radial-gradient(ellipse 42% 60% at 79% 54%, var(--tg-art-faint), transparent), var(--paper); color:var(--ink); display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:var(--tg-space-8); }
+.share-card::before { content:""; position:absolute; inset:0; z-index:-1; background:radial-gradient(var(--tg-art-primary) 1px, transparent 1.3px) center / 20px 20px; opacity:.2; mask-image:radial-gradient(ellipse 42% 48% at 79% 51%, black 35%, transparent); }
 .share-brand { display:flex; align-items:center; justify-content:space-between; gap:var(--tg-space-8); }
 .share-brand svg { width:var(--tg-art-support-size); height:auto; }
 .share-label { color:var(--muted); font-size:var(--tg-text-lead); }
-.share-story { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:center; gap:var(--tg-space-12); min-height:0; }
+.share-story { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:var(--tg-space-8); min-height:0; }
 .share-copy { min-width:0; max-height:100%; }
 h1 { margin:0; font-size:var(--tg-text-display); line-height:var(--sl-line-height-headings); font-weight:600; letter-spacing:-0.035em; text-wrap:balance; }
 p { margin:var(--tg-space-6) 0 0; color:var(--violet); font-size:var(--sl-text-2xl); line-height:var(--sl-line-height-headings); }
@@ -27,7 +29,7 @@ p { margin:var(--tg-space-6) 0 0; color:var(--violet); font-size:var(--sl-text-2
 }
 
 /** Generate local PNGs during preparation; visits never start a renderer.
- * @param {{id:string,title:string,description:string}[]} posts @param {string} output */
+ * @param {{id:string,title:string,description:string,illustration:string}[]} posts @param {string} output */
 async function prepareSocialImages(posts, output) {
   const work = join(websiteRoot, ".generated/social");
   await mkdir(output, { recursive: true }); await mkdir(work, { recursive: true });
@@ -39,11 +41,11 @@ async function prepareSocialImages(posts, output) {
   const props = await readFile(join(websiteRoot, "node_modules/@astrojs/starlight/dist/style/props.css"), "utf8");
   const paint = await readFile(join(websiteRoot, "src/styles/illustrations.css"), "utf8");
   const logo = await readFile(join(repositoryRoot, "assets/brand/tabgrad-logo.svg"), "utf8");
-  const art = await loadIllustration("browser");
   const assets = { styles: props + tokens + paint, logo };
   const cards = [
-    { id: "tabgrad", title: "PyTorch code in your browser.", description: "Nothing to install.", label: "", art },
-    ...posts.map(post => ({ ...post, id: `article-${post.id}`, label: "Blog", art })),
+    { id: "tabgrad", title: "PyTorch code in your browser.", description: "Nothing to install.", label: "", illustration: "first-gradient" },
+    ...sectionCards.values(),
+    ...posts.map(post => ({ ...post, id: `article-${post.id}`, label: "Blog" })),
   ];
   let previous = {};
   try { previous = JSON.parse(await readFile(join(work, "cache.json"), "utf8")); } catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -52,7 +54,7 @@ async function prepareSocialImages(posts, output) {
   let browser;
   try {
     for (const card of cards) {
-      const html = socialMarkup(card, assets);
+      const html = socialMarkup({ ...card, art: await loadIllustration(card.illustration) }, assets);
       const key = sha256(html + renderer.version + process.platform + process.arch);
       const file = join(output, `${card.id}.png`);
       try {
@@ -92,6 +94,10 @@ function collectMetadata(node, values) {
     const attrs = Object.fromEntries(node.attrs.map(attribute => [attribute.name, attribute.value]));
     if (attrs.property) values.set(attrs.property, attrs.content);
   }
+  if (node.tagName === "article") {
+    const cover = node.attrs.find(attribute => attribute.name === "data-cover");
+    if (cover) values.set("cover", cover.value);
+  }
   for (const child of node.childNodes ?? []) collectMetadata(child, values);
 }
 
@@ -105,7 +111,7 @@ export async function prepareOutputSocialImages(root) {
     collectMetadata(parse(await readFile(join(root, post.route, "index.html"), "utf8")), metadata);
     const title = metadata.get("og:title"), description = metadata.get("og:description");
     if (!title || !description) throw new Error(`Missing native article metadata: ${post.id}`);
-    cards.push({ id: post.id, title, description });
+    cards.push({ id: post.id, title, description, illustration: metadata.get("cover") ?? "browser" });
   }
   await prepareSocialImages(cards, join(root, "social"));
 }

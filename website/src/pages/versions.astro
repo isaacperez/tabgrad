@@ -5,40 +5,66 @@ import Illustration from "../components/Illustration.astro";
 import InlineText from "../components/InlineText.astro";
 import data from "../../.generated/site-data.json";
 import { documentRoute } from "../../scripts/config.mjs";
-const description = "Check the supported operations, browser requirements and current limits before using Tabgrad in your app.";
+import "../styles/versions.css";
+const description = "Check what the Playground supports and find the docs for your version.";
 const release = data.releases.find(entry => entry.version === data.runtimeVersion);
 if (!release?.support || !release.available) throw new Error("Selected runtime has no complete release-owned support record.");
 const support = release.support;
-const previousReleases = data.releases.slice(data.releases.indexOf(release) + 1);
+// Preview editions can be read locally, but have no published release notes.
+const families = new Map<string, typeof data.releases>();
+for (const entry of data.releases) {
+  if (entry.candidate) continue;
+  const family = entry.version.split(".").slice(0, 2).join(".");
+  const entries = families.get(family) ?? [];
+  entries.push(entry);
+  families.set(family, entries);
+}
 const compatibilityByVersion = new Map(data.documents.filter(document =>
   !document.alias && document.source === "docs/compatibility.md").map(document => [document.version, document.route]));
 ---
 <StarlightPage frontmatter={{ title: "Versions and compatibility", description, template: "splash", editUrl: false }}>
   <div class="not-content marketing">
-    <PageIntro title="Versions &" accent="compatibility." description={description}>
-      <Illustration slot="illustration" name="backends" />
-    </PageIntro>
-    <section class="current-release ink-surface">
-      <div><p class="release-label">Used in this playground</p><h2>v{release.version}</h2><p>{release.title}</p></div>
-      <div class="next-actions">
-        <a class="button primary" href="/start/">Get started →</a>
-        <a class="text-link" href={`/docs/${release.version}/`}>Documentation →</a>
-        <a class="text-link" href={`https://github.com/isaacperez/tabgrad/releases/tag/v${release.version}`}>Release notes →</a>
-        <a class="text-link" href={`https://www.npmjs.com/package/@tabgrad/tabgrad/v/${release.version}`}>View on npm ↗</a>
+    <PageIntro compact title="Versions &" accent="compatibility." description={description} />
+    <nav class="release-nav" aria-label="On this page">
+      <a class="text-link" href="#available-features">Capabilities ↓</a>
+      <a class="text-link" href="#execution-options">CPU and GPU ↓</a>
+      <a class="text-link" href="#release-limits">Limits ↓</a>
+      <a class="text-link" href="#previous-releases">History ↓</a>
+    </nav>
+    <section class="current-release" aria-label="Playground runtime">
+      <div class="release-label">
+        <span>Playground runtime</span>
+        <h2>v{release.version}</h2>
       </div>
+      <div class="action-links">
+        <a class="text-link" href={`/docs/${release.version}/`}>Docs →</a>
+        <a class="button secondary" href="/start/">Get started →</a>
+      </div>
+      <details class="disclosure content-disclosure">
+        <summary>Documentation by version</summary>
+        <nav class="action-links" aria-label="Documentation versions">
+          {data.releases.filter(entry => entry.available).map(entry =>
+            <a class="text-link" data-preview={entry.candidate ? entry.version : undefined} href={`/docs/${entry.version}/`}>
+              v{entry.version}{entry.version === release.version ? " (Playground)" : entry.candidate ? " (Preview)" : ""}
+            </a>)}
+        </nav>
+      </details>
     </section>
     <section class="version-section" aria-labelledby="available-features">
       <h2 id="available-features">What’s available</h2>
       <p><InlineText text={support.summary} /></p>
       <div class="capability-list">
         {support.capabilities.map(row => <article class="capability-row">
-          <h3>{row.title}</h3><p><InlineText text={row.description} /></p>
-          <a class="text-link" href={documentRoute(row.source, release.version)}>Read the guide →</a>
+          <h3><a class="text-link" href={documentRoute(row.source, release.version)}>{row.title}</a></h3>
+          <p><InlineText text={row.description} /></p>
         </article>)}
       </div>
     </section>
     <section class="version-section" aria-labelledby="execution-options">
-      <h2 id="execution-options">CPU and GPU</h2>
+      <h2 id="execution-options" class="environment-intro">
+        CPU and GPU
+        <Illustration name="backends" />
+      </h2>
       <p>GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
       <div class="compatibility-grid">
         {support.environments.map(environment => <article>
@@ -62,18 +88,29 @@ const compatibilityByVersion = new Map(data.documents.filter(document =>
       </p>
     </section>
     <section class="version-history version-section">
-      <h2>Previous releases</h2>
-      {previousReleases.map(previous => <div class="release-history-entry">
-        <a class="link-card" href={`https://github.com/isaacperez/tabgrad/releases/tag/v${previous.version}`}>
-          <strong data-link-title>{previous.version}</strong><span>{previous.title}</span><span data-link-title>Release notes ↗</span>
-        </a>
-        <div class="action-links">
-          <a class="text-link" href={previous.available ? `/docs/${previous.version}/` : `https://github.com/isaacperez/tabgrad/tree/${previous.sourceRevision}/docs`}>
-            {previous.available ? "Documentation →" : "Source documentation ↗"}
-          </a>
-          {compatibilityByVersion.has(previous.version) && <a class="text-link" href={compatibilityByVersion.get(previous.version)}>PyTorch compatibility →</a>}
-        </div>
-      </div>)}
+      <h2 id="previous-releases">Release history</h2>
+      {Array.from(families, ([family, entries]) => {
+        const Group = entries.length > 1 ? "details" : "div";
+        return <Group class:list={["release-family", { "disclosure content-disclosure": entries.length > 1 }]}
+          open={entries.length > 1 && entries.includes(release)}>
+          {entries.length > 1 && <summary>v{family}.x · {entries.length} releases</summary>}
+          {entries.map(entry => <div class="release-history-entry">
+            <a class="link-card" href={`https://github.com/isaacperez/tabgrad/releases/tag/v${entry.version}`}>
+              <strong>v{entry.version}</strong>
+              <span>{entry.title}</span>
+              <span data-link-title>Release notes ↗</span>
+            </a>
+            <div class="action-links" role="group" aria-label={`Resources for Tabgrad ${entry.version}`}>
+              <time datetime={entry.date}>{entry.date}</time>
+              <a class="text-link" href={entry.available ? `/docs/${entry.version}/` : `https://github.com/isaacperez/tabgrad/tree/${entry.sourceRevision}/docs`}>
+                {entry.available ? "Documentation →" : "Source documentation ↗"}
+              </a>
+              {compatibilityByVersion.has(entry.version) && <a class="text-link" href={compatibilityByVersion.get(entry.version)}>PyTorch compatibility →</a>}
+              {entry === release && <a class="text-link" href={`https://www.npmjs.com/package/@tabgrad/tabgrad/v/${entry.version}`}>View on npm ↗</a>}
+            </div>
+          </div>)}
+        </Group>;
+      })}
     </section>
   </div>
 </StarlightPage>

@@ -1,17 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="Source code and its documentation form one open project">
-  <path class="art-arrow" d="M272 140H300M292 132L300 140L292 148"/>
-  <g class="art-shadow">
-    <rect class="art-panel art-outline" x="32" y="56" width="240" height="168" rx="16"/>
-    <path class="art-line" d="M32 92H272"/>
-    <g class="art-detail-fill"><circle cx="52" cy="74" r="4"/><circle cx="68" cy="74" r="4"/><circle cx="84" cy="74" r="4"/></g>
-    <rect class="art-code" x="44" y="104" width="216" height="108" rx="8"/>
-    <path class="art-code-stroke" d="M68 128H100M84 156H132M68 184H100"/>
-    <path class="art-code-light" d="M120 128H196M152 156H228M120 184H168"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="The expression x squared plus y squared traced on a paraboloid">
+  <path class="art-guides" d="M82 48V104L164 137L246 104V48M164 116V137"/>
+  <path class="art-soft" opacity=".58" d="M82 48Q164 184 246 48A82 30 0 0 1 82 48Z"/>
+  <ellipse class="art-faint art-accent" cx="164" cy="48" rx="82" ry="30" stroke-width="1.5"/>
+  <g class="art-lattice">
+    <path d="M92.2 63.9a71.8 26.3 0 0 0 143.6 0"/><path opacity=".48" d="M92.2 63.9a71.8 26.3 0 0 1 143.6 0"/>
+    <path d="M102.5 77.8a61.5 22.5 0 0 0 123 0"/><path opacity=".48" d="M102.5 77.8a61.5 22.5 0 0 1 123 0"/>
+    <path d="M112.7 89.4a51.3 18.8 0 0 0 102.6 0"/><path opacity=".48" d="M112.7 89.4a51.3 18.8 0 0 1 102.6 0"/>
+    <path d="M123.0 99a41 15 0 0 0 82 0"/><path opacity=".48" d="M123.0 99a41 15 0 0 1 82 0"/>
+    <path d="M133.2 106.4a30.8 11.3 0 0 0 61.6 0"/><path opacity=".48" d="M133.2 106.4a30.8 11.3 0 0 1 61.6 0"/>
+    <path d="M143.5 111.8a20.5 7.5 0 0 0 41 0"/><path opacity=".48" d="M143.5 111.8a20.5 7.5 0 0 1 41 0"/>
+    <path d="M153.7 114.9a10.3 3.8 0 0 0 20.6 0"/><path opacity=".48" d="M153.7 114.9a10.3 3.8 0 0 1 20.6 0"/>
+    <path d="M164 78Q164 184 164 18M138.7 76.5Q164 184 189.3 19.5M115.8 72.3Q164 184 212.2 23.7"/>
+    <path d="M86 57.3Q164 184 242 38.7M82 48Q164 184 246 48M86 38.7Q164 184 242 57.3"/>
+    <path d="M97.7 30.4Q164 184 230.3 65.6M115.8 23.7Q164 184 212.2 72.3M138.7 19.5Q164 184 189.3 76.5"/>
   </g>
+  <path class="art-accent" stroke-width="2.6" d="M97.7 65.6Q164 184 230.3 30.4"/>
+  <circle class="art-sample" cx="210.4" cy="70.3" r="5"/>
+  <path class="art-accent" d="M91 116H164" stroke-dasharray="2 4" stroke-width="1.5"/>
+  <circle class="art-primary" cx="164" cy="116" r="4"/>
   <g class="art-shadow">
-    <path class="art-panel art-outline" d="M320 48H400L440 88V220Q440 232 428 232H320Q308 232 308 220V60Q308 48 320 48Z"/>
-    <path class="art-soft" d="M400 48V76Q400 88 412 88H440Z"/>
-    <path class="art-arrow" d="M340 104L328 116L340 128M368 104L380 116L368 128"/>
-    <path class="art-detail" d="M332 164H412M332 184H388M332 204H404"/>
+    <rect class="art-code art-outline" x="10" y="96" width="93" height="40" rx="9"/>
+    <text class="art-chalk art-extension" text-anchor="middle" x="56.5" y="122">x² + y²</text>
   </g>
 </svg>

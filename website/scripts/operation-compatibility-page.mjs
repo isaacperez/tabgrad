@@ -29,7 +29,7 @@ function operationDetails(operation, link) {
     };
     return `<li><code>${escapeHtml(inputs)} → ${escapeHtml(result)}</code><span>CPU: ${coverage("cpu")} · GPU: ${coverage("webgpu")}</span></li>`;
   }).join("");
-  return `<div class="operation-detail"><p>${escapeHtml(operation.limits)}</p><ul>${variants}</ul><a href="${escapeHtml(link)}">Read the <code>${escapeHtml(operation.name)}</code> reference →</a></div>`;
+  return `<div class="operation-detail"><p>${escapeHtml(operation.limits)}</p><ul>${variants}</ul><a href="${escapeHtml(link)}">Read the <code>${escapeHtml(operation.name)}</code> reference&nbsp;→</a></div>`;
 }
 
 function operationRow(operation, index) {

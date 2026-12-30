@@ -9,12 +9,169 @@ const choices = current ? documentationVersionChoices(data, Astro.url.pathname) 
   <label for="documentation-version">Documentation version</label>
   <select id="documentation-version" data-documentation-version aria-label="Documentation version">
     {choices.map(choice => <option value={choice.href} selected={choice.version === current.version} data-headings={JSON.stringify(choice.headings)}>
-      v{choice.version}{choice.version === data.runtimeVersion ? " (latest)" : ""}
+      v{choice.version}{choice.version === data.runtimeVersion ? " (Playground)" : ""}
     </option>)}
   </select>
 </div>}
 <Sidebar />
 <script>
+  const blocks = document.querySelectorAll<HTMLElement>(".sl-markdown-content .expressive-code pre:not(.wrap)");
+  if (blocks.length) {
+    function updateWrapControl(pre: HTMLElement) {
+      if (pre.classList.contains("wrap")) return;
+      const frame = pre.closest(".frame")!;
+      const toggle = frame.parentElement!.querySelector(".wrap-lines");
+      if (pre.scrollWidth <= pre.clientWidth) {
+        if (toggle === document.activeElement) {
+          if (!pre.hasAttribute("tabindex")) pre.tabIndex = -1;
+          pre.focus({ preventScroll: true });
+        }
+        toggle?.remove();
+      } else if (!toggle) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "wrap-lines";
+        button.dataset.pagefindIgnore = "";
+        button.textContent = "Wrap lines";
+        button.addEventListener("click", () => {
+          button.textContent = pre.classList.toggle("wrap") ? "Show original lines" : "Wrap lines";
+          // After a resize the original lines can fit without changing the box size.
+          updateWrapControl(pre);
+        });
+        frame.before(button);
+      }
+    }
+    const observer = new ResizeObserver(entries => {
+      for (const { target } of entries) if (target instanceof HTMLElement) updateWrapControl(target);
+    });
+    for (const pre of blocks) observer.observe(pre);
+  }
+  const diagrams = document.querySelectorAll<HTMLElement>(".diagram-viewport");
+  if (diagrams.length) {
+    // Keep the inline image, pan position and Fit setting intact while reading.
+    const reader = document.createElement("dialog");
+    reader.className = "diagram-reader";
+    const controls = document.createElement("div");
+    const scale = document.createElement("input");
+    scale.type = "range";
+    scale.min = "50";
+    scale.max = "250";
+    scale.step = "25";
+    scale.setAttribute("aria-label", "Diagram zoom");
+    const percentage = document.createElement("span");
+    percentage.setAttribute("aria-hidden", "true");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Close";
+    close.addEventListener("click", () => reader.close());
+    controls.append(scale, percentage, close);
+    const pan = document.createElement("div");
+    pan.className = "diagram-pan";
+    pan.tabIndex = 0;
+    pan.setAttribute("role", "region");
+    pan.setAttribute("aria-label", "Scrollable diagram");
+    const enlarged = new Image();
+    let originalWidth = 0;
+    pan.append(enlarged);
+    reader.append(controls, pan);
+    document.body.append(reader);
+    scale.addEventListener("input", () => {
+      const factor = scale.valueAsNumber / 100;
+      const x = (pan.scrollLeft + pan.clientWidth / 2 - enlarged.offsetLeft) / enlarged.width;
+      const y = (pan.scrollTop + pan.clientHeight / 2 - enlarged.offsetTop) / enlarged.height;
+      enlarged.width = Math.round(originalWidth * factor);
+      percentage.textContent = scale.value + "%";
+      scale.setAttribute("aria-valuetext", percentage.textContent);
+      pan.scrollLeft = enlarged.offsetLeft + x * enlarged.width - pan.clientWidth / 2;
+      pan.scrollTop = enlarged.offsetTop + y * enlarged.height - pan.clientHeight / 2;
+    });
+
+    function updateDiagram(view: HTMLElement) {
+      const figure = view.parentElement!;
+      const fit = figure.querySelector("input")!;
+      const image = view.querySelector("img")!;
+      // The generated width stays constant even while CSS scales the image.
+      const width = Number(image.getAttribute("width"));
+      const wide = width > view.clientWidth;
+      const tall = Number(image.getAttribute("height")) > window.innerHeight;
+      const fits = !wide && !tall;
+      const zoom = view.querySelector("button")!;
+      const label = figure.querySelector("label span")!;
+      // A diagram reduced below half size is useful for orientation, not reading labels.
+      label.textContent = width > 2 * view.clientWidth ? "Overview" : tall ? "Fit to screen" : "Fit to width";
+      const scrollable = wide && !fit.checked;
+      if ((fits && (document.activeElement === fit || document.activeElement === zoom))
+        || (!scrollable && document.activeElement === view))
+        figure.querySelector("a")!.focus({ preventScroll: true });
+      figure.toggleAttribute("data-fits", fits);
+      figure.toggleAttribute("data-tall", tall);
+      zoom.hidden = fits || !fit.checked;
+      view.tabIndex = scrollable ? 0 : -1;
+      view.setAttribute("aria-label", scrollable ? `Scrollable diagram: ${image.alt}` : image.alt);
+    }
+    const observer = new ResizeObserver(entries => {
+      for (const { target } of entries) if (target instanceof HTMLElement) updateDiagram(target);
+    });
+    window.addEventListener("resize", () => diagrams.forEach(updateDiagram));
+    for (const view of diagrams) {
+      const fit = view.parentElement!.querySelector("input")!;
+      const image = view.querySelector("img")!;
+      const link = view.parentElement!.querySelector("a")!;
+      link.textContent = "Open SVG";
+      view.parentElement!.querySelector(".diagram-hint")!.textContent = "Scroll to explore.";
+      const expand = document.createElement("button");
+      expand.type = "button";
+      expand.className = "diagram-expand";
+      expand.textContent = "Enlarge";
+      expand.setAttribute("aria-haspopup", "dialog");
+      expand.dataset.pagefindIgnore = "";
+      expand.addEventListener("click", () => {
+        reader.setAttribute("aria-label", image.alt);
+        enlarged.alt = image.alt;
+        enlarged.src = image.src;
+        originalWidth = Number(image.getAttribute("width"));
+        enlarged.style.aspectRatio = originalWidth + " / " + image.getAttribute("height");
+        enlarged.width = originalWidth;
+        scale.value = "100";
+        percentage.textContent = "100%";
+        scale.setAttribute("aria-valuetext", percentage.textContent);
+        reader.showModal();
+        pan.scrollTo(view.scrollLeft, view.scrollTop);
+        pan.focus({ preventScroll: true });
+      });
+      fit.closest("label")!.after(expand);
+      const zoom = document.createElement("button");
+      zoom.type = "button";
+      zoom.className = "diagram-zoom";
+      zoom.hidden = true;
+      zoom.setAttribute("aria-label", "Zoom in on " + image.alt);
+      zoom.title = "Select a point to zoom in";
+      view.append(zoom);
+      let previousPan = 0;
+      let previousTop = 0;
+      fit.addEventListener("change", () => {
+        if (fit.checked) {
+          previousPan = view.scrollLeft;
+          previousTop = view.scrollTop;
+        }
+        updateDiagram(view);
+        if (!fit.checked) view.scrollTo(previousPan, previousTop);
+      });
+      zoom.addEventListener("click", event => {
+        const before = image.getBoundingClientRect();
+        const x = event.detail ? (event.clientX - before.left) / before.width : 0.5;
+        // The touch target includes the padding above and below short diagrams.
+        const y = event.detail ? Math.max(0, Math.min(1, (event.clientY - before.top) / before.height)) : 0.5;
+        fit.checked = false;
+        updateDiagram(view);
+        const after = image.getBoundingClientRect();
+        view.scrollTo(x * after.width - view.clientWidth / 2, y * after.height - view.clientHeight / 2);
+        view.focus({ preventScroll: true });
+        window.scrollBy(0, after.top - before.top + y * (after.height - before.height) - view.scrollTop);
+      });
+      observer.observe(view);
+    }
+  }
   for (const selector of document.querySelectorAll<HTMLSelectElement>("[data-documentation-version]")) {
     selector.addEventListener("change", () => {
       const option = selector.selectedOptions[0];

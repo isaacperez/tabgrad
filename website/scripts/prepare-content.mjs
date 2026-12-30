@@ -19,8 +19,25 @@ const execFileAsync = promisify(execFile);
 const generatedDocs = join(websiteRoot, "src/content/docs");
 const diagramDirectory = join(websiteRoot, "public/diagrams");
 const mermaidConfig = {
-  theme: "neutral", securityLevel: "strict", fontFamily: "Arial, sans-serif",
+  theme: "base", securityLevel: "strict", fontFamily: "Arial, sans-serif",
+  themeVariables: {
+    primaryColor: "#f5f3ff", primaryBorderColor: "#9b8cdf", primaryTextColor: "#211f36",
+    lineColor: "#694ee0", edgeLabelBackground: "#ffffff", clusterBkg: "#faf9ff",
+    clusterBorder: "#cfc8ee", secondaryColor: "#ebe7ff", tertiaryColor: "#ffffff",
+    actorBkg: "#f5f3ff", actorTextColor: "#211f36", actorBorder: "#9b8cdf", actorLineColor: "#aaa1cf",
+    signalColor: "#6347d2", signalTextColor: "#211f36",
+  },
   htmlLabels: false,
+  // Keep technical identifiers together while still wrapping prose in long nodes.
+  flowchart: { wrappingWidth: 168, rankSpacing: 36, nodeSpacing: 32, padding: 12 },
+  // Give wrapped loop labels room while keeping the margins outside lifelines small.
+  sequence: { wrap: true, width: 130, actorMargin: 52, diagramMarginX: 10, labelBoxWidth: 40 },
+  themeCSS: `
+    .messageText, .loopText tspan { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+    .actor-line { stroke-dasharray: 4 5; stroke-width: 1.2px; }
+    .messageLine0, .messageLine1, .flowchart-link { stroke-width: 1.6px; }
+  `,
+  state: { wrappingWidth: 168 },
 };
 
 /** @param {string} root @returns {Promise<string[]>} */
@@ -37,7 +54,7 @@ async function generatedFiles(root) {
   return result;
 }
 
-/** @param {Map<string, {id:string, definition:string}>} diagrams @param {string} rendererKey @returns {Promise<Map<string,{width:number,height:number}>>} */
+/** @param {Map<string, {id:string, layout:string}>} diagrams @param {string} rendererKey @returns {Promise<Map<string,{width:number,height:number}>>} */
 async function prepareDiagrams(diagrams, rendererKey) {
   await mkdir(diagramDirectory, { recursive: true });
   const missing = [];
@@ -50,7 +67,7 @@ async function prepareDiagrams(diagrams, rendererKey) {
     const work = join(websiteRoot, ".generated/mermaid");
     await rm(work, { recursive: true, force: true });
     await mkdir(work, { recursive: true });
-    await writeChanged(join(work, "input.md"), missing.map((diagram) => `\`\`\`mermaid\n${diagram.definition}\n\`\`\`\n`).join("\n"));
+    await writeChanged(join(work, "input.md"), missing.map((diagram) => `\`\`\`mermaid\n${diagram.layout}\n\`\`\`\n`).join("\n"));
     await writeChanged(join(work, "config.json"), JSON.stringify(mermaidConfig));
     await writeChanged(join(work, "browser.json"), JSON.stringify({ executablePath: await puppeteer.executablePath(), headless: true }));
     try {

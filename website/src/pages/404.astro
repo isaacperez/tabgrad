@@ -1,16 +1,23 @@
 ---
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Icon } from "@astrojs/starlight/components";
 import PageIntro from "../components/PageIntro.astro";
+import Illustration from "../components/Illustration.astro";
 const description =
-  "This link may be outdated, or the address may be incorrect. You can return home or browse the documentation.";
+  "This link may be outdated. Search for a topic or explore the documentation.";
 ---
 <StarlightPage frontmatter={{ title: "Page not found", description, template: "splash", editUrl: false, head: [{ tag: "meta", attrs: { name: "robots", content: "noindex" } }] }}>
   <div class="not-content marketing">
-    <PageIntro title="Page not found." description={description}>
-      <div class="next-actions">
-        <a class="button primary" href="/">Go to homepage →</a>
-        <a class="text-link" href="/docs/">Browse the documentation →</a>
+    <PageIntro title="Page" accent="not found." description={description}>
+      <div class="project-actions">
+        <button class="button primary" type="button" data-recovery-search aria-haspopup="dialog" hidden><Icon name="magnifier" />Search Tabgrad</button>
+        <a class="button secondary" href="/">Go to homepage →</a>
       </div>
+      <a class="text-link" href="/docs/">Browse the documentation →</a>
+      <Illustration slot="illustration" name="missing-page" />
     </PageIntro>
   </div>
 </StarlightPage>
+<style>
+  [data-recovery-search][hidden] { display: none; }
+</style>

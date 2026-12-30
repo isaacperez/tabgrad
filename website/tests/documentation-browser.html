@@ -4,6 +4,14 @@
 const token = new URL(location.href).searchParams.get('token');
 const frame = document.querySelector('iframe');
 function assert(value, message) { if (!value) throw new Error(message); }
+function checkFocus(control) {
+  control.focus({ preventScroll: true });
+  if (control.matches(':focus-visible')) {
+    const style = frame.contentWindow.getComputedStyle(control);
+    assert(style.outlineStyle === 'solid' && style.outlineWidth === '3px',
+      'Documentation shares the keyboard focus ring on ' + control.outerHTML.slice(0, 60));
+  }
+}
 async function until(test, message) {
   const deadline = performance.now() + 30000;
   while (!test()) {
@@ -11,39 +19,241 @@ async function until(test, message) {
     await new Promise(resolve => setTimeout(resolve, 25));
   }
 }
+async function openSearch(doc) {
+  doc.querySelector('site-search [data-open-modal]').click();
+  await until(() => doc.querySelector('site-search input'), 'Version-local search did not initialize');
+}
+
+async function search(doc, query, route) {
+  const input = doc.querySelector('site-search input');
+  input.value = query;
+  input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  await until(() => doc.querySelector('.pagefind-ui__message')?.textContent.includes(query)
+    && doc.querySelector(`.pagefind-ui__result-link[href*="${route}"]`), `No documentation results for ${query}`);
+}
+
+async function checkGradients(doc) {
+  await search(doc, 'gradients', '/flows/backward-gradients/');
+  for (const result of doc.querySelectorAll('.pagefind-ui__result')) {
+    const [title, ...sections] = result.querySelectorAll('.pagefind-ui__result-link');
+    assert(sections.every(link => title.textContent.replace(/^v\d+\.\d+\.\d+ · /, '') !== link.textContent),
+      'Search repeats the page title as a section link');
+  }
+  await until(() => doc.querySelector('.pagefind-ui__result-nested a[href*="#"]'), 'Distinct section links remain available');
+}
+
 try {
   await until(() => frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('h1'), 'Documentation did not load');
   assert(frame.contentDocument.querySelector('[data-documentation-version]'), 'Documentation version picker is missing');
+  // Without a worker, Pagefind reuses its cached objects across queries in this frame.
+  frame.contentWindow.Worker = undefined;
+  await openSearch(frame.contentDocument);
+  await checkGradients(frame.contentDocument);
+  await search(frame.contentDocument, 'matmul', '/reference/tensor-matmul/');
+  await checkGradients(frame.contentDocument);
   const widths = [];
+  const runtime = new URLSearchParams(location.search).get("runtime");
   for (const width of [1280, 390]) {
+    const previousDocument = frame.contentDocument;
     frame.style.width = `${width}px`;
     frame.src = '/docs/0.3.0/javascript-api/';
-    await until(() => frame.contentWindow.location.pathname === '/docs/0.3.0/javascript-api/' && frame.contentDocument?.readyState === 'complete', 'Canonical version did not load');
+    await until(() => frame.contentDocument !== previousDocument && frame.contentWindow.location.pathname === '/docs/0.3.0/javascript-api/'
+      && frame.contentDocument?.readyState === 'complete', 'Canonical version did not load');
     const doc = frame.contentDocument;
     assert(doc.querySelector('meta[name="tabgrad-documentation-version"]').content === '0.3.0', 'Page lost its selected version');
+    assert(doc.title.startsWith('v0.3.0 · '), 'Documentation tabs must identify their edition');
+    assert(doc.querySelector('.chapter-intro')?.textContent.includes('Reference · v0.3.0'),
+      'Top-level API references expose their edition outside the navigation');
     assert(doc.querySelector('link[rel="canonical"]').href.endsWith('/docs/0.3.0/javascript-api/'), 'Canonical version differs');
     const menu = doc.querySelector('.docs-menu-toggle');
-    if (width === 390) { assert(menu, 'Mobile docs navigation is missing'); menu.click(); }
+    if (width === 390) {
+      assert(menu, 'Mobile docs navigation is missing');
+      const bounds = menu.getBoundingClientRect();
+      assert(bounds.width >= 44 && bounds.height >= 44, 'The documentation menu shares the header control size');
+      menu.click();
+    }
     const selector = doc.querySelector('[data-documentation-version]');
+    const group = selector.parentElement;
+    const gap = doc.querySelector('#starlight__sidebar .top-level').getBoundingClientRect().top - group.getBoundingClientRect().bottom;
+    assert(Math.abs(gap - parseFloat(frame.contentWindow.getComputedStyle(group).paddingBottom)) < 1,
+      'Version picker divider has equal space above and below');
     assert(selector.selectedOptions[0].textContent.includes('0.3.0'), 'Selector differs from document version');
+    checkFocus(doc.querySelector('#starlight__sidebar a[aria-current="page"]'));
+    const labels = [...selector.options].filter(option => option.textContent.includes('(Playground)'));
+    assert(labels.length === 1 && labels[0].textContent.trim() === `v${runtime} (Playground)`
+      && !selector.textContent.includes('(latest)'), 'Only the configured runtime is labeled as the Playground version');
     assert([...doc.querySelectorAll('.sidebar-content a[href^="/docs/"]')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Sidebar crossed documentation versions');
     for (const nav of doc.querySelectorAll('.tabgrad-navigation, .site-menu-links, .tabgrad-footer nav[aria-label="Explore"]')) {
       assert([...nav.querySelectorAll('a')].some(link => link.textContent.trim() === 'Documentation' && link.pathname === '/docs/0.3.0/'), 'Global navigation changed the selected documentation version');
     }
     assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'Documentation overflows its viewport');
-    doc.querySelector('site-search [data-open-modal]').click();
-    await until(() => doc.querySelector('site-search input'), 'Version-local search did not initialize');
-    const input = doc.querySelector('site-search input');
-    input.value = 'matmul'; input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
-    await until(() => doc.querySelectorAll('.pagefind-ui__result-link').length > 0, 'Search returned no matching documentation');
+    await openSearch(doc);
+    await search(doc, 'matmul', '/reference/tensor-matmul/');
     assert([...doc.querySelectorAll('.pagefind-ui__result-link')].every(link => link.pathname.startsWith('/docs/0.3.0/')), 'Default search crossed documentation versions');
+    assert(!doc.querySelector('.pagefind-ui__result-link').textContent.startsWith('v0.3.0 · '),
+      'The selected documentation version is already shown in the scope picker');
     assert(doc.querySelector('[data-search-scope] option[value=""]'), 'Explicit cross-version search is missing');
     const dialog = doc.querySelector('site-search dialog');
     assert(dialog.scrollWidth <= dialog.clientWidth, 'Search dialog overflows its viewport');
+    await checkGradients(doc);
+    const scope = doc.querySelector('[data-search-scope]');
+    await search(doc, 'matmul', '/reference/tensor-matmul/');
+    scope.value = '';
+    scope.dispatchEvent(new Event('change'));
+    await until(() => [...doc.querySelectorAll('.pagefind-ui__result-link')].some(link =>
+      /^v\d+\.\d+\.\d+ · /.test(link.textContent)), 'Cross-version matches identify their release');
+    await until(() => doc.querySelector('.search-editions a'), 'Matching editions need grouped links');
+    assert(doc.querySelector('.pagefind-ui__result:not([data-grouped]) .pagefind-ui__result-link').pathname.startsWith('/docs/0.3.0/'),
+      'A matching document keeps the reader’s edition first');
+    for (const group of doc.querySelectorAll('.search-editions')) {
+      const link = group.closest('.pagefind-ui__result').querySelector('.pagefind-ui__result-link');
+      for (const other of group.querySelectorAll('a')) {
+        assert(other.pathname !== link.pathname && other.pathname.replace(/^\/docs\/[^/]+/, '') === link.pathname.replace(/^\/docs\/[^/]+/, ''),
+          'grouped editions must belong to the same document');
+      }
+    }
+    scope.value = '0.3.0';
+    scope.dispatchEvent(new Event('change'));
+    await until(() => doc.querySelector('.pagefind-ui__result-link') &&
+      [...doc.querySelectorAll('.pagefind-ui__result-link')].every(link =>
+        link.pathname.startsWith('/docs/0.3.0/') && !link.textContent.startsWith('v0.3.0 · ')),
+      'Returning to one version clears cached release prefixes');
+    assert(doc.querySelector('meta[property="og:title"]').content.includes('0.3.0'), 'Shared documentation lacks its version');
     doc.querySelector('[data-close-modal]').click();
     assert(!dialog.open, 'Search did not close');
     widths.push(width);
   }
+  frame.style.width = '390px';
+  frame.src = '/docs/0.3.0/reference/backward-gradients/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/0.3.0/reference/backward-gradients/'
+    && frame.contentDocument.querySelector('.wrap-lines'), 'Mobile code wrapping control is missing');
+  const sample = frame.contentDocument.querySelector('.wrap-lines').closest('.expressive-code');
+  const versions = frame.contentDocument.querySelector('[data-documentation-version]').options;
+  const current = `/docs/${runtime}/reference/backward-gradients/`;
+  const alternative = [...versions].find(option => option.value !== current && option.value.endsWith('/reference/backward-gradients/'));
+  assert(alternative, 'Another release offers the same reference');
+  for (const route of [current, alternative.value]) {
+    const body = await (await fetch(route)).text();
+    const doc = new DOMParser().parseFromString(body, 'text/html');
+    const chapter = doc.querySelector('.chapter-intro');
+    assert(chapter?.querySelector('svg[aria-hidden="true"]'), 'Both releases identify the chapter');
+    const link = chapter.querySelector('a');
+    if (route !== current) {
+      assert(!link, 'A different release cannot imply that Playground runs that version');
+    } else {
+      assert(link?.textContent.includes('−1') && link.textContent.includes('−2'), 'The link introduces the input and slope');
+      assert(link?.getAttribute('href') === '/playground/?example=first-gradient&language=python&device=cpu#original-example',
+        'The matching release connects the gradient reference to its illustrated calculation');
+    }
+  }
+  const wrap = () => sample.querySelector('.wrap-lines');
+  wrap().focus();
+  frame.style.width = '1280px';
+  await until(() => !wrap(), 'A block that fits no longer needs the wrapping control');
+  assert(frame.contentDocument.activeElement === sample.querySelector('pre'), 'The original sample retains keyboard focus on resize');
+  frame.style.width = '390px';
+  await until(wrap, 'Narrowing the page restores the control');
+  wrap().click();
+  frame.style.width = '1280px';
+  await until(() => frame.contentWindow.innerWidth === 1280, 'Wider document did not lay out');
+  wrap().click();
+  assert(!wrap(), 'Returning to lines that now fit removes the control');
+  frame.src = '/docs/0.9.0/reference/memory-capacity/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/0.9.0/reference/memory-capacity/'
+    && frame.contentDocument?.readyState === 'complete', 'Memory settings did not load');
+  const settings = frame.contentDocument.querySelector('.table-defaults');
+  assert(settings, 'Memory settings expose their field headings');
+  for (const width of [320, 390, 768, 1440]) {
+    frame.style.width = width + 'px';
+    await until(() => frame.contentWindow.innerWidth === width, 'Settings layout did not resize');
+    assert(settings.scrollWidth <= settings.clientWidth, 'Settings overflow at ' + width + 'px');
+    const [name, value, accepted, meaning] = settings.querySelector('tbody tr').cells;
+    assert([value, accepted, meaning].every((cell, index) =>
+      cell.dataset.label === settings.querySelector('thead tr').cells[index + 1].textContent),
+      'Settings retain the correct labels');
+    assert(settings.clientWidth < 704 ? value.getBoundingClientRect().top >= name.getBoundingClientRect().bottom
+      : value.getBoundingClientRect().width < meaning.getBoundingClientRect().width,
+      'Settings stack on narrow screens and reserve space for explanations on desktop');
+  }
+  frame.src = '/docs/architecture/operation-admission/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/operation-admission/'
+    && frame.contentDocument?.readyState === 'complete', 'Operation flow did not load');
+  frame.style.width = '390px';
+  const tall = [...frame.contentDocument.querySelectorAll('.diagram-viewport')].find(view =>
+    Number(view.querySelector('img').getAttribute('height')) > frame.contentWindow.innerHeight);
+  assert(tall && frame.contentDocument.querySelector('.chapter-intro').textContent.includes('v' + runtime), 'chapter shows its release beside the flow');
+  await until(() => tall.parentElement.querySelector('label').getClientRects().length, 'Tall diagrams offer fitting even if narrow');
+  tall.parentElement.querySelector('input').click();
+  assert(tall.querySelector('img').height <= frame.contentWindow.innerHeight * .6, 'The full flow fits in the overview');
+  frame.src = '/docs/architecture/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/'
+    && frame.contentDocument?.readyState === 'complete', 'Architecture overview did not load');
+  const overview = frame.contentDocument.querySelector('.diagram-viewport');
+  for (const width of [1280, 390, 320]) {
+    frame.style.width = width + 'px';
+    await until(() => frame.contentWindow.innerWidth === width, 'Overview viewport did not resize');
+    assert(overview.scrollWidth === overview.clientWidth && overview.querySelector('img').width === Number(overview.querySelector('img').getAttribute('width')),
+      'The architecture overview fits without zoom or horizontal panning at ' + width);
+  }
+  frame.style.width = '1280px';
+  frame.src = '/docs/architecture/webassembly-cpu-backend/';
+  await until(() => frame.contentWindow.location.pathname === '/docs/architecture/webassembly-cpu-backend/'
+    && frame.contentDocument?.readyState === 'complete', 'Technical diagrams did not load');
+  const diagrams = [...frame.contentDocument.querySelectorAll('.diagram-viewport')];
+  const small = diagrams.find(view => view.scrollWidth === view.clientWidth);
+  assert(small && small.tabIndex === -1 && !small.parentElement.querySelector('label').getClientRects().length,
+    'A diagram that already fits should not invite scrolling or resizing');
+  frame.style.width = '320px';
+  await until(() => diagrams.some(view => view.scrollWidth > view.clientWidth && view.tabIndex === 0), 'Wide diagrams remain keyboard accessible');
+  const widest = diagrams.reduce((a, b) => a.scrollWidth > b.scrollWidth ? a : b);
+  const fit = widest.parentElement.querySelector('input');
+  assert(widest.clientHeight <= frame.contentWindow.innerHeight * .6 && widest.scrollHeight > widest.clientHeight,
+    'Tall diagrams leave room to navigate the article on a narrow screen');
+  widest.scrollTo(100, 50);
+  fit.click();
+  const zoom = widest.querySelector('button');
+  assert(zoom && zoom.getBoundingClientRect().width && widest.parentElement.querySelector('label').textContent.includes('Overview'),
+    'A reduced diagram offers an interactive overview');
+  fit.click();
+  assert(widest.scrollLeft === 100 && widest.scrollTop === 50, 'Leaving the overview restores both reading axes');
+  fit.click();
+  const bounds = zoom.getBoundingClientRect();
+  const imageBounds = widest.querySelector('img').getBoundingClientRect();
+  assert(bounds.top <= imageBounds.top && bounds.bottom >= imageBounds.bottom && bounds.height >= 44
+    && bounds.left <= imageBounds.left && bounds.right >= imageBounds.right,
+    'The entire overview responds to touch, including its top edge');
+  zoom.dispatchEvent(new frame.contentWindow.MouseEvent('click', { clientX: bounds.left + bounds.width * .75, detail: 1 }));
+  assert(!fit.checked && widest.scrollLeft > widest.scrollWidth / 2 && frame.contentDocument.activeElement === widest,
+    'Selecting a point magnifies that part of the diagram and keeps keyboard panning available');
+  fit.click();
+  zoom.focus();
+  zoom.click();
+  assert(!fit.checked && widest.tabIndex === 0 && frame.contentDocument.activeElement === widest,
+    'Keyboard activation returns to a readable scrollable diagram');
+  const expand = widest.parentElement.querySelector('.diagram-expand');
+  const pan = widest.scrollLeft;
+  expand.focus({ preventScroll: true });
+  expand.click();
+  const reader = frame.contentDocument.querySelector('dialog.diagram-reader');
+  const enlarged = reader.querySelector('img');
+  assert(reader.matches(':modal') && enlarged.src === widest.querySelector('img').src,
+    'The enlarged view opens the selected diagram in a modal');
+  const scale = reader.querySelector('input');
+  checkFocus(scale);
+  checkFocus(reader.querySelector('button'));
+  const close = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('[data-close-modal]'));
+  const readerClose = frame.contentWindow.getComputedStyle(reader.querySelector('button'));
+  for (const property of ['borderRadius', 'minHeight', 'paddingInlineStart', 'fontSize']) {
+    assert(close[property] === readerClose[property], 'Dialog controls share ' + property);
+  }
+  const initialWidth = enlarged.getBoundingClientRect().width;
+  scale.value = '175';
+  scale.dispatchEvent(new Event('input'));
+  assert(enlarged.getBoundingClientRect().width > initialWidth && reader.scrollWidth === reader.clientWidth,
+    'Magnification stays inside the diagram pan area');
+  reader.querySelector('button').click();
+  assert(!reader.open && frame.contentDocument.activeElement === expand && widest.scrollLeft === pan,
+    'Closing the reader restores the trigger without disturbing the inline diagram');
   frame.src = '/docs/0.3.0/?page=missing';
   await until(() => frame.contentWindow.location.search === '?page=missing' && frame.contentDocument?.readyState === 'complete', 'Missing-page overview did not load');
   await until(() => frame.contentDocument.querySelector('[data-version-missing]:not([hidden])'), 'Missing-page explanation is not shown');
@@ -59,7 +269,7 @@ try {
     assert(staticDocument.querySelector("#operation-matmul a")?.getAttribute("href")
       ?.startsWith(matrixRoute.replace(/compatibility\/$/, "reference/")),
       "The operation reference crosses release versions");
-    for (const width of widths) {
+    for (const width of [...widths, 320]) {
       frame.style.width = `${width}px`;
       const viewportQuery = `?compatibilityWidth=${width}`;
       frame.src = matrixRoute + viewportQuery;
@@ -68,7 +278,25 @@ try {
         && frame.contentDocument?.querySelector("[data-operation-filters]:not([hidden])"), "Compatibility filters did not load");
       const doc = frame.contentDocument;
       const filter = doc.querySelector("[data-operation-search]");
+      const jump = doc.querySelector('.operation-jump');
+      assert(jump && jump.getBoundingClientRect().top < filter.getBoundingClientRect().top, 'Compatibility offers a shortcut before the filter');
+      jump.click();
+      assert(doc.activeElement === filter, 'The shortcut focuses the operation search');
       const type = doc.querySelector("[data-operation-dtype]");
+      const style = element => frame.contentWindow.getComputedStyle(element);
+      const picker = doc.querySelector('[data-documentation-version]');
+      filter.blur();
+      const searchBox = filter.getBoundingClientRect();
+      const typeBox = type.getBoundingClientRect();
+      assert(searchBox.top === typeBox.top || (searchBox.bottom < typeBox.top && searchBox.width === typeBox.width),
+        'Operation fields align on one line or stack at full width at ' + width);
+      for (const field of [filter, type]) {
+        for (const property of ['minHeight', 'paddingInlineStart', 'border', 'borderRadius', 'backgroundColor', 'fontSize']) {
+          assert(style(field)[property] === style(picker)[property], 'Documentation fields share ' + property);
+        }
+        assert(style(field.parentElement).rowGap === style(picker.parentElement).rowGap,
+          'Documentation labels have the same gap before their fields');
+      }
       const rows = () => [...doc.querySelectorAll("[data-operation-row]:not([hidden])")];
       const input = (control, value) => {
         control.value = value;
@@ -78,13 +306,26 @@ try {
       input(filter, "Tensor.matmul");
       assert(rows().length === 1 && rows()[0].id === "operation-matmul", "Alias search or module filtering is incorrect");
       assert(!rows()[0].open, "Operation detail did not start collapsed");
+      const headings = rows()[0].parentElement.querySelector(".operation-columns");
+      assert(frame.contentWindow.getComputedStyle(rows()[0]).borderTopWidth === (headings.getClientRects().length ? "1px" : "0px"),
+        "Only a visible column heading separates a filtered result from the top of its panel at " + width);
       const summary = rows()[0].querySelector("summary");
       summary.focus();
       assert(doc.activeElement === summary, "Operation detail does not receive keyboard focus");
       summary.click();
       assert(rows()[0].open, "Operation detail did not open");
+      await doc.fonts.ready;
+      const end = rows()[0].querySelector(".operation-detail a").lastChild;
+      const pair = doc.createRange();
+      pair.setStart(end, end.length - 3);
+      pair.setEnd(end, end.length);
+      assert(pair.getClientRects().length === 1, "The reference arrow stays with the last word");
       input(type, "float32");
       assert(rows().length === 1, "The dtype filter removed supported matrix multiplication");
+      const back = rows()[0].closest("[data-operation-module]").querySelector(".operation-return");
+      assert(back.textContent.includes("2 active filters"), "The module keeps the active filter count in view");
+      back.click();
+      assert(doc.activeElement === filter && filter.value === "Tensor.matmul", "Returning to the filters preserves the query");
       input(filter, "no matching call");
       assert(rows().length === 0 && doc.querySelector("[data-operation-count]").textContent.includes("No matching"),
         "Missing compatibility empty state");

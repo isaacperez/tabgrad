@@ -3,6 +3,7 @@ import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import { getCollection, render, type CollectionEntry } from "astro:content";
 import PageIntro from "../../components/PageIntro.astro";
 import PostMeta from "../../components/PostMeta.astro";
+import Illustration from "../../components/Illustration.astro";
 import { socialHead, articleStructuredData } from "../../../scripts/publication.mjs";
 export async function getStaticPaths() {
   return (await getCollection("blog")).map((post) => ({
@@ -27,15 +28,50 @@ const head = [
 ];
 ---
 <StarlightPage frontmatter={{ title: post.data.title, description: post.data.description, head, template: "splash", editUrl: false }}>
-  <article class="blog-article">
+  <article class="blog-article" data-cover={post.data.illustration}>
     <header class="not-content marketing">
       <a class="text-link" href="/blog/">← All posts</a>
       <PageIntro compact title={post.data.title} description={post.data.description}>
         <PostMeta author={post.data.author} date={post.data.date} />
       </PageIntro>
+      {post.data.illustration && <div class="post-cover" data-pagefind-ignore>
+        <Illustration name={post.data.illustration} />
+      </div>}
     </header>
     <div class="post-body">
       <Content />
     </div>
   </article>
 </StarlightPage>
+<style>
+  .blog-article { width: 100%; max-width: var(--tg-reading-measure); margin-inline: auto; padding-top: var(--tg-space-8); }
+  .blog-article > header { border-bottom: var(--tg-divider); padding-bottom: var(--tg-space-6); margin-bottom: var(--tg-space-6); }
+  .post-cover { display: grid; justify-items: center; margin-top: var(--tg-space-4); background: radial-gradient(ellipse at center, var(--tg-art-faint), transparent 70%); }
+  .post-cover :global(.illustration) { max-width: 30rem; }
+  .post-body { overflow-wrap: anywhere; }
+  .post-body :global(.post-experiment) { border-bottom: var(--tg-divider); margin-bottom: var(--tg-space-4); }
+  .post-body :global(.post-experiment summary) { color: var(--accent-text); }
+  .post-body :global(p) { line-height: 1.75; text-wrap: pretty; }
+  .post-body :global(h2) { text-wrap: balance; }
+  .post-body > :global(:first-child) { margin-top: 0; }
+  .post-body :global(.expressive-code:has(+ .gradient-example) pre) { border-end-start-radius: 0; border-end-end-radius: 0; }
+  .post-body :global(.gradient-example) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--tg-space-3);
+    padding: var(--tg-space-4);
+    margin: 0 0 var(--tg-space-4);
+    border: 1px solid var(--tg-code-border);
+    border-radius: 0 0 var(--tg-radius-lg) var(--tg-radius-lg);
+    background: var(--tg-code-panel-bg);
+  }
+  .post-body :global(.gradient-example figcaption) { margin: 0 auto 0 0; color: var(--tg-code-text); }
+  .post-body :global(.gradient-example span) { margin: 0; border-radius: var(--tg-radius-sm); padding: var(--tg-space-2) var(--tg-space-3); font-family: var(--tg-font-mono); background: var(--tg-code-bg); color: var(--tg-code-comment); }
+  .post-body :global(.gradient-example strong) { color: var(--tg-code-keyword); }
+  @media (width < 32rem) {
+    .post-body :global(.gradient-example) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .post-body :global(.gradient-example figcaption) { grid-column: 1 / -1; }
+    .post-body :global(.gradient-example span) { text-align: center; padding-inline: var(--tg-space-1); }
+  }
+</style>

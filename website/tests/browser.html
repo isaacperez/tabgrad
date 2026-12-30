@@ -46,10 +46,24 @@ async function checkThemeAppearance(frame) {
   // The provider owns system observation. Exercise both possible resolved roots,
   // separately from the actual browser preference tested by the auto selection.
   const actual = document.documentElement.dataset.theme;
+  const editorEdges = new Set();
   for (const resolved of ['dark', 'light']) {
     document.documentElement.dataset.theme = resolved;
     checkResolvedThemeIcon(document);
+    const workspace = frame.contentWindow.getComputedStyle(document.querySelector('.runner-workspace'));
+    const toolbar = frame.contentWindow.getComputedStyle(document.querySelector('.code-top'));
+    const copy = frame.contentWindow.getComputedStyle(document.querySelector('.copy-editor'));
+    editorEdges.add([workspace.borderTopColor, copy.borderTopColor].join('/'));
+    assert(toolbar.borderBottomColor === workspace.borderTopColor && contrastRatio(copy.borderTopColor, workspace.backgroundColor) >= 3,
+      `editor dividers and actionable edges retain the local dark palette in ${resolved}`);
+    for (const example of ['weighted-sum', 'functional-gradients']) {
+      const result = document.querySelector(`[data-illustration="${example}"] .art-result`);
+      const symbol = frame.contentWindow.getComputedStyle(result.querySelector('.art-inverse')).fill;
+      const surface = frame.contentWindow.getComputedStyle(result.querySelector('rect')).fill;
+      assert(contrastRatio(symbol, surface) >= 4.5, `${example} result remains legible in ${resolved}`);
+    }
   }
+  assert(editorEdges.size === 1, 'Changing the site theme keeps the same editor divider and control colors');
   document.documentElement.dataset.theme = actual;
   const picker = document.querySelector('starlight-theme-select select');
   picker.value = 'dark';
@@ -63,10 +77,6 @@ async function checkThemeAppearance(frame) {
   restored.dispatchEvent(new frame.contentWindow.Event('change', { bubbles: true }));
 }
 function paintedPixel(scale, value) { return Math.round(value * scale); }
-function startsWithCompactSource(runner) {
-  return runner.classList.contains('compact-runner') && runner.dataset.state === 'idle'
-    && runner.ownerDocument.defaultView.matchMedia('(width < 70rem)').matches;
-}
 function checkFooterAttribution(document, context) {
   const footer = document.querySelector('.footer-bottom');
   const statement = footer.querySelector(':scope > p').getBoundingClientRect();
@@ -123,13 +133,49 @@ async function checkSponsorshipNavigation(frame) {
   }
   return observations;
 }
+function increaseTextSpacing(root) {
+  // WCAG 1.4.12 override conditions, not prescribed authored typography.
+  const saved = new Map([...root.querySelectorAll('*')].map((element) => [element, element.getAttribute('style')]));
+  for (const element of saved.keys()) {
+    element.style.setProperty('line-height', '1.5', 'important');
+    element.style.setProperty('letter-spacing', '0.12em', 'important');
+    element.style.setProperty('word-spacing', '0.16em', 'important');
+    if (element.tagName === 'P') element.style.setProperty('margin-bottom', '2em', 'important');
+  }
+  return () => {
+    for (const [element, style] of saved) {
+      if (style === null) element.removeAttribute('style'); else element.setAttribute('style', style);
+    }
+  };
+}
+const responsiveWidths = [320, 390, 640, 768, 799, 800, 801, 1119, 1120, 1121, 1280];
 function checkResourceStrip(document, context) {
+  const runner = document.querySelector('[data-runner]');
+  const details = runner.querySelector('.demo-info');
+  const collapsed = details && !details.open;
+  if (collapsed) details.querySelector('summary').click();
+  const icon = runner.querySelector('.run-feedback svg[aria-hidden="true"]');
+  const visible = [...icon.children].filter(shape => document.defaultView.getComputedStyle(shape).display !== 'none');
+  assert(visible.length === 1 && visible[0].classList.contains(runner.dataset.state),
+    `a single decorative icon matches the announced run state: ${context}`);
   const scale = document.defaultView.devicePixelRatio;
   const cells = [...document.querySelectorAll('.resource-strip > div')];
   assert(cells.length === 3, `the summary retains its three labelled observations: ${context}`);
+  const owner = document.querySelector('[data-run-summary]');
+  if (!details && runner.dataset.state === 'idle') {
+    assert(!owner.getClientRects().length, `idle Playground hides unmeasured resources: ${context}`);
+    return;
+  }
+  const disclosure = owner.querySelector('.resource-details');
+  assert(disclosure.querySelector('summary').getBoundingClientRect().height >= 44, `run details retain a touch target: ${context}`);
+  const showReadings = details && !disclosure.open;
+  if (showReadings) disclosure.open = true;
+  const device = document.querySelector('[data-resource-device]');
+  const state = document.querySelector('[data-resource-state]');
+  assert(device.closest('dd').contains(state) && state.getBoundingClientRect().height > 0,
+    `the device and its visible state form a single reading: ${context}`);
   const boxes = cells.map(cell => cell.getBoundingClientRect());
   const columns = boxes.every(box => paintedPixel(scale, box.top) === paintedPixel(scale, boxes[0].top));
-  const owner = document.querySelector('[data-run-summary]');
   const style = document.defaultView.getComputedStyle(owner);
   const availableWidth = owner.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
   const wide = availableWidth >= 50 * parseFloat(document.defaultView.getComputedStyle(document.documentElement).fontSize);
@@ -146,6 +192,8 @@ function checkResourceStrip(document, context) {
     if (!columns) assert(paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().left) >= paintedPixel(scale, cell.querySelector('dt').getBoundingClientRect().right), `metric values remain beside their labels: ${context}`);
   }
   if (columns) assert(new Set(cells.map(cell => paintedPixel(scale, cell.querySelector('dd').getBoundingClientRect().top))).size === 1, `wide metric values align below wrapped labels: ${context}`);
+  if (showReadings) disclosure.open = false;
+  if (collapsed) details.querySelector('summary').click();
 }
 function relativeLuminance(color) {
   const channels = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
@@ -196,17 +244,33 @@ function checkHeader(document, context) {
     link.blur();
   }
 }
+function focusNavigationDestination(target) {
+  const doc = target.ownerDocument;
+  target.focus();
+  assert(doc.activeElement === target, `navigation destination accepts focus at ${doc.location.pathname}`);
+  // In an inactive Firefox window focus() updates activeElement without emitting focusin.
+  if (!doc.hasFocus()) target.dispatchEvent(new doc.defaultView.FocusEvent('focusin', { bubbles: true }));
+}
 async function checkNavigation(document, context) {
   const trigger = document.querySelector('.site-menu-toggle');
   const menu = document.getElementById('tabgrad-site-menu');
+  assert(trigger.getAttribute('aria-label').toLowerCase().includes(trigger.querySelector('span').textContent.toLowerCase()),
+    'the accessible name includes the visible Menu label');
   if (!trigger.getBoundingClientRect().width) {
     assert(!menu.matches(':popover-open'), `hidden trigger leaves no open navigation: ${context}`);
     return;
   }
   trigger.click();
   assert(menu.matches(':popover-open'), `Menu opens the native navigation: ${context}`);
+  const padding = document.defaultView.getComputedStyle(menu).padding;
+  assert(padding === document.defaultView.getComputedStyle(document.querySelector('site-search .dialog-frame')).padding,
+    `open navigation and search share the same panel inset: ${context}`);
   const bounds = menu.getBoundingClientRect();
   assert(bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth && bounds.top >= 0 && bounds.bottom <= document.documentElement.clientHeight, `navigation fits the viewport: ${context}`);
+  assert(menu.scrollWidth <= menu.clientWidth, `navigation requires no horizontal scrolling: ${context}`);
+  const version = document.createRange();
+  version.selectNodeContents(menu.querySelector('.site-menu-heading a'));
+  assert(version.getClientRects().length === 1, `the menu version stays on one line: ${context}`);
   const links = [...menu.querySelectorAll('.site-menu-links a')];
   const projectLinks = [...menu.querySelectorAll('.site-menu-secondary a')];
   const destinations = [...links, ...projectLinks];
@@ -260,9 +324,29 @@ function checkRunControls(document, context) {
     const toolbar = runner.querySelector('.code-top').getBoundingClientRect();
     const settings = runner.querySelector('.execution-options').getBoundingClientRect();
     const actions = runner.querySelector('.run-actions').getBoundingClientRect();
+    const output = runner.querySelector('.run-console');
+    assert([...runner.querySelectorAll('.run-actions button')].every(button => document.getElementById(button.getAttribute('aria-controls')) === output),
+      `the actions identify their own output region: ${context}`);
+    assert(runner.querySelector('textarea').getAttribute('aria-keyshortcuts') === 'Control+Enter Meta+Enter',
+      `the editor exposes both execution shortcuts: ${context}`);
     assert(settings.top >= toolbar.bottom && actions.top >= toolbar.bottom, `execution controls have their own row below editor tools: ${context}`);
     const overlap = settings.left < actions.right && settings.right > actions.left && settings.top < actions.bottom && settings.bottom > actions.top;
     assert(!overlap, `device settings and run actions retain distinct space: ${context}`);
+    const visibleActions = [...runner.querySelectorAll('.run-actions button')].filter(button => document.defaultView.getComputedStyle(button).visibility === 'visible');
+    assert(visibleActions.length === 1 && visibleActions[0].matches(runner.dataset.busy === 'true' ? '[data-stop]' : '[data-run]'),
+      `the action switches between Run and Stop in a single position: ${context}`);
+    if (runner.classList.contains('compact-runner')) {
+      const status = runner.querySelector('.run-status').getBoundingClientRect();
+      assert(status.top >= Math.max(settings.bottom, actions.bottom)
+        || (status.left >= settings.right && status.right <= actions.left), `Home status fits between or below the controls: ${context}`);
+      if (actions.top >= settings.bottom) {
+        const choice = runner.querySelector('.device-choice').getBoundingClientRect();
+        const scale = document.defaultView.devicePixelRatio;
+        assert(paintedPixel(scale, choice.left) === paintedPixel(scale, actions.left)
+          && paintedPixel(scale, choice.right) === paintedPixel(scale, actions.right),
+          `stacked Home control rows share both edges: ${context}`);
+      }
+    }
     assert(runner.querySelector('.editor-tools [data-restore]'), `Reset belongs to the editor tools: ${context}`);
   }
 }
@@ -274,29 +358,184 @@ function checkResultPlacement(document, context) {
     const input = runner.querySelector('.runner-input').getBoundingClientRect();
     const summary = runner.querySelector('[data-run-summary]').getBoundingClientRect();
     const scale = document.defaultView.devicePixelRatio;
-    assert(paintedPixel(scale, body.top) === paintedPixel(scale, toolbar.bottom), `the workspace follows its execution controls: ${context}`);
-    if (startsWithCompactSource(runner)) {
-      assert(result.height > 0 && summary.height > 0, `the initial demo retains its entire result and measurement component: ${context}`);
-      assert(paintedPixel(scale, input.top) === paintedPixel(scale, toolbar.bottom), `the initial editable example starts directly after its controls: ${context}`);
-    } else assert(paintedPixel(scale, result.top) === paintedPixel(scale, body.top), `output starts immediately after execution controls: ${context}`);
+    assert(runner.querySelector('.run-console').getBoundingClientRect().height > 0,
+      `the focusable console retains a visible line even without output: ${context}`);
+    assert(paintedPixel(scale, result.top) === paintedPixel(scale, body.top), `output starts at the top of the results area: ${context}`);
     // Firefox rounds positions and dimensions separately. Compare visible
     // device pixels, as the other layout controls do, not float identities.
     if (runner.classList.contains('compact-runner')) {
-      assert(runner.querySelector('[data-run-summary]').parentElement === runner.querySelector('.runner-result'), `the compact demo keeps its complete measurements with the result: ${context}`);
-      assert(Math.round(summary.top * scale) >= Math.round(runner.querySelector('.run-console').getBoundingClientRect().bottom * scale) && Math.round(summary.bottom * scale) <= Math.round(result.bottom * scale), `compact metrics follow actual output within its panel: ${context}`);
-    } else assert(Math.round(summary.top * scale) >= Math.round(body.bottom * scale), `real metrics follow the workspace without pushing output away: ${context}; ${JSON.stringify({ summary: summary.toJSON(), body: body.toJSON(), scale })}`);
+      const tools = runner.querySelector('.code-top').getBoundingClientRect();
+      const controls = runner.querySelector('.run-controls').getBoundingClientRect();
+      const features = document.querySelector('.hero-features').getBoundingClientRect();
+      assert(paintedPixel(scale, tools.bottom) <= paintedPixel(scale, input.top)
+        && paintedPixel(scale, input.bottom) === paintedPixel(scale, controls.top)
+        && paintedPixel(scale, controls.bottom) <= paintedPixel(scale, toolbar.bottom), `the live example sits between language and run controls: ${context}`);
+      const details = runner.querySelector('.demo-info');
+      const toggle = details.querySelector('summary');
+      assert(result.height > 0 && toggle.getBoundingClientRect().height >= 44 && features.height > 0, `the demo retains its result, measurement disclosure and features: ${context}`);
+      const footer = runner.querySelector('.runner-footer');
+      const rootStyle = document.defaultView.getComputedStyle(document.documentElement);
+      const focusSpace = (parseFloat(rootStyle.getPropertyValue('--tg-focus-width')) + parseFloat(rootStyle.getPropertyValue('--tg-space-1'))) * parseFloat(rootStyle.fontSize);
+      assert(footer.getBoundingClientRect().bottom - toggle.getBoundingClientRect().bottom >= focusSpace,
+        `Details has room for its keyboard focus ring: ${context}`);
+      // Measure the gap itself. The same edge can be reported just above and
+      // below a half-pixel when Firefox adds a fractional height to the top.
+      assert(paintedPixel(scale, result.left - toolbar.left) === 0
+        && paintedPixel(scale, result.right - toolbar.right) === 0
+        && paintedPixel(scale, body.top - toolbar.bottom) === 0
+        && features.top >= runner.querySelector('.runner-workspace').getBoundingClientRect().bottom,
+        `Home output stays attached to the editor above the features: ${context} ${JSON.stringify({ toolbar, result, body, features, scale })}`);
+      const closed = !details.open;
+      if (closed) toggle.click();
+      const explanation = runner.querySelector('.demo-context').getBoundingClientRect();
+      const metrics = details.querySelector('[data-run-summary]').getBoundingClientRect();
+      const shell = runner.querySelector('.runner-workspace').getBoundingClientRect();
+      assert(details.open && explanation.height > 0 && metrics.height > 0 && explanation.top >= result.bottom
+        && paintedPixel(scale, metrics.top) >= paintedPixel(scale, explanation.bottom)
+        && paintedPixel(scale, metrics.bottom) <= paintedPixel(scale, shell.bottom)
+        && paintedPixel(scale, shell.bottom) <= paintedPixel(scale, document.querySelector('.hero-features').getBoundingClientRect().top),
+        `the original explanation and actual measurements open below the result inside the same panel: ${context}`);
+      assert(runner.querySelector('.runner-toolbar').getBoundingClientRect().top === toolbar.top
+        && runner.querySelector('.runner-result').getBoundingClientRect().top === result.top,
+        `unfolding Home measurements never moves the editor or its output: ${context}`);
+      if (closed) toggle.click();
+      continue;
+    }
+    assert(paintedPixel(scale, body.top) === paintedPixel(scale, toolbar.bottom), `the workspace follows its execution controls: ${context}`);
+    if (runner.dataset.state === 'idle') assert(!summary.height, `no space for idle metrics: ${context}`);
+    else assert(Math.round(summary.top * scale) >= Math.round(body.bottom * scale), `real metrics follow the workspace without pushing output away: ${context}; ${JSON.stringify({ summary: summary.toJSON(), body: body.toJSON(), scale })}`);
     const console = runner.querySelector('.run-console').getBoundingClientRect();
     const editor = runner.querySelector('.run-editor').getBoundingClientRect();
     if (Math.round(result.top * scale) !== Math.round(input.top * scale)) {
-      assert(startsWithCompactSource(runner)
-        ? paintedPixel(scale, input.bottom) <= paintedPixel(scale, result.top)
-        : paintedPixel(scale, result.bottom) <= paintedPixel(scale, input.top), `narrow layout leads with source initially and results after execution: ${context}`);
+      assert(paintedPixel(scale, result.bottom) <= paintedPixel(scale, input.top), `narrow Playground leads with results: ${context}`);
       assert(paintedPixel(scale, console.width) === paintedPixel(scale, editor.width), `narrow result and source share their usable width: ${context}`);
     } else {
       assert(Math.round(result.left * scale) >= Math.round(input.right * scale), `wide layout keeps output next to source: ${context}`);
       assert(paintedPixel(scale, console.top) === paintedPixel(scale, editor.top), `wide result and source start together: ${context}`);
     }
   }
+}
+
+async function checkCompactDrafts(frame) {
+  const savedWidth = frame.style.width;
+  const doc = frame.contentDocument;
+  const view = frame.contentWindow;
+  const input = doc.querySelector('.run-editor');
+  const paint = doc.querySelector('[data-syntax-layer]');
+  const cpu = doc.querySelector('[data-run-device="cpu"]');
+  const gpu = doc.querySelector('[data-run-device="webgpu"]');
+  const original = input.value;
+  gpu.click();
+  const gpuSource = input.value;
+  cpu.click();
+  input.focus({ preventScroll: true });
+  const second = original.indexOf('\n') + 1;
+  input.setSelectionRange(second, second);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '2', 'Home highlights the line with the caret');
+  input.setSelectionRange(0, second);
+  await until(() => !paint.querySelector('[data-active]'), 'native selection replaces the active line');
+  input.setSelectionRange(0, 0);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'the line highlight follows keyboard movement');
+  cpu.focus({ preventScroll: true });
+  assert(doc.activeElement === cpu, 'CPU takes focus from the Home editor');
+  // As in the navigation checks, an inactive Firefox frame changes activeElement
+  // without dispatching the corresponding focus events.
+  if (!doc.hasFocus()) input.dispatchEvent(new view.FocusEvent('blur', { relatedTarget: cpu }));
+  assert(!paint.querySelector('[data-active]'), 'Home clears the line highlight when focus moves to CPU');
+  input.value = '# ' + 'wrap '.repeat(60) + '\n' + original;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus({ preventScroll: true });
+  const end = input.value.indexOf('\n');
+  input.setSelectionRange(end, end);
+  await until(() => paint.querySelector('[data-active]')?.dataset.line === '1', 'Home follows the caret after editing');
+  const active = paint.querySelector('[data-active]').getBoundingClientRect();
+  const next = paint.querySelector('.line-number[data-line="2"]').getBoundingClientRect();
+  assert(active.height > next.height && Math.abs(active.bottom - next.top) < 1
+    && paint.textContent === input.value, 'the active line covers every soft wrap up to the next number without duplicating source');
+  cpu.focus({ preventScroll: true });
+  doc.querySelector('[data-restore]').click();
+  const long = '# Editable source\n'.repeat(100) + original;
+  for (const width of [390, 768, 1280]) {
+    frame.style.width = `${width}px`;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    view.scrollTo(0, 0);
+    const height = input.clientHeight;
+    const controls = doc.querySelector('.run-controls');
+    const controlHeight = controls.clientHeight;
+    const heading = doc.querySelector('.hero-copy');
+    const top = heading.getBoundingClientRect().top;
+    input.value = long;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    assert(input.clientHeight === height && input.scrollHeight > height, `long Home drafts scroll inside the initial editor at ${width}px`);
+    assert(heading.getBoundingClientRect().top === top, 'long drafts keep the introduction in place');
+    input.scrollTop = input.scrollHeight;
+    await until(() => input.scrollTop > 0 && paint.scrollTop === input.scrollTop, 'paint follows the scrolled Home source');
+    const last = paint.querySelector(`.line-number[data-line="${long.split('\n').length}"]`);
+    assert(last && last.getBoundingClientRect().top >= input.getBoundingClientRect().top
+      && last.getBoundingClientRect().top < input.getBoundingClientRect().bottom, 'the last source line is reachable with its number');
+    for (const button of [gpu, cpu]) {
+      button.focus();
+      button.scrollIntoView({ block: 'center' });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const before = button.getBoundingClientRect().top;
+      button.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = button.getBoundingClientRect();
+      assert(controls.clientHeight === controlHeight,
+        `changing devices preserves the height of the resized Home controls at ${width}px`);
+      assert(doc.activeElement === button && button.getAttribute('aria-pressed') === 'true'
+        && box.top >= doc.querySelector('.header').getBoundingClientRect().bottom && box.bottom <= view.innerHeight
+        && paintedPixel(view.devicePixelRatio, box.top) === paintedPixel(view.devicePixelRatio, before),
+        `the focused ${button.textContent} control stays visible and stationary at ${width}px`);
+      assert(input.value === (button === cpu ? long : gpuSource)
+        && paint.textContent === input.value && doc.querySelector('[data-runner]').dataset.state === 'idle',
+        'device changes preserve independent drafts without executing them');
+    }
+    doc.querySelector('[data-restore]').click();
+    assert(input.value === original && input.scrollTop === 0 && paint.scrollTop === 0, 'Reset returns to the start of the example');
+  }
+  frame.style.width = savedWidth;
+}
+
+async function checkCompactCopy(document) {
+  const runner = document.querySelector('.compact-runner');
+  const input = runner.querySelector('textarea');
+  const copy = runner.querySelector('[data-copy-editor]');
+  const feedback = runner.querySelector('[data-editor-feedback]');
+  const clipboard = document.defaultView.navigator.clipboard;
+  const original = clipboard.writeText;
+  const positions = compactControlPositions(runner);
+  const top = input.getBoundingClientRect().top;
+  try {
+    for (const denied of [false, true]) {
+      clipboard.writeText = async () => { if (denied) throw new Error('expected clipboard denial'); };
+      copy.click();
+      await until(() => !feedback.hidden && feedback.textContent.includes(denied ? 'unavailable' : 'copied'), 'Home Copy feedback');
+      assert(copy.hasAttribute('data-copied') === !denied, 'Copy displays a check only after the clipboard accepts the code');
+      assert((copy.querySelector('.copied-glyph').getBoundingClientRect().width > 0) === !denied,
+        'the Home check mark is visible after success and disappears on denial');
+      assert(feedback.getBoundingClientRect().height > 0 && compactControlPositions(runner) === positions
+        && input.getBoundingClientRect().top === top, 'Copy feedback leaves the Home editor and controls in place');
+      assert(feedback.getBoundingClientRect().bottom <= top, 'Home Copy feedback stays next to the tools above the source');
+      input.focus({ preventScroll: true });
+      if (input.matches(':focus-visible')) {
+        const style = document.defaultView.getComputedStyle(input);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        assert(feedback.getBoundingClientRect().bottom + ring <= top, 'the editor focus outline leaves Copy feedback legible');
+      }
+      assert(runner.querySelector('[data-jump-run]').getBoundingClientRect().height >= 44,
+        'the shortcut is still available after Copy succeeds or fails');
+    }
+  } finally { clipboard.writeText = original; }
+}
+
+function compactControlPositions(runner) {
+  const view = runner.ownerDocument.defaultView;
+  const positions = [...runner.querySelectorAll('.run-controls button')].map(button => {
+    const box = button.getBoundingClientRect();
+    return [paintedPixel(view.devicePixelRatio, box.left), paintedPixel(view.devicePixelRatio, box.top + view.scrollY)];
+  });
+  return JSON.stringify(positions);
 }
 
 async function checkCompactRunStates(frame, preset) {
@@ -313,6 +552,24 @@ async function checkCompactRunStates(frame, preset) {
   runner.querySelector('[data-run-language="javascript"]').click();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   checkResultPlacement(document, 'compact initial state');
+  await checkCompactCopy(document);
+  const positions = compactControlPositions(runner);
+  const controlHeight = runner.querySelector('.run-controls').clientHeight;
+  const footerHeight = runner.querySelector('.runner-footer').clientHeight;
+  const actions = runner.querySelector('.run-actions');
+  const jump = runner.querySelector('[data-jump-run]');
+  jump.focus();
+  frame.style.width = '1280px';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(document.activeElement === jump && jump.getBoundingClientRect().height >= 44, 'resizing keeps the focused shortcut available');
+  input.focus();
+  assert(document.activeElement === input && jump.getBoundingClientRect().height >= 44,
+    'the same shortcut stays in place on wide screens when focus enters the editor');
+  frame.style.width = '390px';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const announcement = runner.querySelector('.run-controls [role="status"]');
+  assert(announcement.getAttribute('aria-live') === 'polite' && announcement.getAttribute('aria-atomic') === 'true',
+    'one polite status announces the whole outcome without streaming console text');
   for (const scenario of [
     { state: 'complete', source: preset },
     { state: 'error', source: preset + '\nthrow new Error("compact failure");' },
@@ -320,15 +577,53 @@ async function checkCompactRunStates(frame, preset) {
   ]) {
     input.value = scenario.source;
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    const address = document.location.href;
+    jump.focus();
+    jump.click();
+    assert(document.activeElement === run && input.value === scenario.source && document.location.href === address
+      && runner.dataset.state === 'idle', 'jumping to Run preserves the draft and address without starting a run');
+    assert(!run.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', {
+      key: 'Enter', repeat: true, cancelable: true, bubbles: true,
+    })), 'holding Enter on the shortcut cannot activate the newly focused action');
+    const scroll = document.defaultView.scrollY;
     run.click();
+    assert(document.activeElement === actions && actions.tabIndex === -1 && document.defaultView.scrollY === scroll,
+      'disabling the focused Run keeps focus on its actions without scrolling or activating Stop');
     assert(runner.dataset.state !== 'idle' && result.getClientRects().length, 'starting a compact run keeps its full result and measurement panel visible');
+    checkRunControls(document, 'Home during execution');
+    assert(compactControlPositions(runner) === positions, 'starting a run keeps the Home device and action buttons in place');
     if (scenario.state === 'stopped') {
       await until(() => output.textContent.includes('compact pending'), 'compact pending output');
-      runner.querySelector('[data-stop]').click();
+      assert(compactControlPositions(runner) === positions, 'Stop stays in place during execution');
+      jump.click();
+      const stop = runner.querySelector('[data-stop]');
+      assert(document.activeElement === stop && !stop.disabled, 'the same jump reaches Stop without stopping the pending program');
+      stop.click();
+      assert(document.activeElement === actions, 'stopping retains focus on the actions');
     }
     await until(() => !run.disabled, `compact ${scenario.state} settled`);
+    input.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', {
+      key: 'Enter', ctrlKey: true, repeat: true, cancelable: true, bubbles: true,
+    }));
+    assert(!run.disabled, 'Holding the editor shortcut cannot restart a completed run');
+    const message = { complete: 'Output ready.', error: 'Check the output.', stopped: 'Stopped.' }[scenario.state];
+    assert(announcement.textContent.includes(message) && !announcement.textContent.includes('[-2,4]'),
+      `the ${scenario.state} outcome is announced without reading the whole program output`);
     assert(runner.dataset.state === scenario.state && result.getClientRects().length, `compact ${scenario.state} retains its visible result`);
-    assert(runner.querySelector('[data-run-summary]') === summary && summary.getClientRects().length, 'all compact run states retain the same complete measurement component');
+    assert(runner.querySelector('[data-gradient-plot]')?.hidden === (scenario.state !== 'complete'),
+      'only a successful original result can reveal its slopes');
+    if (scenario.state === 'complete') assert(runner.querySelector('.runner-footer').clientHeight === footerHeight,
+      'Offering the graph keeps the Playground link on the same row at 390px');
+    const showMotion = scenario.state === 'complete' && document.defaultView.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    for (const element of [document.querySelector('.descent-point'), output]) {
+      const style = document.defaultView.getComputedStyle(element);
+      assert((style.animationName !== 'none') === showMotion && style.animationIterationCount === '1',
+        `Home only animates once on success with motion enabled: ${scenario.state}`);
+    }
+    assert(compactControlPositions(runner) === positions, `Home controls stay in place after ${scenario.state}`);
+    assert(runner.querySelector('.run-controls').clientHeight === controlHeight,
+      `the ${scenario.state} message fits without moving the Home output`);
+    assert(runner.querySelector('[data-run-summary]') === summary && !summary.closest('details').open, 'each run keeps the same measurements without automatically expanding them');
     if (scenario.state !== 'stopped') {
       assert(output.textContent.includes('[-2,4]'), 'success and failure preserve the actual computed compact output');
       assert(summary.querySelector('[data-resource-memory]').textContent !== 'No run yet', 'settled compact runs retain their observations');
@@ -339,8 +634,31 @@ async function checkCompactRunStates(frame, preset) {
     observations.push({ state: scenario.state, output: output.textContent.trim(), peak: summary.querySelector('[data-resource-memory]').textContent });
     runner.querySelector('[data-restore]').click();
     assert(runner.dataset.state === 'idle', 'Reset restores the unexecuted compact example');
+    assert(runner.querySelector('[data-gradient-plot]').hidden, 'Reset clears the original plot');
     checkResultPlacement(document, `compact reset after ${scenario.state}`);
   }
+  input.value = 'console.log("[-2,4]");';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  run.click();
+  await until(() => runner.dataset.state === 'complete', 'matching output from a custom program');
+  input.value = preset;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  assert(output.textContent.trim() === '[-2,4]' && runner.querySelector('[data-gradient-plot]').hidden,
+    'restoring the preset after a different program printed the same numbers cannot reveal the plot');
+  input.value = 'const silent = 1;';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+  input.setSelectionRange(1, 4);
+  input.dispatchEvent(new document.defaultView.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+  await until(() => runner.dataset.state === 'complete', 'silent program completion');
+  assert(document.activeElement === input && input.selectionStart === 1 && input.selectionEnd === 4,
+    'the execution shortcut keeps focus and selection in the editor');
+  assert(announcement.textContent.includes('No output.') && !announcement.textContent.includes('Output ready.'),
+    'successful silent runs announce the absence of output');
+  assert(output.textContent === '' && document.defaultView.getComputedStyle(output, '::before').content.includes('No output'),
+    'a silent program has a visible explanation without fabricated output');
+  checkResultPlacement(document, 'silent completion');
+  runner.querySelector('[data-restore]').click();
   frame.style.width = '1280px';
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const console = runner.querySelector('.run-console');
@@ -350,7 +668,7 @@ async function checkCompactRunStates(frame, preset) {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   assert(document.activeElement === console && result.getClientRects().length, 'narrowing preserves a focused initial result');
   input.focus();
-  assert(document.activeElement === input && result.getClientRects().length && summary.getClientRects().length, 'moving focus to the initial editor preserves all result and measurement controls');
+  assert(document.activeElement === input && result.getClientRects().length && summary.closest('details').querySelector('summary').getClientRects().length, 'moving focus to the initial editor preserves all result and measurement controls');
   runner.querySelector('[data-run-language="python"]').click();
   frame.style.width = savedWidth;
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -363,6 +681,11 @@ function checkDocumentationTables(document, context) {
     assert(viewport.classList.contains('table-viewport') && viewport.tabIndex === 0 && viewport.getAttribute('aria-label'), `native tables have a named keyboard pan area: ${context}`);
     assert(viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, `only the table area may overflow: ${context}`);
     assert(document.defaultView.getComputedStyle(table).display === 'table', `header and body retain native column alignment: ${context}`);
+    for (const row of table.querySelectorAll('tr:first-child')) {
+      const start = document.defaultView.getComputedStyle(row.firstElementChild).paddingInlineStart;
+      const end = document.defaultView.getComputedStyle(row.lastElementChild).paddingInlineEnd;
+      assert(parseFloat(start) > 0 && parseFloat(end) > 0, `table content clears both edges of its frame: ${context}`);
+    }
   }
 }
 function checkDocumentationIntroAction(document, context) {
@@ -389,6 +712,47 @@ function checkDisclosureType(document, context) {
   }
 }
 
+function checkPanelInset(panel, context) {
+  const win = panel.ownerDocument.defaultView;
+  const rem = parseFloat(win.getComputedStyle(panel.ownerDocument.documentElement).fontSize);
+  const inset = (win.matchMedia('(min-width: 70rem)').matches ? 1.5 : 1) * rem;
+  const edge = panel.getBoundingClientRect().left + parseFloat(win.getComputedStyle(panel).borderLeftWidth);
+  const content = panel.querySelector('h3, .post-card-copy, .sl-heading-wrapper, .release-label');
+  assert(Math.abs(content.getBoundingClientRect().left - edge - inset) < 1,
+    `card content uses the shared inset: ${panel.className} ${context}`);
+  if (panel.matches('.integration-source')) {
+    const summary = panel.querySelector('summary');
+    const start = summary.getBoundingClientRect().left + parseFloat(win.getComputedStyle(summary).paddingLeft);
+    assert(Math.abs(start - edge - inset) < 1, `file name and disclosure align: ${context}`);
+  }
+}
+
+function checkSpacing(document, context) {
+  const win = document.defaultView;
+  const root = win.getComputedStyle(document.documentElement);
+  const rem = parseFloat(root.fontSize);
+  const sectionSpace = (win.matchMedia('(min-width: 48rem)').matches ? 3 : 2) * rem;
+  const footer = win.getComputedStyle(document.querySelector('.tabgrad-footer'));
+  const menu = win.getComputedStyle(document.querySelector('.site-menu'));
+  assert(menu.borderTopWidth === '1px' && parseFloat(menu.borderTopLeftRadius) === rem,
+    `panels use a thin edge and the large radius: ${context}`);
+  for (const panel of document.querySelectorAll('site-search dialog, .example-gallery .link-card, .post-card, .docs-route, .integration-source, .current-release, .runner-workspace, .documentation-diagram')) {
+    const style = win.getComputedStyle(panel);
+    assert(style.borderTopWidth === menu.borderTopWidth && style.borderTopLeftRadius === menu.borderTopLeftRadius,
+      `panel edges match across pages: ${panel.className} ${context}`);
+  }
+  assert(parseFloat(footer.marginTop) === sectionSpace && footer.marginTop === footer.paddingTop,
+    `the footer divider has equal breathing room on both sides: ${context}`);
+  for (const section of document.querySelectorAll('.split-section, .explore-section, .next-section, .version-section')) {
+    assert(parseFloat(win.getComputedStyle(section).paddingTop) === sectionSpace,
+      `major sections share the footer rhythm: ${section.className} ${context}`);
+  }
+  // Tabbed file panels are measured when each tab becomes active.
+  for (const panel of document.querySelectorAll('.example-gallery .link-card, .post-card, .docs-route, .integration-source:not(starlight-tabs *), .current-release')) {
+    checkPanelInset(panel, context);
+  }
+}
+
 function checkQuestionLayout(document, context) {
   const section = document.querySelector('#faq');
   if (!section) return;
@@ -404,6 +768,8 @@ function checkQuestionLayout(document, context) {
     const style = document.defaultView.getComputedStyle(question);
     assert(style.borderTopWidth === (index ? '1px' : '0px') && style.borderBottomWidth === '0px' && style.borderLeftWidth === '0px' && style.borderRightWidth === '0px', `only neighbouring questions have a separator: ${context}`);
     const summary = question.querySelector('summary');
+    if (!question.open) assert(Math.abs(summary.getBoundingClientRect().height - question.clientHeight) < 1,
+      `the entire closed FAQ row responds to a click: ${context}`);
     const marker = document.defaultView.getComputedStyle(summary, '::before');
     assert(marker.order === '1' && document.defaultView.getComputedStyle(summary).justifyContent === 'space-between', `content disclosure puts the indicator after the question: ${context}`);
   }
@@ -411,6 +777,25 @@ function checkQuestionLayout(document, context) {
 
 const searchChecks = [];
 function checkSharedTextLinks(document, context) {
+  for (const link of document.querySelectorAll('.hero-scope a, .link-card, starlight-tabs a[role="tab"]')) {
+    link.focus({ preventScroll: true });
+    if (link.matches(':focus-visible')) {
+      const style = document.defaultView.getComputedStyle(link);
+      assert(style.textDecorationLine === 'none' && style.outlineStyle !== 'none',
+        `compound links and file tabs use a focus ring without underlining the entire control: ${context}`);
+      if (link.matches('[role="tab"]')) {
+        assert(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) <= 0,
+          `the file tab focus ring stays inside the scrollable tab list: ${context}`);
+      }
+      if (link.matches('.link-card')) {
+        const marked = [...link.querySelectorAll('h2, h3, p, strong, span')].filter(child =>
+          document.defaultView.getComputedStyle(child).textDecorationLine.includes('underline'));
+        assert(marked.length === 1 && marked[0] === link.lastElementChild,
+          `only the final action is underlined in a focused card: ${context}`);
+      }
+    }
+    link.blur();
+  }
   const targets = [...new Set(document.querySelectorAll('.tabgrad-navigation a[href="/blog/"], .site-menu-links a[href="/blog/"], .tabgrad-footer nav a, .tabgrad-header-actions button[data-open-modal] > span, .blog-article header > a, .post-body p a, .post-card [data-link-title], .marketing a.text-link, .sl-markdown-content p a, #starlight__sidebar a'))];
   const root = document.documentElement.style;
   const properties = ['--tg-link-underline-offset', '--tg-link-underline-thickness'];
@@ -455,18 +840,42 @@ async function checkSearch(document, path) {
   win.console.warn = (...args) => { warnings.push(args.map(String).join(' ')); originalWarn.apply(win.console, args); };
   const dialog = document.querySelector('site-search dialog');
   try {
+    const searchRoot = dialog.querySelector('#starlight__search');
+    assert(!win.getComputedStyle(searchRoot).getPropertyValue('--pagefind-ui-primary'),
+      `the initial page defers the search stylesheet: ${path}`);
     document.querySelector('site-search [data-open-modal]').click();
     await until(() => document.querySelector('site-search input'), `search ready at ${path}`);
     const input = document.querySelector('site-search input');
+    const placeholder = win.getComputedStyle(input, '::placeholder');
+    assert(placeholder.opacity === '1' && contrastRatio(placeholder.color, win.getComputedStyle(input).backgroundColor) >= 4.5,
+      `the search prompt stays legible against its actual field: ${path}`);
     input.value = path.startsWith('/blog/') ? document.querySelector('.post-card[href="/blog/introducing-tabgrad/"] h2').textContent : 'matmul'; input.dispatchEvent(new win.Event('input', { bubbles: true }));
     await until(() => path.startsWith('/blog/')
       ? [...document.querySelectorAll('.pagefind-ui__result-link')].some(link => new URL(link.href).pathname === '/blog/introducing-tabgrad/')
       : document.querySelectorAll('.pagefind-ui__result-link').length > 0, `real results for the requested search at ${path}`);
     assert(workers.length > 0 && workers.every(worker => worker.messages > 0 && worker.errors === 0), `search uses its actual worker without an error: ${path}; ${JSON.stringify(workers)}`);
+    const more = dialog.querySelector('.pagefind-ui__button');
+    if (more) assert(more.getBoundingClientRect().height >= 44, `loading more results has a comfortable touch target: ${path}`);
+    assert(dialog.scrollWidth <= dialog.clientWidth, `search results fit inside the dialog: ${path}`);
     assert(!warnings.some(warning => /Pagefind|falling back|Worker failed/i.test(warning)), `search must not fall back to the main thread: ${path}; ${JSON.stringify(warnings)}`);
     searchChecks.push({ path, results: document.querySelectorAll('.pagefind-ui__result-link').length, workers });
   } finally {
     dialog.close(); win.Worker = NativeWorker; win.console.warn = originalWarn;
+  }
+  if (path === '/') {
+    await until(() => !document.body.hasAttribute('data-search-modal-open'), 'initial search closed');
+    const editor = document.querySelector('.run-editor');
+    for (const [start, end] of [[2, 7], [5, 5]]) {
+      editor.focus();
+      editor.setSelectionRange(start, end, 'backward');
+      const direction = editor.selectionDirection;
+      win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+      assert(dialog.open && dialog.contains(document.activeElement), 'the shortcut focuses search');
+      dialog.querySelector('[data-close-modal]').click();
+      await until(() => !document.body.hasAttribute('data-search-modal-open'), 'shortcut search closed');
+      assert(document.activeElement === editor && editor.selectionStart === start && editor.selectionEnd === end
+        && editor.selectionDirection === direction, 'closing shortcut search returns to the editor selection');
+    }
   }
 }
 
@@ -482,9 +891,110 @@ function resetPresentation(page) {
   page.querySelector('[data-run-language="javascript"]').click();
   page.querySelector('[data-restore]').click();
 }
+async function sizePlayground(width, mode) {
+  // The iframe can reflow before its resize handler collapses the desktop picker.
+  // Measure execution only after the control has reached the requested layout.
+  frame.style.width = width + 'px';
+  const chooser = frame.contentDocument.querySelector('[data-example-chooser]');
+  await until(() => frame.contentWindow.innerWidth === width && chooser.dataset.exampleChooser === mode
+    && chooser.open === (mode === 'wide'), 'Playground layout at ' + width + 'px');
+}
 async function checkPresentation(page, execute, examples) {
   const input = page.querySelector('textarea');
   const stdout = page.querySelector('.run-output');
+  await presentationCase('a single result keeps the mobile editor anchored', async () => {
+    const width = frame.style.width;
+    try {
+      await sizePlayground(390, 'compact');
+      for (const language of ['javascript', 'python']) {
+        resetPresentation(page);
+        page.querySelector('[data-run-language="' + language + '"]').click();
+        await page.fonts.ready;
+        const top = () => input.getBoundingClientRect().top + frame.contentWindow.scrollY;
+        const before = top();
+        const run = execute();
+        const loading = top();
+        await run;
+        assert(Math.abs(loading - before) < 1, language + ' moved the editor while loading by ' + (loading - before) + 'px');
+        assert(Math.abs(top() - before) < 1, language + ' moved the editor by ' + (top() - before) + 'px');
+        assert(stdout.getBoundingClientRect().height && page.querySelector('[data-explore-gradients]').getBoundingClientRect().height >= 44,
+          'actual output and the explanation are available together');
+      }
+    } finally { frame.style.width = width; resetPresentation(page); }
+  });
+  await presentationCase('progress and short streaming output share a stable mobile row', async () => {
+    const width = frame.style.width;
+    try {
+      await sizePlayground(390, 'compact');
+      resetPresentation(page);
+      input.value = 'console.log(42); await new Promise(() => {});';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const top = () => input.getBoundingClientRect().top + frame.contentWindow.scrollY;
+      const before = top();
+      page.querySelector('[data-run]').click();
+      await until(() => stdout.textContent.trim() === '42', 'first streamed line');
+      const stop = page.querySelector('[data-stop]');
+      assert(!stop.disabled && stop.getBoundingClientRect().height >= 44 && Math.abs(top() - before) < 1,
+        'streaming moved the editor by ' + (top() - before) + 'px or hid Stop');
+    } finally {
+      page.querySelector('[data-stop]').click();
+      await until(() => !page.querySelector('[data-run]').disabled, 'streaming stopped');
+      frame.style.width = width;
+      resetPresentation(page);
+    }
+  });
+  await presentationCase('gradient descent is a reversible illustration of the original result', async () => {
+    const width = frame.style.width;
+    try {
+      await sizePlayground(1280, 'wide');
+      resetPresentation(page);
+      const demo = page.querySelector('[data-descent]');
+      assert(demo && demo.hidden, 'no simulated result before the first run');
+      await execute();
+      const original = stdout.textContent;
+      const reading = () => demo.querySelector('[data-loss]').textContent;
+      const marker = () => demo.querySelector('[data-marker]').getAttribute('transform');
+      const previous = demo.querySelector('[data-previous]');
+      const next = demo.querySelector('[data-next]');
+      assert(!demo.hidden && demo.open && previous.disabled && reading() === '5', 'the original loss opens alongside code');
+      const start = marker();
+      const restart = demo.querySelector('[data-restart]');
+      assert(!restart.getClientRects().length && next.checkVisibility(), 'only stepping is offered before the final point');
+      for (const expected of ['1.25', '0.3125', '0.078125']) {
+        next.click();
+        assert(reading() === expected && marker() !== start && original === stdout.textContent, 'steps move the sample and preserve stdout');
+      }
+      assert(next.disabled, 'the last step is bounded');
+      assert(restart.checkVisibility() && !next.getClientRects().length && demo.textContent.includes('1/64'), 'the final loss is explained and the simulation can be restarted');
+      previous.click();
+      assert(reading() === '0.3125' && demo.querySelector('[data-gradient]').textContent === '[-0.5, 1]', 'previous restores the matching gradient');
+      const compare = demo.querySelector('[data-compare]');
+      compare.click();
+      previous.click();
+      assert(demo.querySelector('[data-alternate-input]').textContent === '[0.5, -1]' &&
+        demo.querySelector('[data-input]').textContent === '[-0.5, 1]' && reading() === '1.25',
+        'the two rates reach opposite inputs at equal loss');
+      next.click();
+      assert(demo.querySelector('[data-alternate-input]').textContent === demo.querySelector('[data-input]').textContent,
+        'both paths meet at even steps');
+      next.click();
+      restart.click();
+      assert(previous.disabled && !next.disabled && marker() === start && reading() === '5' && stdout.textContent === original,
+        'restarting the simulation preserves the actual run');
+      input.value += '\n// edited';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(demo.hidden, 'no descent for stale output');
+      await execute();
+      assert(demo.hidden && stdout.textContent === original, 'an edited program with identical output cannot activate the illustration');
+      resetPresentation(page);
+      await sizePlayground(390, 'compact');
+      await execute();
+      assert(!demo.hidden && !demo.open && reading() === '5' && !compare.checked, 'on mobile a fresh result offers a collapsed, reset simulation');
+      page.querySelector('[data-explore-gradients]').click();
+      assert(demo.open && page.activeElement === demo.querySelector('summary')
+        && next.getBoundingClientRect().height >= 44, 'the mobile result opens the simulation and focuses its controls');
+    } finally { frame.style.width = width; resetPresentation(page); }
+  });
   await presentationCase('Python examples accept edited inputs and retain their numerical checks', async () => {
     try {
       await checkEditablePythonExamples({ examples, execute, select(id) {
@@ -563,14 +1073,26 @@ async function checkPresentation(page, execute, examples) {
     const original = clipboard.writeText;
     const copy = page.querySelector('[data-copy-editor]');
     const feedback = page.querySelector('[data-editor-feedback]');
+    const previousWidth = frame.style.width;
     try {
       clipboard.writeText = async text => { assert(text === input.value, 'Copy uses the actual edited source'); };
-      copy.click();
-      await until(() => feedback && !feedback.hidden, 'independent Copy feedback');
-      assert(feedback.textContent === 'Code copied.' && status.textContent === outcome, 'Copy success leaves the failed outcome intact');
+      for (const width of [320, 390, 1280]) {
+        frame.style.width = `${width}px`;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const before = copy.getBoundingClientRect();
+        copy.click();
+        await until(() => feedback && !feedback.hidden, 'independent Copy feedback');
+        assert(feedback.textContent === 'Code copied.' && status.textContent === outcome, 'Copy success leaves the failed outcome intact');
+        const mark = copy.querySelector('.copied-glyph').getBoundingClientRect();
+        const after = copy.getBoundingClientRect();
+        assert(mark.width > 0 && mark.height > 0 && mark.left >= after.left && mark.right <= after.right,
+          `the check mark fits inside Copy at ${width}px`);
+        assert(before.width === after.width && before.height === after.height, 'copy feedback preserves the button dimensions');
+      }
       clipboard.writeText = async () => { throw new Error('expected clipboard denial'); };
       copy.click();
       await until(() => feedback.textContent.startsWith('Copy unavailable.'), 'clipboard denial feedback');
+      assert(!copy.hasAttribute('data-copied'), 'denied copy removes the success mark');
       assert(status.textContent === outcome && !page.querySelector('[data-run-failure]').hidden, 'clipboard denial does not replace a run failure');
       let release;
       clipboard.writeText = () => new Promise(resolve => { release = resolve; });
@@ -578,7 +1100,7 @@ async function checkPresentation(page, execute, examples) {
       const result = await execute('console.log("new result");');
       release(); await Promise.resolve();
       assert(status.textContent === 'Finished.' && feedback.hidden && result === 'new result', 'late clipboard completion cannot overwrite the newer run');
-    } finally { clipboard.writeText = original; }
+    } finally { clipboard.writeText = original; frame.style.width = previousWidth; }
   });
   await presentationCase('reference table prose remains readable in narrow viewports', async () => {
     const probe = document.createElement('iframe');
@@ -657,6 +1179,16 @@ async function checkPresentation(page, execute, examples) {
       frame.style.width = `${width}px`;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const console = page.querySelector('.run-console') ?? stdout;
+      const original = page.querySelector('.original-jump');
+      assert(original.hash === '#' + page.querySelector('.expected-output summary').id
+        && Boolean(original.getClientRects().length) === (width < 1120), 'Stacked results link back to the original explanation');
+      if (width === 390) {
+        const explanation = page.querySelector('.expected-output');
+        explanation.open = false;
+        original.click();
+        assert(explanation.open && page.activeElement === explanation.querySelector('summary'), 'The original example opens in one step after a run');
+        explanation.open = false;
+      }
       assert(console.getBoundingClientRect().height <= frame.contentWindow.innerHeight / 2, `console stays within half its viewport at ${width}px`);
       assert(console.scrollHeight > console.clientHeight && console.tabIndex === 0, 'long console has a focusable scroll area');
       assert(stdout.textContent.trim() === Array.from({length:80},(_,i)=>String(i+1)).join('\n'), 'all admitted lines remain intact');
@@ -666,6 +1198,14 @@ async function checkPresentation(page, execute, examples) {
     }
   });
   frame.style.width = '100%';
+  await presentationCase('a long partial log never hides the cause of failure', async () => {
+    resetPresentation(page);
+    await execute('for (let i=0; i<60; i++) console.log(i); throw new Error("Missing value");', 'error');
+    const headline = page.querySelector('[data-error-summary]');
+    const log = page.querySelector('.run-console');
+    assert(headline.textContent.includes('Missing value') && headline.getBoundingClientRect().bottom <= log.getBoundingClientRect().top
+      && log.scrollHeight > log.clientHeight && stdout.textContent.trim().endsWith('59'), 'The cause comes before the scrollable log without losing lines');
+  });
   await presentationCase('Python errors have a useful headline and complete original details', async () => {
     resetPresentation(page); page.querySelector('[data-run-language="python"]').click();
     await execute('print("partial")\nraise RuntimeError("concise failure")', 'error');
@@ -694,11 +1234,37 @@ async function checkPresentation(page, execute, examples) {
     assert(url.searchParams.get('example') === 'matrix-products' && url.searchParams.get('language') === 'javascript' && url.searchParams.get('device') === 'webgpu', 'the address records all three choices');
     assert(url.searchParams.get('other') === 'kept' && url.hash === '#selection' && win.history.state.probe === 'kept', 'unrelated query, fragment and history state survive');
     assert(win.history.length === length && [...url.searchParams.keys()].sort().join(',') === 'device,example,language,other', 'no per-click history or edited source enters the URL');
+    const clipboard = win.navigator.clipboard;
+    const write = clipboard.writeText;
+    const feedback = page.querySelector('[data-link-feedback]');
+    try {
+      let copied;
+      clipboard.writeText = async value => { copied = value; };
+      page.querySelector('[data-copy-example]').click();
+      await until(() => feedback.textContent.includes('Link copied'), 'example link confirmation');
+      assert(copied === win.location.origin + '/playground/?example=matrix-products&language=javascript&device=webgpu', 'The original example link excludes unrelated query data, fragments and edits');
+      const exampleLink = copied;
+      const codeFeedback = page.querySelector('[data-editor-feedback]');
+      page.querySelector('[data-copy-editor]').click();
+      await until(() => !codeFeedback.hidden, 'copy after sharing');
+      assert(!feedback.textContent && copied === input.value, 'Only the latest copy is confirmed');
+      let release;
+      clipboard.writeText = () => new Promise(resolve => { release = resolve; });
+      page.querySelector('[data-copy-editor]').click();
+      clipboard.writeText = async () => { throw new Error('expected clipboard denial'); };
+      page.querySelector('[data-copy-example]').click();
+      release();
+      await Promise.resolve();
+      assert(codeFeedback.hidden, 'A late code confirmation cannot overwrite a subsequent link action');
+      await until(() => feedback.textContent.includes(exampleLink), 'copy denial leaves a selectable example URL');
+      assert(!feedback.textContent.includes(input.value), 'The manual sharing fallback excludes edited code');
+    } finally { clipboard.writeText = write; }
     selectedExampleUrl = url.href;
     const replace = win.history.replaceState;
     try {
       win.history.replaceState = () => { throw new Error('expected address failure'); };
       page.querySelector('[data-run-device="cpu"]').click();
+      assert(!feedback.textContent, 'Changing the device clears a stale link');
       assert(page.querySelector('.run-status').textContent.includes('address could not be updated') && !page.querySelector('[data-run]').disabled, 'an address failure is visible and does not disable execution');
       assert(await execute('console.log("address failure does not stop work")') === 'address failure does not stop work', 'the real program remains runnable');
     } finally { win.history.replaceState = replace; }
@@ -715,6 +1281,8 @@ function checkUseCaseCards(document, context) {
     const top = paintedPixel(scale, card.getBoundingClientRect().top);
     const row = rows.get(top) ?? []; row.push(card); rows.set(top, row);
   }
+  if (cards.length && document.defaultView.innerWidth >= 768)
+    assert(rows.size === 1, `all three Home use cases share one row: ${context}`);
   for (const row of rows.values()) {
     const boxes = row.map(card => card.getBoundingClientRect());
     const widths = boxes.map(box => paintedPixel(scale, box.width));
@@ -740,10 +1308,11 @@ function checkUnillustratedIntro(document, context) {
   for (const link of intro.querySelectorAll('.page-intro-copy a')) {
     const action = link.getBoundingClientRect();
     assert(action.top >= description.bottom && Math.round(action.left * scale) === Math.round(title.left * scale), `intro action follows the explanation on the shared left edge: ${context}`);
-    assert(action.right <= bounds.right && action.bottom <= bounds.bottom, `intro action stays inside the complete introduction: ${context}`);
+    // Fractional display type can put a shared edge at different DOMRect precisions in Firefox.
+    assert(paintedPixel(scale, action.right) <= paintedPixel(scale, bounds.right) && paintedPixel(scale, action.bottom) <= paintedPixel(scale, bounds.bottom), `intro action stays inside the complete introduction: ${context}`);
   }
   const choices = document.querySelector('.example-chooser');
-  if (choices) assert(choices.getBoundingClientRect().top >= bounds.bottom, `example choices remain below the complete introduction: ${context}`);
+  if (choices) assert(choices.getBoundingClientRect().top > bounds.bottom, `example choices leave a gap below the complete introduction: ${context}`);
 }
 async function checkCompactExampleChooser(frame) {
   const document = frame.contentDocument;
@@ -757,7 +1326,17 @@ async function checkCompactExampleChooser(frame) {
   frame.style.width = '390px';
   await until(() => !chooser.open && frame.contentWindow.getComputedStyle(summary).display !== 'none', 'compact chooser is initially closed');
   assert(chooser.getBoundingClientRect().height === summary.getBoundingClientRect().height, 'the collapsed chooser occupies only its summary in the mobile page');
-  assert(frame.contentWindow.getComputedStyle(document.querySelector('.run-output'), '::before').content.includes('Run the code to see the result here.'), 'the initial output explains how to get a result');
+  assert(!document.querySelector('[data-example-title]').getClientRects().length, 'The mobile selector does not repeat the title');
+  const edit = document.querySelector('.edit-jump');
+  assert(edit.getBoundingClientRect().height >= 44 && edit.hash === '#' + source.id, 'The compact edit action points to the editable program');
+  const idle = document.querySelector('.runner-result');
+  const prompt = idle.querySelector('.run-output').getBoundingClientRect();
+  const explore = idle.querySelector('[data-explore-example]').getBoundingClientRect();
+  assert(prompt.height > 0 && explore.height >= 44 && prompt.top >= explore.top && prompt.bottom <= explore.bottom
+    && prompt.right < explore.left,
+    'the empty mobile result uses a single action row');
+  assert(frame.contentWindow.getComputedStyle(document.querySelector('.run-output'), '::before').content.includes('Run to see output.'),
+    'the idle console tells the visitor how to get a result');
   source.value += '\n# Keep this draft';
   source.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
   const draft = source.value;
@@ -799,8 +1378,11 @@ async function checkBusyChooserFocus(frame) {
   document.querySelector('[data-run-language="javascript"]').click();
   source.value = 'await new Promise(() => {});';
   source.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }));
+  run.focus();
   run.click();
   await until(() => run.disabled && !stop.disabled, 'controlled pending program is busy');
+  checkRunControls(document, 'Playground running');
+  assert(document.activeElement === document.querySelector('.run-actions'), 'Playground retains keyboard focus when Run becomes unavailable');
   frame.style.width = '390px';
   await until(() => !chooser.open, 'busy chooser enters compact layout');
   summary.focus();
@@ -824,15 +1406,394 @@ async function checkBusyChooserFocus(frame) {
   stop.disabled = false;
   stop.click();
   await until(() => !run.disabled, 'controlled pending program is stopped');
+  assert(document.activeElement === document.querySelector('.run-console'), 'stopping leaves an independently focused console alone');
   document.querySelector('[data-restore]').click();
   document.querySelector('[data-run-language="python"]').click();
   frame.style.width = initialWidth;
   await until(() => frame.contentWindow.getComputedStyle(summary).display === 'none' ? chooser.open : !chooser.open, 'busy focus check restores initial layout');
 }
+
+async function checkLogoDimensions(document) {
+  for (const logo of document.querySelectorAll('.tabgrad-brand img, .footer-brand img')) {
+    const image = new Image();
+    image.src = logo.src;
+    await image.decode();
+    const width = Number(logo.getAttribute('width'));
+    const height = Number(logo.getAttribute('height'));
+    assert(width > 0 && height > 0 && width * image.naturalHeight === height * image.naturalWidth,
+      `the reserved logo aspect ratio matches the loaded image in ${logo.parentElement.className}`);
+  }
+}
+
+async function checkInitialChooser() {
+  // Hold back deferred modules to observe the built layout before the editor starts.
+  const html = await (await fetch('/playground/')).text();
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const sources = [...page.querySelectorAll('script[type="module"][src]')].map(script => script.src);
+  for (const script of page.querySelectorAll('script[type="module"]')) script.remove();
+  for (const width of [390, 1280]) {
+    const probe = document.createElement('iframe');
+    probe.width = width;
+    probe.srcdoc = '<!doctype html>' + page.documentElement.outerHTML;
+    const loaded = new Promise(resolve => probe.onload = resolve);
+    document.body.append(probe);
+    await loaded;
+    const chooser = probe.contentDocument.querySelector('[data-example-chooser]');
+    const source = probe.contentDocument.querySelector('.run-editor');
+    const tools = probe.contentDocument.querySelectorAll('[data-run-language], [data-run-device], [data-restore], [data-copy-editor], [data-example]');
+    assert(source.readOnly && !source.disabled && source.value.length > 0,
+      'The source can be read and selected without accepting edits that startup would overwrite');
+    assert([...tools].every(button => button.disabled || button.ariaDisabled === 'true'),
+      'Editor controls are unavailable while their handlers load');
+    const explain = probe.contentDocument.querySelector('[data-explore-example]');
+    const cells = probe.contentDocument.querySelectorAll('button[data-calculation]');
+    assert(explain.disabled && cells.length && [...cells].every(cell => cell.disabled),
+      'Original-example controls cannot accept clicks before their actions are connected');
+    assert(chooser.open === (width === 1280), `example cards match the initial viewport before editor startup at ${width}px`);
+    const visible = chooser.open ? '.example-picker' : 'summary';
+    const height = chooser.querySelector(visible).getBoundingClientRect().height;
+    assert(height > 0 && Math.abs(chooser.getBoundingClientRect().height - height) < 1,
+      `only ${visible} occupies space before editor startup at ${width}px`);
+    if (width === 390) {
+      chooser.querySelector('summary').click();
+      const choice = chooser.querySelector('[data-example]');
+      choice.focus();
+      for (const src of sources) {
+        const script = probe.contentDocument.createElement('script');
+        script.type = 'module';
+        script.src = src;
+        probe.contentDocument.body.append(script);
+      }
+      await until(() => !probe.contentDocument.querySelector('[data-run]').disabled, 'delayed editor startup');
+      assert(!source.readOnly && [...tools].every(button => !button.disabled && button.ariaDisabled !== 'true'),
+        'The editor and tools become available together');
+      assert(chooser.open && probe.contentDocument.activeElement === choice,
+        'editor startup preserves an example chooser opened and focused during loading');
+    }
+    probe.remove();
+  }
+}
+
+async function checkEditorJourneys() {
+  frame.style.width = '390px';
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '/';
+  await loaded;
+  const home = frame.contentDocument;
+  await home.fonts.ready;
+  const source = home.querySelector('textarea');
+  const draft = 'console.log("local draft")';
+  home.querySelector('[data-run-language="javascript"]').click();
+  const next = home.querySelector('[data-open-playground]');
+  const original = source.value;
+  for (const width of [320, 390]) {
+    frame.style.width = width + 'px';
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    assert(source.scrollHeight === source.clientHeight, 'The entire Home JavaScript preset fits at ' + width + 'px');
+  }
+  const last = [...home.querySelectorAll('.line-number')].at(-1);
+  assert(source.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom <=
+    3 * parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight), 'The JavaScript example uses the available Home editor height');
+  assert(new URL(next.href).searchParams.get('language') === 'javascript', 'The link already carries the selection before opening another tab');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
+  const run = home.querySelector('[data-run]');
+  run.click();
+  await until(() => !run.disabled, 'Home draft result');
+  const output = home.querySelector('.runner-result');
+  const top = output.getBoundingClientRect().top;
+  source.value += ' ';
+  source.dispatchEvent(new Event('input'));
+  assert(!home.querySelector('[data-run-provenance]').hidden && !home.querySelector('.run-status').getClientRects().length
+    && output.getBoundingClientRect().top === top, 'Editing replaces the success state without displacing output');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
+  assert(home.querySelector('[data-run-provenance]').hidden && home.querySelector('.run-status').getClientRects().length,
+    'Undo restores the actual run status');
+  // Capture two pending navigations. Opening a preset in between must
+  // neither claim nor overwrite either snapshot.
+  const plain = next.href;
+  function openInTab() {
+    let href;
+    next.addEventListener('click', event => { href = next.href; event.preventDefault(); }, { once: true });
+    next.dispatchEvent(new frame.contentWindow.MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    assert(href.startsWith(plain + '#') && /^#draft=tab-[a-f0-9-]{36}$/.test(new URL(href).hash),
+      'The temporary link adds only an opaque identifier to the preset URL');
+    return href;
+  }
+  const firstTab = openInTab();
+  source.value = 'console.log("another draft")';
+  source.dispatchEvent(new Event('input'));
+  const secondTab = openInTab();
+  async function checkVisit(href, expected, jumpToCode = false) {
+    const visit = document.createElement('iframe');
+    const ready = new Promise(resolve => visit.onload = resolve);
+    visit.src = href;
+    document.body.append(visit);
+    await ready;
+    const destination = visit.contentDocument;
+    if (jumpToCode) {
+      destination.querySelector('.edit-jump').click();
+      await until(() => visit.contentWindow.location.hash === '#' + destination.querySelector('textarea').id, 'Early editor jump');
+    }
+    await until(() => visit.contentDocument?.querySelector('[data-run]')?.disabled === false, 'Playground visit ready');
+    assert(destination.querySelector('textarea').value === expected && !destination.querySelector('.run-output').textContent
+      && visit.contentWindow.location.hash === (jumpToCode ? '#' + destination.querySelector('textarea').id : ''),
+      'Each tab opens only its requested draft or preset, preserving any editor jump without executing');
+    const status = destination.querySelector('.run-status').textContent;
+    visit.remove();
+    return status;
+  }
+  await checkVisit(plain, original);
+  await checkVisit(firstTab, draft, true);
+  await checkVisit(secondTab, source.value);
+  assert((await checkVisit(firstTab, original)).includes('Draft unavailable'), 'An already consumed link cannot retrieve a draft twice');
+  source.value = draft;
+  source.dispatchEvent(new Event('input'));
+  next.click();
+  await until(() => frame.contentDocument?.querySelector('.example-chooser') && !frame.contentDocument.querySelector('[data-run]').disabled,
+    'Continue reaches the full Playground');
+  const page = frame.contentDocument;
+  const win = frame.contentWindow;
+  const input = page.querySelector('textarea');
+  assert(input.value === draft && !win.location.hash && !win.location.href.includes('draft') && !page.querySelector('.run-output').textContent,
+    'Only the requested continuation receives the draft without publishing or running it');
+  await page.fonts.ready;
+  page.querySelector('.edit-jump').click();
+  await until(() => win.location.hash === '#' + input.id, 'Edit code destination');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const action = page.querySelector('[data-run]');
+  assert(page.activeElement === input && action.getBoundingClientRect().top >= page.querySelector('header').getBoundingClientRect().bottom
+    && input.getBoundingClientRect().top < win.innerHeight, 'Edit code keeps Run and the editor visible together');
+  const height = frame.style.height;
+  const jump = page.querySelector('[data-jump-run]');
+  for (const [width, shortHeight] of [[320, 568], [640, 320]]) {
+    frame.style.width = width + 'px';
+    frame.style.height = shortHeight + 'px';
+    await until(() => jump.getBoundingClientRect().height >= 44, 'Run shortcut after rotation');
+    page.querySelector('.edit-jump').click();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const header = page.querySelector('header').getBoundingClientRect().bottom;
+    const line = input.getBoundingClientRect().top + parseFloat(win.getComputedStyle(input).lineHeight);
+    assert(line < win.innerHeight && jump.getBoundingClientRect().top >= header, 'The first line and shortcut are visible after Edit code at ' + width);
+    if (width === 320) assert(action.getBoundingClientRect().top >= header, 'The header does not cover Run on a narrow phone');
+  }
+  frame.style.width = '390px';
+  frame.style.height = '500px';
+  await until(() => jump.getBoundingClientRect().height >= 44, 'Run shortcut on short screens');
+  jump.click();
+  assert(page.activeElement === action && !action.disabled && !page.querySelector('.run-output').textContent,
+    'The short screen shortcut reaches Run without executing');
+  jump.focus();
+  frame.style.height = height;
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(page.activeElement === jump && jump.getClientRects().length, 'Resizing preserves the focused Run shortcut until focus moves');
+  jump.blur();
+  page.querySelector('[data-run-language="python"]').click();
+  win.history.back();
+  await until(() => !win.location.hash, 'Back from the editor');
+  assert(input.value === draft && page.querySelector('[data-run-language="javascript"]').ariaSelected === 'true',
+    'Back restores the selected language and its draft');
+  win.history.forward();
+  await until(() => win.location.hash === '#' + input.id, 'Forward to the editor');
+  assert(page.querySelector('[data-run-language="python"]').ariaSelected === 'true' && input.value.startsWith('import torch'),
+    'Forward restores the other language without carrying the earlier source');
+  win.history.back();
+  await until(() => input.value === draft, 'Back to the JavaScript draft');
+  input.value = 'await new Promise(() => {});';
+  input.dispatchEvent(new Event('input'));
+  action.click();
+  await until(() => action.disabled, 'Running before Forward');
+  win.history.forward();
+  await until(() => win.location.hash === '#' + input.id, 'Forward during execution');
+  assert(new URL(win.location.href).searchParams.get('language') === 'python' && action.disabled,
+    'History preserves the requested destination without interrupting the worker');
+  page.querySelector('[data-stop]').click();
+  await until(() => !action.disabled, 'Worker stopped');
+  assert(input.value.startsWith('import torch') && page.querySelector('[data-run-language="python"]').ariaSelected === 'true'
+    && !page.querySelector('.run-output').textContent, 'The deferred selection applies after the worker stops');
+}
+
+async function checkRecoveryAndSearch() {
+  const size = frame.style.height;
+  frame.style.width = '390px';
+  frame.style.height = '844px';
+  const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  async function visit(url) {
+    const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+    frame.src = url;
+    await loaded;
+    await frame.contentDocument.fonts.ready;
+    await tick();
+  }
+  const find = selector => frame.contentDocument.querySelector(selector);
+  const win = frame.contentWindow;
+  const type = (input, value) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  for (const url of ['/', '/playground/']) {
+    await visit(url);
+    const input = find('textarea');
+    const reset = find('[data-restore]');
+    const preset = input.value;
+    const draft = '# note\n'.repeat(80) + 'print(42)';
+    type(input, draft);
+    input.setSelectionRange(9, 13, 'backward');
+    input.scrollTop = 90;
+    const top = input.scrollTop;
+    find('[data-run-language="javascript"]').click();
+    find('[data-run-language="python"]').click();
+    const restored = () => input.value === draft && input.selectionStart === 9 && input.selectionEnd === 13
+      && input.selectionDirection === 'backward' && input.scrollTop === top;
+    assert(restored(), 'Switching languages retains selection and scroll on ' + url);
+    reset.click();
+    assert(input.value === preset && find('[data-undo-reset]:not([hidden])'), 'Edited code offers Undo after Reset on ' + url);
+    find('[data-run]').click();
+    await until(() => find('[data-runner]').dataset.state === 'complete', 'Run the restored preset');
+    assert(reset.getClientRects().length && !reset.disabled, 'Reset is available to clear a fresh result');
+    reset.click();
+    assert(input.value === preset && !find('.run-output').textContent && find('[data-undo-reset]:not([hidden])'),
+      'Repeating Reset clears results without restoring or discarding the draft');
+    find('[data-run-device="webgpu"]').click();
+    assert(!find('[data-undo-reset]:not([hidden])'), 'Reset recovery belongs to one device');
+    find('[data-run-device="cpu"]').click();
+    find('[data-undo-reset]:not([hidden])').click();
+    assert(restored() && !find('[data-undo-reset]:not([hidden])'), 'Undo restores only the matching draft and position');
+    reset.click();
+    input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }));
+    assert(restored(), 'Undo shortcut recovers the reset');
+    reset.click();
+    type(input, 'print(1)');
+    assert(!find('[data-undo-reset]:not([hidden])') && input.dispatchEvent(new win.KeyboardEvent('keydown',
+      { key: 'z', metaKey: true, cancelable: true })), 'New input returns undo to the browser');
+  }
+
+  const input = find('textarea');
+  find('[data-run-language="javascript"]').click();
+  const clipboard = win.navigator.clipboard;
+  const write = clipboard.writeText;
+  try {
+    for (const denied of [false, true]) {
+      const y = input.getBoundingClientRect().top;
+      clipboard.writeText = async () => { if (denied) throw Error('test denial'); };
+      find('[data-copy-editor]').click();
+      await until(() => !find('[data-editor-feedback]').hidden, 'Copy announcement');
+      await tick();
+      assert(input.getBoundingClientRect().top === y, 'Clipboard feedback leaves the code in place');
+      type(input, 'console.log(42)');
+    }
+  } finally { clipboard.writeText = write; }
+
+  for (const [state, program, target] of [
+    ['complete', 'console.log(42)', '.run-console'],
+    ['error', 'throw Error("long program")', '[data-run-failure]'],
+    ['loading', 'await new Promise(() => {});', null],
+  ]) {
+    type(input, '// comment\n'.repeat(80) + program);
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollIntoView({ block: 'end' });
+    await tick();
+    input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+    await until(() => find('[data-runner]').dataset.state === state, 'Long program ' + state);
+    await tick();
+    const action = find('[data-editor-action]');
+    const visible = node => node.getBoundingClientRect().top >= find('header').getBoundingClientRect().bottom
+      && node.getBoundingClientRect().bottom <= win.innerHeight + 1;
+    assert(frame.contentDocument.activeElement === input && input.selectionStart === input.value.length
+      && action && visible(action) && action.getBoundingClientRect().height >= 44 && visible(find('[data-jump-run]')),
+      'The editor keeps focus and offers controls near the last line during ' + state);
+    action.click();
+    await tick();
+    if (target) {
+      assert(frame.contentDocument.activeElement === find(target) && visible(find(target)), 'Reach the ' + state + ' result from the last line');
+    } else {
+      assert(find('[data-runner]').dataset.state === 'stopped' && visible(action), 'Stop directly from the last line');
+    }
+  }
+  find('.edit-jump').click();
+  await until(() => win.location.hash === '#playground-code', 'Editor fragment');
+  find('.original-jump').click();
+  await until(() => win.location.hash === '#original-example', 'Explanation fragment');
+  const explanation = find('.expected-output');
+  assert(explanation.open, 'Explanation opens with the link');
+  win.history.back();
+  await until(() => win.location.hash === '#playground-code', 'Back to the editor');
+  explanation.open = false;
+  win.history.forward();
+  await until(() => explanation.open, 'Forward reopens the explanation');
+  await visit('/playground/?example=matrix-products&language=javascript&device=cpu#original-example');
+  assert(find('.expected-output').open && find('[data-example="matrix-products"]').ariaPressed === 'true',
+    'Opening the fragment directly reveals the requested example');
+  for (const width of [320, 390]) {
+    frame.style.width = width + 'px';
+    await tick();
+    const matrices = find('[data-example-diagram="matrix-products"] .matrix-terms');
+    const [left, right, product] = [...matrices.children].map(term => term.getBoundingClientRect());
+    assert(left.top === right.top && left.right <= right.left && product.top >= Math.max(left.bottom, right.bottom),
+      `matrix inputs stay together above their product at ${width}px`);
+    assert(matrices.getBoundingClientRect().height <= 320 && [...matrices.querySelectorAll('button')].every(cell =>
+      cell.getBoundingClientRect().height >= 44 && cell.getBoundingClientRect().width >= 44),
+      `matrix tracing fits compactly without shrinking result targets at ${width}px`);
+  }
+
+  for (const [width, height] of [[320, 480], [640, 320]]) {
+    frame.style.width = width + 'px';
+    frame.style.height = height + 'px';
+    await visit('/playground/?language=javascript');
+    const code = find('textarea');
+    type(code, '// note\n'.repeat(80) + 'console.log(42)');
+    find('[data-example-chooser]').open = true;
+    await tick();
+    assert(find('.run-actions').getBoundingClientRect().top > height, 'The open picker puts Run below the screen');
+    code.focus({ preventScroll: true });
+    code.scrollIntoView({ block: 'end' });
+    code.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, cancelable: true }));
+    await until(() => find('[data-runner]').dataset.state === 'complete', 'Run after jumping past the toolbar');
+    await tick();
+    const bounds = find('[data-editor-action]').getBoundingClientRect();
+    assert(bounds.height >= 44 && bounds.top >= find('header').getBoundingClientRect().bottom && bounds.bottom <= height,
+      'A direct jump past the entire toolbar still reveals the result action at ' + width);
+  }
+  frame.style.width = '390px';
+  frame.style.height = '844px';
+  await visit('/docs/');
+  const dialog = find('site-search dialog');
+  const trigger = find('.site-menu-toggle');
+  const scope = find('[data-search-scope]');
+  const shortcut = repeat => win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, repeat, cancelable: true }));
+  trigger.click();
+  trigger.popoverTargetElement.querySelector('a').focus();
+  shortcut(false);
+  scope.focus();
+  shortcut(true);
+  assert(dialog.open, 'Holding the shortcut does not close search');
+  await until(() => find('site-search input'), 'First search load');
+  assert(frame.contentDocument.activeElement === scope, 'Search initialization respects the focused scope');
+  shortcut(false);
+  await tick();
+  assert(!dialog.open && frame.contentDocument.activeElement === trigger, 'Closing search returns focus to the visible menu trigger');
+  frame.style.height = size;
+}
+
 async function checkInteractive() {
+  await checkInitialChooser();
   frame.src = '/playground/';
   assert((await fetch('/blog/')).ok, 'the static website provides the Markdown blog index');
   await until(() => frame.contentDocument?.querySelector("[data-run]")?.disabled === false, "playground ready");
+  const explanation = frame.contentDocument.querySelector('.expected-output');
+  const cardStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.example-picker button'));
+  const controlStyle = frame.contentWindow.getComputedStyle(frame.contentDocument.querySelector('.code-tabs button'));
+  assert(cardStyle.fontSize === controlStyle.fontSize && cardStyle.fontWeight === '550', 'The example picker retains the interface type size and emphasis');
+  const explore = frame.contentDocument.querySelector('[data-explore-example]');
+  assert(!explore.disabled && !frame.contentDocument.querySelector('[data-calculation]:disabled'), 'Explanation controls are enabled after startup');
+  explore.click();
+  assert(explanation.open && frame.contentDocument.activeElement === explanation.querySelector('summary'), 'The output shortcut opens and focuses the original example without running it');
+  assert(!frame.contentDocument.querySelector('.run-output').textContent, 'Exploring leaves the console empty');
+  explanation.open = false;
+  frame.contentWindow.scrollTo(0, 0);
+  await checkLogoDimensions(frame.contentDocument);
   await checkThemeAppearance(frame);
   await checkCompactExampleChooser(frame);
   await checkBusyChooserFocus(frame);
@@ -846,6 +1807,8 @@ async function checkInteractive() {
   const run = page.querySelector("[data-run]");
   const output = page.querySelector(".run-output");
   const status = page.querySelector(".run-status");
+  assert(!status.textContent && !page.querySelector('[data-run-summary]').getClientRects().length,
+    'idle Playground leaves the prompt in the console without extra status or empty metrics');
   assert(page.querySelector('[data-resource-time]').textContent === 'Not started' && page.querySelector('[data-resource-memory]').textContent === 'No run yet', 'before execution the UI distinguishes an unrun program from an unavailable measurement');
   const examples = await (await fetch("/__examples.json")).json();
   const expectedSupport = await (await fetch('/__release-support.json')).json();
@@ -867,12 +1830,95 @@ async function checkInteractive() {
     const originalDiagrams = [...page.querySelectorAll('[data-example-diagram]:not([hidden])')];
     assert(originalDiagrams.length === 1 && originalDiagrams[0].dataset.exampleDiagram === example.id, 'selection exposes only its original-example diagram');
     assert(originalDiagrams[0].querySelector('.diagram-formula').textContent === example.diagram.formula, 'explanation follows the selected original example');
+    const diagram = originalDiagrams[0];
+    const cells = diagram.querySelectorAll('button[data-calculation]');
+    const matrix = example.id === 'matrix-products';
+    assert(cells.length === (matrix || example.id === 'functional-gradients' ? 4 : 2), 'Each result can be explored separately');
+    for (const cell of cells) {
+      cell.click();
+      assert(diagram.querySelectorAll('[aria-pressed=true]').length === 1 && cell.ariaPressed === 'true', 'Only the chosen result is selected');
+      assert(diagram.querySelector('[role=status]').textContent === cell.dataset.calculation, 'The arithmetic follows the selected result');
+      const inputs = [...diagram.querySelectorAll('dd')].slice(0, 2).map(term =>
+        [...term.querySelectorAll('[data-highlight]')].map(node => Number(node.textContent)));
+      const [a, b] = example.diagram.terms.map(term => term.value);
+      const index = [...cells].indexOf(cell);
+      const col = index % 2;
+      if (example.id === 'first-gradient') {
+        const squares = diagram.querySelectorAll('dd')[1];
+        const related = squares.querySelectorAll('[data-related]');
+        assert(related.length === 1 && Number(related[0].textContent) === a[0][col] ** 2,
+          'the square follows the selected input without being presented as a gradient operand');
+      }
+      const expected = matrix ? [a[Math.floor(index / 2)], b.map(row => row[col])]
+        : [[a[0][col]], [b[0][col]]];
+      if (example.id === 'weighted-sum') expected[0] = [];
+      if (example.id === 'first-gradient' || (example.id === 'functional-gradients' && index >= 2)) expected[1] = [];
+      assert(JSON.stringify(inputs) === JSON.stringify(expected), 'Only the operands used for this result are highlighted');
+      const steps = diagram.querySelectorAll('.calculation-steps button');
+      const readout = diagram.querySelector('[role=status]');
+      const before = output.textContent;
+      assert(steps.length === 3 && !steps[0].parentNode.hidden && steps[2].getAttribute('aria-current') === 'step',
+        'Each result opens on the final calculation');
+      steps[0].click();
+      assert(readout.textContent === cell.dataset.start && steps[0].getAttribute('aria-current') === 'step', 'trace begins with the chosen operands');
+      if (example.id === 'functional-gradients' || example.id === 'weighted-sum') {
+        assert(diagram.querySelectorAll('[data-highlight]').length === 2, 'the forward pair includes both inputs');
+      }
+      steps[1].click();
+      if (example.id === 'weighted-sum') assert(diagram.querySelectorAll('[data-highlight]').length === 4, 'both products feed the sum');
+      const middle = matrix ? a[Math.floor(index / 2)].map((n, k) => n * b[k][col]).join(' + ')
+        : example.id === 'first-gradient' ? ['(-1)² = 1', '2² = 4'][col]
+        : example.id === 'weighted-sum' ? '3 + 8 = 11' : index < 2 ? 'dx = y + 2 × x' : 'dy = x';
+      assert(readout.textContent === middle && steps[1].getAttribute('aria-current') === 'step', 'intermediate arithmetic follows this result');
+      steps[2].click();
+      assert(readout.textContent === cell.dataset.calculation && diagram.querySelectorAll('[aria-current=step]').length === 1 &&
+        output.textContent === before && code.value === example[language].code, 'tracing leaves real output and code unchanged');
+    }
+    if (matrix) {
+      assert(diagram.querySelector('[role=status]').textContent === '4 × 8 + 5 × 10 + 6 × 12 = 154', 'The last cell uses the second row and column');
+      assert([...diagram.querySelectorAll('[data-highlight]')].map(node => node.textContent).join() === '4,5,6,8,10,12', 'Matrix highlights match the arithmetic');
+    }
     const paint = page.querySelector('[data-syntax-layer]');
     assert(paint?.textContent === code.value, 'syntax colors preserve the complete editable source');
     assert(paint.querySelectorAll('.token').length > 0, `syntax colors are available for ${language}`);
     assert(new Set([...paint.querySelectorAll('.token')].map((span) => frame.contentWindow.getComputedStyle(span).color)).size > 1, `tokens have distinct syntax colors for ${language}`);
     const actual = await execute();
     assert(actual === example[language].expected, `${example.id}/${language}: ${actual}`);
+    if (matrix) {
+      const rows = [...page.querySelectorAll('[data-matrix-row]')];
+      assert(rows.length === 7 && rows.every(row => row.getClientRects().length === 1), 'product, dA and dB keep their row boundaries');
+      assert(page.querySelectorAll('[data-product]').length === cells.length, 'only product values link to the matrix trace');
+      const matrixValues = rows.map(row => [...row.children].map(value => Number(value.textContent)));
+      assert(JSON.stringify(matrixValues) === JSON.stringify([[58, 64], [139, 154], [23, 29, 35], [53, 67, 81], [13, 18], [17, 24], [21, 30]]),
+        'both languages group product and input gradients by the printed operand shapes');
+      for (const [index, cell] of [...cells].entries()) {
+        page.querySelectorAll('[data-product]')[index].click();
+        assert(cell.ariaPressed === 'true' && diagram.closest('details').open && output.textContent.trim() === actual,
+          'selecting an output value opens its original dot product without rewriting the console');
+      }
+      diagram.closest('details').open = false;
+      const toggle = page.querySelector('[data-raw-output]');
+      const previousWidth = frame.style.width;
+      await sizePlayground(320, 'compact');
+      const consoleArea = page.querySelector('.run-console');
+      assert(consoleArea.scrollHeight <= consoleArea.clientHeight + 1 && consoleArea.scrollWidth <= consoleArea.clientWidth + 1,
+        'the matrix layout keeps all rows and actions visible on small screens');
+      frame.style.width = previousWidth;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      toggle.click();
+      assert(!output.hidden && output.textContent.trim() === actual && page.querySelector('.matrix-view').hidden,
+        'the literal output is available in both languages');
+      toggle.click();
+      assert(output.hidden && !page.querySelector('.matrix-view').hidden, 'the matrix layout can be restored');
+      const source = code.value;
+      code.value += '\n';
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(!page.querySelector('[data-product]:enabled'), 'edited code disables links to the original product');
+      code.value = source;
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(page.querySelector('[data-product]:enabled'), 'returning to the executed program restores the trace');
+    }
+    assert(!page.querySelector('[data-explore-example]').getClientRects().length, 'The illustration shortcut leaves completed results clear');
     const summary = page.querySelector('[data-run-summary]');
     const measurements = summary.textContent;
     const disclosure = summary.querySelector('details');
@@ -901,9 +1947,16 @@ async function checkInteractive() {
   page.querySelector('[data-run-language="python"]').click();
   assert(await execute(blogExample.python) === '[-2.0, 4.0]', 'the exact Markdown article example executes through the released Python runtime');
   results.push({ name: 'introduction article Python example', passed: true });
-  for (const width of [320, 390, 1280]) {
+  for (const width of responsiveWidths) {
     frame.style.width = `${width}px`;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    checkResourceStrip(page, `completed Playground at ${width}px`);
+    checkResultPlacement(page, `completed Playground at ${width}px`);
+    if (width === 320 || width === 1280) {
+      const restoreSpacing = increaseTextSpacing(page.querySelector('[data-run-summary]'));
+      checkResourceStrip(page, `completed Playground at ${width}px with increased text spacing`);
+      restoreSpacing();
+    }
     const rows = [...page.querySelectorAll('.resource-details dl > div')].filter(row => !row.hidden);
     const valueLeft = rows[0].querySelector('dd').getBoundingClientRect().left;
     for (const row of rows) {
@@ -919,7 +1972,24 @@ async function checkInteractive() {
   const paint = page.querySelector('[data-syntax-layer]');
   for (const language of ['javascript', 'python']) {
     page.querySelector(`[data-run-language="${language}"]`).click();
-    for (const source of ['\t"<img src=x onerror=alert(1)> café 😀"\n\n', '"unfinished', '# comment\n\t\n']) {
+    const edit = text => {
+      code.value = text;
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(paint.textContent === text, 'the colored source follows insertions and deletions');
+    };
+    const source = 'x = 1\ny = 2\nz = 3';
+    edit(source);
+    const first = paint.firstChild, last = paint.lastChild;
+    edit(source.replace('2', '43'));
+    assert(first === paint.firstChild && last === paint.lastChild, 'a local edit retains unchanged leading and trailing tokens');
+    const delimiter = language === 'python' ? '"""' : '`';
+    const quoted = source.replace('y', delimiter + 'y') + delimiter;
+    edit(quoted);
+    const highlighted = paint.innerHTML;
+    edit('');
+    edit(quoted);
+    assert(paint.innerHTML === highlighted, 'changing multiline boundaries matches coloring the complete source from scratch');
+    for (const source of ['\t"<img src=x onerror=alert(1)> café 😀"\n\n', '"unfinished', '# comment\n\t\n', '"""' + 'wrap '.repeat(100) + '\nend"""']) {
       code.value = source;
       code.setSelectionRange(1, Math.min(7, source.length));
       const selection = [code.selectionStart, code.selectionEnd];
@@ -927,13 +1997,33 @@ async function checkInteractive() {
       assert(paint.textContent === source, 'coloring preserves incomplete, Unicode, tabbed and trailing-line source');
       assert(!paint.querySelector('img,script,b'), 'source is painted as text, never interpreted as HTML');
       assert(code.selectionStart === selection[0] && code.selectionEnd === selection[1], 'coloring preserves the native selection');
+      const numbers = [...paint.querySelectorAll('.line-number')];
+      assert(numbers.length === source.split('\n').length, 'one number per logical source line including empty and trailing lines');
+      assert(numbers.every((node, i) => node.dataset.line === String(i + 1)), 'source numbering restarts at one on each edit');
+      if (source.includes('wrap ')) {
+        const height = parseFloat(frame.contentWindow.getComputedStyle(code).lineHeight);
+        assert(numbers[1].offsetTop - numbers[0].offsetTop > height * 2, 'a multiline token places the next number after all soft wraps');
+        assert(code.scrollHeight <= code.clientHeight, 'Playground still grows to fit all wrapped source lines');
+      }
     }
   }
+  const editor = code.closest('.syntax-editor');
+  code.value = '# ' + 'wrap '.repeat(100);
+  code.dispatchEvent(new Event('input', { bubbles: true }));
+  const originalHeight = code.clientHeight;
+  editor.style.width = '12rem';
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(code.clientHeight > originalHeight && code.clientHeight >= code.scrollHeight && paint.clientHeight === code.clientHeight,
+    'Playground fits wrapped source and its colors when the panel narrows without a window resize');
+  editor.style.removeProperty('width');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  assert(code.clientHeight === originalHeight, 'Playground reclaims the extra lines when the panel widens');
   const tokenizer = frame.contentWindow.Prism.tokenize;
   try {
     frame.contentWindow.Prism.tokenize = () => { throw new Error('expected coloring failure'); };
     code.dispatchEvent(new Event('input', { bubbles: true }));
     assert(!page.querySelector('[data-syntax-notice]').hidden, 'color failure is visible');
+    assert(!paint.querySelector('.line-number'), 'failed coloring clears the old numbers');
     assert(frame.contentWindow.getComputedStyle(code).color !== 'rgba(0, 0, 0, 0)', 'native source remains visible without syntax colors');
     assert(await execute('print("coloring is optional")') === 'coloring is optional', 'a coloring failure does not disable execution');
   } finally { frame.contentWindow.Prism.tokenize = tokenizer; }
@@ -969,7 +2059,7 @@ async function checkInteractive() {
   results.push({ name: "editing, errors, partial text, fresh globals, private channel, Stop, recovery, restore", passed: true });
   await checkPresentation(page, execute, examples);
   results.push({name:"provenance, bounded console, readable errors and selection URL",passed:true});
-  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/"]) {
+  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/", "/docs/architecture/webassembly-cpu-backend/"]) {
     frame.src = path;
     await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === "complete" && frame.contentDocument.querySelector("h1"), `page ${path}`);
     await frame.contentDocument.fonts.ready;
@@ -995,6 +2085,13 @@ async function checkInteractive() {
       const doc = frame.contentDocument;
       assert(doc.querySelector('.current-release h2').textContent.trim() === 'v' + expectedSupport.version,
         'Versions identifies the runtime selected for this build');
+      assert(!doc.querySelector('.release-timeline') && doc.querySelector('.current-release nav a[href="/docs/' + expectedSupport.version + '/"]'),
+        'documentation editions are available next to the selected runtime without a version graph');
+      const history = doc.querySelector('.version-history');
+      assert(history.querySelectorAll('details .release-history-entry').length > 1, 'patch releases share one expandable family');
+      for (const preview of doc.querySelectorAll('.current-release [data-preview]')) {
+        assert(!history.querySelector('a[href$="/tag/v' + preview.dataset.preview + '"]'), 'an unpublished edition has no release link');
+      }
       assert(doc.querySelector('main a[href="https://github.com/isaacperez/tabgrad/releases/tag/v0.2.0"]'), 'release history includes the published 0.2.0');
       assert(doc.querySelector('.current-release a.button').getAttribute('href') === '/start/', 'the release integration action offers both JavaScript and Python');
       const cpu = doc.querySelector('.compatibility-grid article');
@@ -1035,13 +2132,20 @@ async function checkInteractive() {
         assert(doc.querySelector('main a[href="/docs/0.8.0/compatibility/"]'), '0.8.0 links its own operation compatibility page');
       }
     }
-    if (['/', '/start/', '/docs/', '/playground/', '/versions/', '/about/', '/contact/'].includes(path)) {
+    if (['/', '/start/', '/docs/', '/playground/', '/versions/', '/about/', '/contact/', '/404.html'].includes(path)) {
       assert(frame.contentDocument.querySelector('[data-illustration], .integration-map'), `primary and project pages include contextual original artwork: ${path}`);
     }
     for (const drawing of frame.contentDocument.querySelectorAll('[data-illustration]')) {
       assert(drawing.getAttribute('aria-hidden') === 'true' && drawing.querySelector('svg'), 'contextual illustration does not duplicate surrounding accessible text');
     }
     if (path === '/playground/') frame.contentDocument.querySelector('.expected-output').open = true;
+    if (path === '/start/') {
+      const folder = frame.contentDocument.querySelector('[data-illustration="project-files"] .art-shadow:last-of-type');
+      for (const name of folder.querySelectorAll('text')) {
+        const bounds = name.getBoundingClientRect();
+        assert(bounds.right < folder.querySelector('rect').getBoundingClientRect().right, 'File names fit inside the illustrated folder');
+      }
+    }
     const footerLinks = [...frame.contentDocument.querySelectorAll('.tabgrad-footer a')];
     checkSharedTextLinks(frame.contentDocument, path);
     assert(frame.contentDocument.querySelector('.tabgrad-navigation a[href="/blog/"]') && footerLinks.some(link => link.getAttribute('href') === '/blog/'), 'Blog is discoverable from the shared header and footer');
@@ -1065,6 +2169,11 @@ async function checkInteractive() {
       assert(sponsorship, 'team support leads to the contextual Contact sponsorship section');
     }
     if (path === '/404.html') {
+      const recovery = frame.contentDocument.querySelector('[data-recovery-search]');
+      recovery.click();
+      await until(() => frame.contentDocument.querySelector('site-search dialog[open] input'), '404 opens the shared search');
+      frame.contentDocument.querySelector('site-search [data-close-modal]').click();
+      assert(frame.contentDocument.activeElement === recovery, 'Search returns focus to its 404 trigger');
       assert(frame.contentDocument.querySelector('main a.button[href="/"]'), 'the missing-page view offers a direct recovery to Home');
       assert(frame.contentDocument.querySelector('main a[href="/docs/"]'), 'the missing-page view offers a documentation recovery');
     }
@@ -1072,6 +2181,7 @@ async function checkInteractive() {
     assert(github?.href === 'https://github.com/isaacperez/tabgrad' && github.getAttribute('aria-label') && github.querySelector('svg[aria-hidden="true"]'), 'GitHub icon has the real destination and an accessible link name');
     assert(footerLinks.some((link) => link.href === 'https://www.npmjs.com/package/@tabgrad/tabgrad' && link.querySelector('svg')), 'footer exposes the package with its icon');
     if (path === '/contact/') {
+      assert(frame.contentDocument.querySelector('main a[href="#bugs"]') && frame.contentDocument.querySelector('#bugs a[href$="/security/policy"]'), 'The bug shortcut includes private reporting guidance');
       const contact = frame.contentDocument.querySelector('main a.button');
       assert(contact?.href === 'https://www.linkedin.com/in/isaperbor/' && contact.textContent.includes('Find me on LinkedIn') && contact.querySelector('svg'), 'contact opens the owner-provided LinkedIn profile with a named icon link');
       assert(frame.contentDocument.querySelector('main .page-intro a[href="https://x.com/isaperbor"]')?.textContent.includes('Find me on X'), 'contact keeps X available beside LinkedIn without promising direct messages');
@@ -1084,6 +2194,12 @@ async function checkInteractive() {
     }
     if (path.startsWith('/blog/')) {
       const doc = frame.contentDocument;
+      const cover = doc.querySelector('[data-illustration="browser"]');
+      const plot = cover.querySelector('[data-curve]');
+      assert(plot?.hasAttribute('data-contours') && plot.getBoundingClientRect().left > cover.querySelector('.art-code').getBoundingClientRect().right,
+        'the loss contours clear the full calculation panel');
+      assert(cover.textContent.includes('Loss') && cover.textContent.includes('5') && cover.textContent.includes('Gradient')
+        && cover.textContent.includes('[−2, 4]'), 'the drawing distinguishes the scalar loss from its gradient');
       assert(!doc.querySelector('[data-runner], iframe'), 'reading the blog does not create an execution environment');
       const meta = path === '/blog/' ? doc.querySelector('.post-card[href="/blog/introducing-tabgrad/"] .post-meta') : doc.querySelector('.post-meta');
       assert(meta?.textContent.includes('Isaac Pérez') && meta.querySelector('time[datetime="2026-11-11"]')?.textContent === 'November 11, 2026', 'the introduction carries its real author and calendar date');
@@ -1096,7 +2212,12 @@ async function checkInteractive() {
         assert(JSON.stringify(ordered) === JSON.stringify([...ordered].sort((a, b) => b.date.localeCompare(a.date) || a.route.localeCompare(b.route))), 'articles are newest first with a deterministic tie order');
       } else {
         assert(doc.querySelectorAll('h1').length === 1 && doc.querySelector('.blog-article h1').textContent === blogExample.title, 'listing and shared article template use the same Markdown title');
+        assert(doc.querySelector('.post-cover [data-illustration="browser"] svg'), 'the introduction shows its own illustrated cover');
         assert(doc.querySelector('.post-body a[href="/playground/?example=first-gradient&language=python&device=cpu"]'), 'the article leads to its executable CPU example');
+        const prediction = doc.querySelector('.post-experiment');
+        prediction.querySelector('summary').click();
+        assert(prediction.open && prediction.textContent.includes('−2'), 'the reader can reveal the sign experiment before running any code');
+        prediction.open = false;
         const copied = [...doc.querySelectorAll('[data-code]')].map(button => button.getAttribute('data-code').replaceAll('\x7f', '\n'));
         assert(copied.includes(blogExample.python), 'the article displays and copies its complete original Python code');
         assert(doc.querySelector('.post-body').textContent.includes('Loading pretrained models and fine-tuning are not supported'), 'future model loading is distinguished from current support');
@@ -1108,14 +2229,20 @@ async function checkInteractive() {
       const input = document.querySelector('textarea');
       const cases = [...document.querySelectorAll('.use-cases .example-gallery > a')];
       assert(cases.length === 3 && cases.every(article => article.querySelector('h3') && article.querySelector('p') && article.getAttribute('href')), 'Home connects three current uses to actual examples or integration');
+      const artwork = cases.map(card => card.querySelector('[data-illustration]').dataset.illustration);
+      assert(artwork.join(',') === 'language-files,website-integration,shared-example', 'Home illustrates writing, embedding and sharing code in reading order');
       const hero = document.querySelector('.hero-copy');
-      assert(hero.querySelector('h1').innerText === 'PyTorch code in your browser.\nNothing to install.' && hero.querySelector('.hero-description').textContent === 'Run Python or JavaScript on CPU or GPU, directly in the browser. No computation server required.', 'Home presents the accepted browser and no-install promise');
+      assert(hero.querySelector('h1').innerText === 'PyTorch code\nin your browser.' && hero.querySelector('.hero-description').textContent === 'Run Python or JavaScript on your device with CPU or WebGPU. Nothing to install.', 'Home presents the accepted browser and no-install promise');
+      assert(document.querySelectorAll('.hero-features li svg').length === 3 && document.querySelector('.hero-mesh[aria-hidden="true"]'), 'Home illustrates the three capabilities and keeps the mesh decorative');
+      assert(!document.querySelector('.next-section svg'),
+        'the surface is confined to the opening, clear of the closing links and copy');
       assert(document.querySelector('.build-next .button.primary').getAttribute('href') === '/start/', 'the closing integration action opens the shared JavaScript/Python choice');
       const scope = hero.querySelector('.hero-scope');
       assert(scope.children.length === 1 && scope.textContent === scope.querySelector('a[href="/versions/"]').textContent && !hero.querySelector('.project-facts'), 'hero keeps one compact compatibility link without a source/license block');
-      assert(scope.closest('.hero-summary')?.querySelector('.hero-description') && scope.textContent === 'See supported PyTorch features', 'compatibility is secondary introduction text rather than another arrow action');
+      const version = document.querySelector('[data-runner]').dataset.runtimeVersion;
+      assert(scope.textContent.trim() === `v${version} PyTorch compatibility`, 'secondary compatibility link identifies the actual runtime');
       const actions = [...hero.querySelectorAll('.hero-actions > a')];
-      assert(actions.length === 2 && actions[0].getAttribute('href') === '/playground/' && actions[1].getAttribute('href') === '/start/' && actions[1].textContent === 'Get started →', 'the two opening actions distinguish trial from integration with consistent names');
+      assert(actions.length === 2 && actions[0].matches('.primary[href="/playground/"]') && actions[1].matches('.secondary[href="/start/"]') && actions[1].textContent.trim() === 'Get started', 'the two opening actions distinguish trial from integration with consistent names');
       assert(cases[0].getAttribute('href') === '/docs/' && !cases[0].textContent.includes('Open playground'), 'the first use introduces the documentation rather than repeating the opening playground action');
       assert(footerLinks.some(link => link.href === 'https://github.com/isaacperez/tabgrad'), 'project source remains reachable from footer navigation');
       const questions = [...document.querySelectorAll('.question-list > details')];
@@ -1124,6 +2251,8 @@ async function checkInteractive() {
         assert(!question.open && question.querySelector('summary') && question.querySelector('p a[href]'), 'each FAQ starts closed with an answer linked to the current detail');
         question.querySelector('summary').click();
         assert(question.open && question.querySelector('p').getBoundingClientRect().height > 0, 'the native FAQ exposes its readable answer');
+        assert(question.getBoundingClientRect().bottom - question.lastElementChild.getBoundingClientRect().bottom >= 16,
+          'the last line of the answer clears the next separator');
         question.querySelector('summary').click();
         assert(!question.open, 'the native FAQ closes again');
       }
@@ -1131,6 +2260,7 @@ async function checkInteractive() {
       assert(document.querySelectorAll('[data-run-summary]').length === 1 && originalContext.textContent.toLowerCase().includes('original example'), 'Home labels the original calculation and keeps one complete real summary');
       assert(originalContext.textContent.includes(examples[0].description.replaceAll('`', '')), 'Home explains the original calculation and gradient with the complete shared catalogue description');
       assert(document.querySelector('.run-output').textContent === '', 'Home never presents expected output as an executed result');
+      await checkCompactDrafts(frame);
       const compactStates = await checkCompactRunStates(frame, examples[0].javascript.code);
       for (const language of ['python', 'javascript']) {
         document.querySelector(`[data-run-language="${language}"]`).click();
@@ -1139,6 +2269,70 @@ async function checkInteractive() {
         document.querySelector('[data-run]').click();
         await until(() => !document.querySelector('[data-run]').disabled, `Home ${language} completion`);
         assert(document.querySelector('[data-runner]').dataset.state === 'complete' && document.querySelector('.run-output').textContent.trim() === examples[0][language].expected, 'the compact demo executes the real programme in each language');
+        const plot = document.querySelector('[data-gradient-plot]');
+        const details = plot.closest('details');
+        assert(!plot.hidden && !details.open, 'the plot becomes available without moving the editor');
+        const previousWidth = frame.style.width;
+        frame.style.width = '320px';
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const summary = details.querySelector('summary');
+        // The disclosure marker can use a different font baseline on each OS.
+        for (const font of ['', '"Courier New", monospace']) {
+          summary.style.setProperty('--tg-font-mono', font);
+          const label = summary.getBoundingClientRect();
+          const playground = document.querySelector('[data-open-playground]').getBoundingClientRect();
+          assert(label.right < playground.left && Math.abs(label.top - playground.top) < 1,
+            `the graph and Playground share a single row at 320px with ${font || 'system monospace'}: ${label.top}, ${playground.top}`);
+        }
+        summary.style.removeProperty('--tg-font-mono');
+        details.open = true;
+        const [left, right] = plot.querySelectorAll('.gradient-options label');
+        for (const field of ['span', 'strong']) {
+          const first = left.querySelector(field).getBoundingClientRect();
+          const second = right.querySelector(field).getBoundingClientRect();
+          assert(Math.abs(first.top - second.top) < 1, 'both inputs and their slopes align on narrow screens');
+        }
+        frame.style.width = previousWidth;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        assert(!details.querySelector('.resource-details').open && !details.querySelector('.resource-strip').checkVisibility(),
+          'technical readings stay folded while exploring the graph');
+        const marked = selector => [...document.querySelectorAll(selector)].filter(element =>
+          frame.contentWindow.getComputedStyle(element).boxShadow !== 'none');
+        const choices = plot.querySelectorAll('input[type=radio]');
+        details.open = false;
+        document.querySelectorAll('.run-output button')[1].click();
+        assert(details.open && choices[1].checked, 'choosing a printed derivative opens its slope');
+        assert(choices.length === 2 && plot.getBoundingClientRect().height > 0, 'both slopes are available in Details');
+        for (const [index, choice] of [...choices].entries()) {
+          plot.querySelector(`.gradient-chart label[for="${choice.id}"]`).click();
+          const point = plot.querySelectorAll('[data-tangent]')[index];
+          assert(choice.checked && choice.value === String([-2, 4][index]) && frame.contentWindow.getComputedStyle(point).visibility === 'visible',
+            'the selected gradient identifies its tangent');
+          const tangents = [...plot.querySelectorAll('[data-tangent]')];
+          assert(tangents.filter(item => frame.contentWindow.getComputedStyle(item).visibility === 'visible').length === 1,
+            'choosing a point hides the previous tangent');
+          const from = point.getPointAtLength(0), to = point.getPointAtLength(point.getTotalLength());
+          assert(Math.abs((from.y - to.y) * 54 / ((to.x - from.x) * 21) - Number(choice.value)) < .001,
+            'the tangent slope agrees with the selected derivative in graph units');
+          assert(document.querySelector('.run-output').textContent.trim() === examples[0][language].expected,
+            'inspecting a slope preserves actual console output');
+          const values = marked('.run-output > span');
+          const inputs = marked('.syntax-layer > :is(.operator, .number)');
+          assert(values.length === 1 && Number(values[0].textContent) === Number(choice.value),
+            'the selected slope marks only its actual console value');
+          assert(Number(inputs.map(token => token.textContent).join('')) === Number(choice.value) / 2,
+            'the selection marks the input literal including its sign');
+        }
+        details.open = false;
+        assert(!marked('.run-output > span, .syntax-layer > .number').length, 'closing the plot clears both highlights');
+        details.open = true;
+        input.value += '\n';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(plot.hidden && !marked('.run-output > span').length, 'an edited draft cannot inherit the last run’s graph or highlights');
+        input.value = examples[0][language].code;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(!plot.hidden && marked('.run-output > span').length === 1, 'restoring the source of the last successful run restores its graph and selection');
+        details.open = false;
         assert(!['No run yet', 'Unavailable', ''].includes(document.querySelector('[data-resource-memory]').textContent) && Number(document.querySelector('[data-resource-cpu-kernels]').textContent) > 0, 'Home retains real CPU memory and kernel observations in both languages');
         document.querySelector('.resource-details').open = true;
         checkResourceStrip(document, `completed compact ${language}`);
@@ -1159,7 +2353,12 @@ async function checkInteractive() {
         theme.value = selection;
         theme.dispatchEvent(new Event('change', { bubbles: true }));
         await until(() => document.documentElement.dataset.theme === selection, 'diagnostic theme');
+        const secondary = frame.contentWindow.getComputedStyle(document.querySelector('.hero-actions .secondary'));
+        assert(contrastRatio(secondary.borderTopColor, secondary.backgroundColor) >= 3,
+          `secondary actions have a distinct boundary in ${selection}`);
         const background = frame.contentWindow.getComputedStyle(document.querySelector('.run-output')).backgroundColor;
+        assert(background === frame.contentWindow.getComputedStyle(document.querySelector('.runner-result')).backgroundColor,
+          'errors outside the output pre share the tested console background');
         for (const selector of ['.output-warning', '.output-error']) {
           const message = document.querySelector(selector);
           assert(message && message.textContent.includes('visible'), 'home retains diagnostic text');
@@ -1173,11 +2372,36 @@ async function checkInteractive() {
       document.querySelector('[data-run-language="python"]').click();
       results.push({ name: 'Home warnings and errors retain text, failure state and contrast in both themes', passed: true, compactStates });
     }
-    for (const width of [320, 390, 768, 799, 800, 801, 1119, 1120, 1121, 1280]) {
+    for (const width of responsiveWidths) {
       frame.style.width = `${width}px`;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `horizontal page overflow: ${path} at ${width}px`);
+      if (path === '/blog/introducing-tabgrad/') {
+        const [left, right] = document.querySelectorAll('.gradient-example > span');
+        assert(left.getBoundingClientRect().top === right.getBoundingClientRect().top, 'Both gradient pairs share a row');
+      }
+      if (path === '/playground/' && width === 390) {
+        const editor = document.querySelector('.run-editor');
+        const firstLine = editor.getBoundingClientRect().top + frame.contentWindow.scrollY
+          + parseFloat(frame.contentWindow.getComputedStyle(editor).lineHeight);
+        assert(firstLine <= 844, 'The first editable line fits on the initial mobile screen');
+      }
+      if (path === '/contact/' || path === '/docs/') {
+        for (const link of document.querySelectorAll('#work a, .docs-route li a'))
+          assert(link.getBoundingClientRect().height >= 44, 'Standalone actions retain their touch targets');
+      }
+      if (path === '/licenses/' || path === '/blog/introducing-tabgrad/') {
+        for (const link of document.querySelectorAll('main a')) {
+          const text = link.lastChild;
+          if (text?.nodeType !== 3 || !/\S\s+[→↗]$/.test(text.data)) continue;
+          const range = document.createRange();
+          range.setStart(text, text.data.trimEnd().slice(0, -1).trimEnd().length - 1);
+          range.setEnd(text, text.length);
+          const lines = range.getClientRects();
+          assert(lines[0].top === lines[lines.length - 1].top, `The arrow stays with the last word of ${text.data}`);
+        }
+      }
       if (path === '/blog/introducing-tabgrad/') for (const source of document.querySelectorAll('.post-body pre')) {
         assert(source.scrollWidth <= source.clientWidth, `the introductory example is readable without horizontal panning at ${width}px`);
       }
@@ -1185,13 +2409,55 @@ async function checkInteractive() {
       checkUnillustratedIntro(document, `${path} at ${width}px`);
       checkDocumentationTables(document, `${path} at ${width}px`);
       checkDocumentationIntroAction(document, `${path} at ${width}px`);
+      if (path === '/docs/javascript-api/' && width === 390) {
+        const pre = [...document.querySelectorAll('.expressive-code pre')].find(block => block.scrollWidth > block.clientWidth);
+        assert(pre, 'The mobile JavaScript guide includes a long code sample');
+        const sample = pre.closest('.expressive-code');
+        const copy = sample.querySelector('[data-code]').dataset.code;
+        const toggle = sample.querySelector('.wrap-lines');
+        assert(toggle.getBoundingClientRect().bottom <= pre.getBoundingClientRect().top, 'Wrapping is available before reading long lines');
+        toggle.click();
+        assert(pre.scrollWidth <= pre.clientWidth && sample.querySelector('[data-code]').dataset.code === copy, 'Wrapping keeps the complete original copy payload');
+        toggle.click();
+        assert(pre.scrollWidth > pre.clientWidth, 'Original line breaks can be restored');
+      }
       checkDisclosureType(document, `${path} at ${width}px`);
+      checkSpacing(document, `${path} at ${width}px`);
       checkQuestionLayout(document, `${path} at ${width}px`);
+      if (path === '/' && width < 768) {
+        const note = document.querySelector('.runner-note').getBoundingClientRect();
+        const halo = document.querySelector('.hero-mesh [stroke-width="20"]');
+        // A zero-length path can return the SVG origin for its bounding box.
+        // Project its point into CSS pixels to compare the non-scaling radius.
+        const center = halo.getPointAtLength(0).matrixTransform(halo.getScreenCTM());
+        assert(center.y - note.bottom >= 10, `the mesh halo clears the mobile editor note at ${width}px`);
+      }
+      if (path === '/start/') {
+        const labels = document.querySelectorAll('[data-illustration="project-files"] text');
+        assert([...labels].map(name => name.textContent).join(' ') === 'index.html python-worker.js',
+          'the illustrated folder identifies the entry page and the Python worker');
+        for (const name of labels) assert(name.getBoundingClientRect().height >= 12, `folder labels remain legible at ${width}px`);
+      }
+      if (path === '/playground/' && width >= 1120) for (const drawing of document.querySelectorAll('.example-picker .illustration')) {
+        assert(drawing.getBoundingClientRect().width >= 112, `desktop example diagrams retain their symbols at ${width}px`);
+      }
       for (const [image, authoredWidth] of diagramSizes) {
         assert(image.getBoundingClientRect().width >= authoredWidth, `technical diagram labels must not shrink below their authored size: ${path} at ${width}px`);
         const viewport = image.parentElement;
-        assert(viewport.classList.contains('diagram-viewport') && viewport.tabIndex === 0 && viewport.getAttribute('aria-label'), 'wide diagrams have a named keyboard-accessible pan viewport');
+        const wide = Math.ceil(authoredWidth) > viewport.clientWidth;
+        assert(viewport.classList.contains('diagram-viewport') && viewport.tabIndex === (wide ? 0 : -1) && viewport.getAttribute('aria-label'), 'Only wide diagrams have a keyboard pan stop');
         assert(frame.contentWindow.getComputedStyle(viewport).overflowX === 'auto' && viewport.getBoundingClientRect().right <= document.documentElement.clientWidth, 'only the diagram viewport can scroll horizontally');
+        const fit = viewport.parentElement.querySelector('input[type=checkbox]');
+        const hint = viewport.parentElement.querySelector('.diagram-hint');
+        const tall = Number(image.getAttribute('height')) > frame.contentWindow.innerHeight;
+        assert(Boolean(fit.getClientRects().length) === (wide || tall) && Boolean(hint.getClientRects().length) === wide, 'Oversized diagrams offer fitting, only wide ones need a panning hint');
+        assert(!fit.checked, 'Fit is opt-in');
+        if (!wide && !tall) continue;
+        fit.click();
+        assert(viewport.tabIndex === -1 && !hint.getClientRects().length && fit.getClientRects().length, 'Fit removes the pan stop and hint while preserving restore');
+        assert(image.getBoundingClientRect().width <= viewport.clientWidth + 1, 'The whole diagram fits on request');
+        fit.click();
+        assert(image.getBoundingClientRect().width >= authoredWidth, 'Actual size can be restored');
       }
       assert(document.querySelectorAll("h1").length === 1, `one source heading: ${path}`);
       const pageTitle = document.querySelector('.page-intro h1, .docs-overview h1, .hero h1');
@@ -1209,12 +2475,49 @@ async function checkInteractive() {
         if (bounds.width) assert(bounds.height >= 44, `grouped actions share the comfortable control size: ${path} at ${width}px`);
       }
       if (path === '/') {
+        // Check the opening viewport, independently of focus and scroll from the execution cases.
+        frame.contentWindow.scrollTo(0, 0);
         const actions = [...document.querySelectorAll('.hero-actions > a')].map(a => a.getBoundingClientRect());
         const group = frame.contentWindow.getComputedStyle(document.querySelector('.hero-actions'));
-        const stacked = width < 800;
+        const stacked = actions[1].top >= actions[0].bottom;
+        assert(width < 800 || !stacked, 'both opening actions fit in a row from tablet widths');
+        const copy = document.querySelector('.hero-copy').getBoundingClientRect();
+        const panel = document.querySelector('.runner-workspace').getBoundingClientRect();
+        const mesh = document.querySelector('.hero-mesh').getBoundingClientRect();
+        const features = document.querySelector('.hero-features').getBoundingClientRect();
+        assert(frame.contentWindow.getComputedStyle(document.querySelector('.hero-features')).borderBottomWidth === '1px'
+          && frame.contentWindow.getComputedStyle(document.querySelector('.use-cases')).borderTopWidth === '0px',
+          `one rule separates the features from the projects at ${width}px`);
+        const scale = frame.contentWindow.devicePixelRatio;
+        if (width < 768) assert(paintedPixel(scale, actions[0].left) === paintedPixel(scale, panel.left)
+          && paintedPixel(scale, actions[1].right) === paintedPixel(scale, panel.right),
+          `Home actions line up with the editor in a single column at ${width}px`);
+        if (stacked) assert(actions.every(action => paintedPixel(scale, action.width) === paintedPixel(scale, copy.width)),
+          `stacked Home actions span the introduction at ${width}px`);
+        if (width >= 390) {
+          const cpu = document.querySelector('[data-run-device="cpu"]').getBoundingClientRect();
+          const run = document.querySelector('[data-run]').getBoundingClientRect();
+          assert(cpu.bottom > run.top && cpu.top < run.bottom, `Home device and run buttons share a row at ${width}px`);
+        }
+        assert(paintedPixel(scale, mesh.top) <= paintedPixel(scale, copy.top) && paintedPixel(scale, mesh.bottom) >= paintedPixel(scale, panel.bottom)
+          && paintedPixel(scale, mesh.bottom) === paintedPixel(scale, features.top), `the decorative mesh stays in the opening section at ${width}px`);
+        const source = document.querySelector('.run-editor');
+        const sourceTop = source.getBoundingClientRect().top + frame.contentWindow.scrollY;
+        const lineHeight = parseFloat(frame.contentWindow.getComputedStyle(source).lineHeight);
+        const firstLines = sourceTop + 3 * lineHeight;
+        const jump = document.querySelector('[data-jump-run]').getBoundingClientRect();
+        if (width === 320 || width === 390) assert(frame.contentWindow.scrollY === 0 && jump.height >= 44 && jump.top >= 0
+          && jump.bottom <= Math.min(sourceTop, width === 320 ? 640 : 844),
+          `the touch target is above the editor in the first viewport at ${width}px: ${JSON.stringify({ jump, sourceTop, scroll: frame.contentWindow.scrollY })}`);
+        if (width >= 768) assert(jump.height >= 44 && jump.top >= panel.top && jump.bottom <= source.getBoundingClientRect().top,
+          'the two-column opening keeps the same shortcut between the tools and the editor');
+        if (width === 320) assert(sourceTop + 2 * lineHeight <= 640, 'the first two lines of code are visible at 320 × 640');
+        if (width === 390) assert(copy.bottom <= panel.top && firstLines <= 844, 'mobile visitors see editable code below the actions on arrival');
+        if (width >= 768) assert(copy.right <= panel.left && copy.bottom > panel.top && copy.top < panel.bottom,
+          `the introduction and editor share a row on tablets and desktops at ${width}px`);
+        if (width === 1280) assert(copy.right <= panel.left && copy.top >= panel.top && copy.bottom <= panel.bottom && firstLines <= 900, 'desktop visitors see the live example beside the introduction');
         const gap = stacked ? actions[1].top - actions[0].bottom : actions[1].left - actions[0].right;
         const expected = parseFloat(stacked ? group.rowGap : group.columnGap);
-        const scale = frame.contentWindow.devicePixelRatio;
         openingActionGaps.push({ width, stacked, gap, expected, scale });
         assert(paintedPixel(scale, gap) >= paintedPixel(scale, expected), `opening actions retain their ${stacked ? 'row' : 'column'} gap at painted-pixel precision: ${JSON.stringify(openingActionGaps.at(-1))}`);
       }
@@ -1224,12 +2527,16 @@ async function checkInteractive() {
       checkResultPlacement(document, `${path} at ${width}px`);
       for (const tabs of document.querySelectorAll('starlight-tabs')) {
         const controls = [...tabs.querySelectorAll('[role="tab"]')];
+        const activeLink = document.querySelector('.tabgrad-navigation a[aria-current="page"]');
         for (const control of controls) {
           control.click();
+          assert(frame.contentWindow.getComputedStyle(control).color === frame.contentWindow.getComputedStyle(activeLink).color,
+            `the selected file uses the same accent as the current navigation link: ${path} at ${width}px`);
           const panel = document.getElementById(control.hash.slice(1));
           assert(panel && !panel.hidden && panel.querySelector('pre code'), `file tab exposes its copyable source: ${path} at ${width}px`);
           const disclosure = panel.querySelector('.integration-source details');
           if (disclosure) {
+            checkPanelInset(disclosure.closest('.integration-source'), `${control.textContent} at ${width}px`);
             assert(!disclosure.open, 'complete integration source starts collapsed');
             disclosure.querySelector('summary').click();
             assert(disclosure.open && disclosure.querySelector('[data-code]') && disclosure.querySelector('pre').getBoundingClientRect().height > 0, 'each file can reveal its complete copyable code');
@@ -1241,8 +2548,13 @@ async function checkInteractive() {
         }
         controls[0].click();
       }
+      if (path === '/start/') {
+        const files = [...document.querySelectorAll('a[download][href^="/examples/python/"]')].filter(link => link.getClientRects().length);
+        assert(new Set(files.map(link => link.download)).size === 2, 'both Python files can be downloaded without switching tabs');
+      }
       if (path === '/start/') for (const source of document.querySelectorAll('.integration-source')) {
-        const link = source.querySelector('a[download]');
+        const name = source.querySelector('h3 code').textContent;
+        const link = source.closest('.split-section').querySelector('a[download="' + name + '"]');
         assert(link && ['index.html', 'python-worker.js'].includes(link.download) && link.pathname.endsWith('.txt'), 'source downloads use the actual file name without adding executable page routes');
         const download = await fetch(link.href);
         assert(download.ok && download.headers.get('content-type')?.startsWith('text/plain'), 'the file is available as plain text');
@@ -1258,6 +2570,19 @@ async function checkInteractive() {
       if (path === '/playground/') {
         const chooser = document.querySelector('[data-example-chooser]');
         const summary = chooser.querySelector('summary');
+        if (width === 390 || width === 320) {
+          const cpu = document.querySelector('[data-run-device="cpu"]').getBoundingClientRect();
+          const run = document.querySelector('[data-run]').getBoundingClientRect();
+          assert(cpu.bottom > run.top && cpu.top < run.bottom, 'mobile Playground keeps the device and primary action on one row');
+          if (width === 390) {
+            const input = document.querySelector('.run-editor');
+            const style = frame.contentWindow.getComputedStyle(input);
+            const firstLine = input.getBoundingClientRect().top + frame.contentWindow.scrollY
+              + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+            assert(firstLine + 8 * parseFloat(style.lineHeight) <= 844,
+              'the mobile Playground shows at least eight complete lines without scrolling');
+          }
+        }
         const compact = frame.contentWindow.getComputedStyle(summary).display !== 'none';
         if (compact) {
           assert(!chooser.open, `compact example choices start closed at ${width}px`);
@@ -1273,7 +2598,7 @@ async function checkInteractive() {
         assert(action.top >= copy.bottom && action.left === copy.left, `the article reading action follows its copy on the shared left edge at ${width}px`);
         if (art.left >= copy.right) {
           assert(art.top <= action.bottom && art.bottom >= copy.top, `desktop article art accompanies the copy and reading action at ${width}px`);
-        } else assert(art.top >= copy.bottom && action.top >= art.bottom, `stacked article cards place artwork before their closing reading action at ${width}px`);
+        } else assert(art.bottom <= copy.top && action.top >= copy.bottom, `stacked article cards keep the copy and reading action together below the artwork at ${width}px`);
         if (width === 1280) assert(art.left >= copy.right, 'the desktop article keeps its copy and artwork in separate columns');
         if (width === 320 || width === 390) assert(action.top >= art.bottom, 'the mobile article reading action closes the card after its illustration');
       }
@@ -1289,11 +2614,22 @@ async function checkInteractive() {
         }
       }
       if (path === '/' || path === '/playground/') {
-        for (const control of document.querySelectorAll('.device-choice button, .resource-details summary')) {
-          assert(control.getBoundingClientRect().height >= 44, 'device and details controls retain shared touch targets');
+        const details = document.querySelector('.demo-info');
+        if (details && width === 1280) {
+          const link = document.querySelector('[data-open-playground]');
+          const text = document.createRange();
+          text.selectNodeContents(link.lastChild);
+          assert(text.getBoundingClientRect().left > link.querySelector('span').getBoundingClientRect().right,
+            'the full Playground link separates its words');
+        }
+        if (details) details.querySelector('summary').click();
+        for (const control of document.querySelectorAll('.device-choice button')) {
+          assert(control.getBoundingClientRect().height >= 44, 'device controls retain shared touch targets');
         }
         checkResourceStrip(document, `${path} at ${width}px`);
         const input = document.querySelector('.run-editor');
+        assert(input.getAttribute('autocapitalize') === 'off' && input.getAttribute('autocorrect') === 'off',
+          'mobile keyboards should preserve code spelling and case');
         const editor = input.getBoundingClientRect();
         const paint = document.querySelector('[data-syntax-layer]');
         const inputStyle = frame.contentWindow.getComputedStyle(input);
@@ -1316,8 +2652,21 @@ async function checkInteractive() {
           assert([...context.querySelectorAll('[data-context-language][hidden]')].every(note => note.getClientRects().length === 0), 'the other language caption remains hidden');
           assert(frame.contentWindow.getComputedStyle(active.querySelector('code')).fontFamily === inputStyle.fontFamily, 'inline code uses the shared monospace family');
         }
+        if (details) details.querySelector('summary').click();
       }
       if (path === '/versions/') {
+        const nav = document.querySelector('.release-nav').getBoundingClientRect();
+        const intro = document.querySelector('.page-intro').getBoundingClientRect();
+        // Firefox rounds the shared horizontal edge separately for each rectangle.
+        const scale = frame.contentWindow.devicePixelRatio;
+        assert(nav.left === intro.left && paintedPixel(scale, nav.top) >= paintedPixel(scale, intro.bottom) && nav.right <= intro.right,
+          'the compatibility index begins on the heading edge, after the entire introduction');
+        const runtimeLabel = document.querySelector('.current-release h2');
+        assert(parseFloat(frame.contentWindow.getComputedStyle(runtimeLabel).fontSize) <= parseFloat(frame.contentWindow.getComputedStyle(document.documentElement).fontSize),
+          'the runtime number uses the metadata scale');
+        if (width === 390) assert(document.querySelector('#available-features').getBoundingClientRect().top + frame.contentWindow.scrollY < 700,
+          'the first mobile screen includes compatibility information');
+        for (const family of document.querySelectorAll('.version-history details')) family.open = true;
         for (const paragraph of document.querySelectorAll('.version-section > p')) {
           const width = paragraph.getBoundingClientRect().width;
           const sectionWidth = paragraph.parentElement.getBoundingClientRect().width;
@@ -1334,6 +2683,12 @@ async function checkInteractive() {
         for (const release of historyRows) {
           const style = frame.contentWindow.getComputedStyle(release);
           assert(style.borderLeftWidth === '0px' && style.borderRightWidth === '0px' && style.borderBottomWidth === '0px' && style.borderRadius === '0px' && style.backgroundColor === 'rgba(0, 0, 0, 0)', 'release history retains its unframed row style');
+          const [version, title, action] = [...release.querySelector('.link-card').children].map(node => node.getBoundingClientRect());
+          if (width >= 1120) {
+            assert(version.right <= title.left && title.right <= action.left && action.top < title.bottom, 'wide release rows keep the version, title and release notes side by side');
+          } else if (width <= 390) {
+            assert(action.top >= title.bottom && title.top >= version.bottom, 'narrow release rows leave room for the full title between the version and action');
+          }
         }
         const capabilities = [...document.querySelectorAll('.capability-row')];
         const visibleText = element => element?.textContent.replace(/\s+/g, ' ').trim();
@@ -1378,6 +2733,11 @@ async function checkInteractive() {
         const python = document.getElementById('python');
         const sections = [...document.querySelectorAll('.integration-guide > .split-section')];
         assert(sections[0] === example && sections[1] === python, 'both complete language integrations precede optional self-hosting');
+        for (const section of [example, python]) {
+          const body = section.querySelector('.section-body').getBoundingClientRect();
+          const step = section.querySelector('.setup-steps li').getBoundingClientRect();
+          assert(Math.abs(step.top - body.top) < 1, `the first setup step starts at the body edge without doubling the section gap at ${width}px`);
+        }
         const map = document.querySelector('.integration-map');
         assert(example.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING, 'working HTML precedes the architecture explanation');
         example.scrollIntoView();
@@ -1445,6 +2805,10 @@ async function checkInteractive() {
       if (intro) {
         const story = intro.querySelector('.page-intro-story').getBoundingClientRect();
         const art = intro.querySelector('.page-intro-art').getBoundingClientRect();
+        const actions = [...intro.querySelectorAll('.project-actions .button')].map(button => button.getBoundingClientRect());
+        if (width < 768 && actions.length === 2 && actions[1].top >= actions[0].bottom) {
+          assert(actions.every(action => Math.abs(action.width - story.width) < 1), `stacked intro buttons fill the story column: ${path} at ${width}px`);
+        }
         if (width >= 1120) {
           const contentTop = intro.getBoundingClientRect().top + parseFloat(frame.contentWindow.getComputedStyle(intro).paddingTop);
           assert(Math.abs(story.top - contentTop) < 1, `artwork does not displace the narrative start: ${path}`);
@@ -1459,16 +2823,22 @@ async function checkInteractive() {
         const [python, javascript] = [...tabs.children].map((node) => node.getBoundingClientRect());
         assert(python.top === javascript.top && python.height === javascript.height, `language tabs must align: ${path} at ${width}px`);
       }
-      if (width === 1280) for (const grid of document.querySelectorAll('.hero, .split-section')) {
+      if (width === 1280) for (const grid of document.querySelectorAll('.split-section')) {
         const [left, right] = [...grid.children].map((node) => node.getBoundingClientRect());
-        if (grid.classList.contains('hero')) {
-          assert(left.bottom <= right.top && left.left === right.left && left.right === right.right, 'home promise and live example share a full-width alignment');
-        } else if (grid.classList.contains('stacked-section')) {
+        if (grid.classList.contains('stacked-section')) {
           assert(left.bottom <= right.top && left.left === right.left && left.right === right.right, `shared stacked section keeps its heading above its body: ${path}`);
         } else assert(left.top === right.top, `shared editorial columns align: ${path}`);
       }
       if (path === '/docs/') {
+        for (const group of document.querySelectorAll('#starlight__sidebar summary')) {
+          const height = group.getBoundingClientRect().height;
+          assert(!height || height >= 44, `visible documentation groups retain a comfortable target at ${width}px`);
+        }
         const routes = document.querySelectorAll('.docs-route');
+        for (const item of routes[0].querySelectorAll('li')) {
+          assert(item.querySelectorAll('a').length === 1 && item.textContent.trim() === item.querySelector('a').textContent.trim(),
+            'each setup link stands alone without orphan punctuation');
+        }
         assert(routes.length === 4, 'documentation presents the four reader paths');
         assert(routes[0].querySelector('ul a').getAttribute('href') === '/start/', 'documentation integration begins with the JavaScript and Python file choices');
         for (const href of ['/start/', '/docs/reference/browser-package/', '/docs/reference/python-host/']) assert(findDocumentationLink(document.querySelector('#starlight__sidebar'), href), `documentation navigation offers setup: ${href}`);
@@ -1495,15 +2865,8 @@ async function checkInteractive() {
       const emptyTitle = document.querySelector('.content-panel:has(.tabgrad-page-start)');
       assert(frame.contentWindow.getComputedStyle(emptyTitle.nextElementSibling).borderTopWidth === '0px', 'empty title wrapper does not duplicate the header separator');
       if (width === 320 || width === 1280) {
-        // WCAG 1.4.12 override conditions, not prescribed authored typography.
-        const saved = new Map([...document.body.querySelectorAll('*')].map((element) => [element, element.getAttribute('style')]));
-        for (const element of saved.keys()) {
-          element.style.setProperty('line-height', '1.5', 'important');
-          element.style.setProperty('letter-spacing', '0.12em', 'important');
-          element.style.setProperty('word-spacing', '0.16em', 'important');
-          if (element.tagName === 'P') element.style.setProperty('margin-bottom', '2em', 'important');
-        }
-        frame.contentWindow.dispatchEvent(new Event('resize'));
+        const restoreSpacing = increaseTextSpacing(document.body);
+        if (path !== '/') frame.contentWindow.dispatchEvent(new Event('resize'));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `text spacing must not cause page overflow: ${path} at ${width}px`);
         checkHeader(document, `${path} at ${width}px with increased text spacing`);
@@ -1521,10 +2884,16 @@ async function checkInteractive() {
           const paint = document.querySelector('[data-syntax-layer]');
           assert(editor.scrollHeight <= editor.clientHeight, 'source remains visible with increased text spacing');
           assert(editor.getBoundingClientRect().height === paint.getBoundingClientRect().height, 'paint follows increased text spacing');
+          const style = frame.contentWindow.getComputedStyle(editor);
+          const left = paint.getBoundingClientRect().left;
+          const numbers = [...paint.querySelectorAll('.line-number')];
+          assert(numbers.length >= 10 && numbers.every(number => {
+            const box = number.getBoundingClientRect();
+            return box.height === parseFloat(style.lineHeight) && number.scrollWidth <= number.clientWidth
+              && box.left >= left && box.right <= left + parseFloat(style.paddingLeft);
+          }), `multi-digit line numbers fit the gutter on one row with increased text spacing: ${path} at ${width}px`);
         }
-        for (const [element, style] of saved) {
-          if (style === null) element.removeAttribute('style'); else element.setAttribute('style', style);
-        }
+        restoreSpacing();
         frame.contentWindow.dispatchEvent(new Event('resize'));
       }
     }
@@ -1532,6 +2901,20 @@ async function checkInteractive() {
   for (const path of ['/', '/docs/']) {
     frame.src = path;
     await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('.site-menu-toggle'), 'navigation resize page');
+    const doc = frame.contentDocument;
+    doc.documentElement.style.fontSize = '150%';
+    for (const width of [320, 800, 1120, 1280]) {
+      frame.style.width = `${width}px`;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      checkHeader(doc, `${path} at ${width}px with larger text`);
+      await checkNavigation(doc, `${path} at ${width}px with larger text`);
+      assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, `large text fits ${path} at ${width}px`);
+    }
+    const mobileMenu = doc.querySelector('.site-menu-toggle');
+    mobileMenu.click();
+    assert(mobileMenu.popoverTargetElement.matches(':popover-open'), 'larger type uses compact navigation');
+    doc.documentElement.style.removeProperty('font-size');
+    await until(() => !mobileMenu.popoverTargetElement.matches(':popover-open'), 'changing text size closes a hidden navigation');
     for (const selector of ['.site-menu-toggle', ...(path === '/docs/' ? ['.docs-menu-toggle'] : [])]) {
       frame.style.width = '390px';
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1539,15 +2922,24 @@ async function checkInteractive() {
       const menu = trigger.popoverTargetElement;
       trigger.click();
       assert(menu.matches(':popover-open'), `navigation opens before resize: ${selector}`);
+      focusNavigationDestination(menu.querySelector('a'));
+      assert(menu.matches(':popover-open'), 'focus can enter navigation');
+      focusNavigationDestination(doc.querySelector('.tabgrad-brand'));
+      assert(!menu.matches(':popover-open') && doc.activeElement.matches('.tabgrad-brand'),
+        `leaving ${selector} reveals the next focused destination at ${path}`);
+      trigger.click();
+      assert(menu.matches(':popover-open'), 'navigation can reopen after focus leaves');
       frame.style.width = '1280px';
       await until(() => !menu.matches(':popover-open'), `resize closes a hidden navigation: ${selector}`);
     }
   }
   const footerNavigation = await checkFooterNavigation(frame);
   const sponsorshipNavigation = await checkSponsorshipNavigation(frame);
+  await checkEditorJourneys();
+  await checkRecoveryAndSearch();
   frame.src = selectedExampleUrl;
   await until(() => frame.contentDocument?.querySelector('[data-example="matrix-products"][aria-pressed="true"]') && frame.contentDocument.querySelector('[data-run-language="javascript"][aria-selected="true"]') && frame.contentDocument.querySelector('[data-run-device="webgpu"][aria-pressed="true"]'), 'a fresh page restores selection from the address');
-  results.push({ name: "primary/project pages and documentation at ten widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });
+  results.push({ name: "primary/project pages and documentation at eleven widths, native navigation, responsive retirement, sidebar/code boundaries, non-overlapping controls and increased text spacing", passed: true, navigationFocus, openingActionGaps, searchChecks, footerNavigation, sponsorshipNavigation });
   await phase("runtime-finished");
   return { passed: true, cases: results };
 }

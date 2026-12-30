@@ -10,7 +10,7 @@ const illustrated = Astro.slots.has("illustration");
 ---
 <section class:list={["page-intro", { "workspace-intro": compact, "illustrated-intro": illustrated }]}>
   <div class="page-intro-story">
-    <h1>{title}{accent && <><br /><span>{accent}</span></>}</h1>
+    <h1>{title}{accent && <>{" "}<span>{accent}</span></>}</h1>
     <div class="page-intro-copy">
       <p>{description}</p>
       <slot />

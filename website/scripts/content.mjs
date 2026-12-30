@@ -104,7 +104,7 @@ function rewriteLink(target, source, documents, revision, inventory) {
  * @param {Map} documents
  * @param {string} revision
  * @param {{diagramKey?:string,repositoryPaths?:Set<string>,repositoryDirectories?:Set<string>,operationCompatibility?:string}} options
- * @returns {{render:(sizes?:Map<string,{width:number,height:number}>)=>string, diagrams:{id:string, definition:string, label:string}[]}}
+ * @returns {{render:(sizes?:Map<string,{width:number,height:number}>)=>string, diagrams:{id:string, definition:string, layout:string, label:string}[]}}
  */
 export function adaptDocument(entry, documents, revision, options = {}) {
   const metadata = documents.get(entry.source);
@@ -135,14 +135,18 @@ export function adaptDocument(entry, documents, revision, options = {}) {
     }
     if (node.type === "code" && node.lang === "mermaid") {
       const definition = node.value;
-      const id = sha256(definition + (options.diagramKey ?? ""));
+      // Flowcharts can follow the page unless a lane has its own direction
+      // relative to the parent flow. Keep the published source intact.
+      const layout = /^\s*direction\s+(?:TB|TD|BT|LR|RL)\b/im.test(definition) ? definition
+        : definition.replace(/^(flowchart|graph)\s+LR\b/, "$1 TB");
+      const id = sha256(layout + (options.diagramKey ?? ""));
       const label = `${metadata.title}: ${heading}`;
-      diagrams.push({ id, definition, label });
+      diagrams.push({ id, definition, layout, label });
       // Keep the raw HTML block intact when Markdown is parsed again. Literal
       // blank lines can end it and turn its closing tags into a code block.
       const sourceHtml = escapeHtml(definition).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");
       node.type = "html";
-      node.value = `<figure class="documentation-diagram"><div class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: ${escapeHtml(label)}"><img src="/diagrams/${id}.svg" alt="${escapeHtml(label)}" loading="lazy"></div><figcaption>${escapeHtml(heading)} · <a href="/diagrams/${id}.svg">Open full-size diagram</a><span class="diagram-hint">Scroll sideways when needed.</span></figcaption></figure>\n<details class="diagram-source disclosure"><summary>Diagram source</summary><pre><code>${sourceHtml}</code></pre></details>`;
+      node.value = `<figure class="documentation-diagram"><figcaption data-pagefind-ignore><strong>${escapeHtml(heading)}</strong><label><input type="checkbox" autocomplete="off"><span>Fit to width</span></label><a href="/diagrams/${id}.svg">Open full-size diagram</a><span class="diagram-hint">Scroll sideways at actual size.</span></figcaption><div class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: ${escapeHtml(label)}"><img src="/diagrams/${id}.svg" alt="${escapeHtml(label)}" loading="lazy"></div></figure>\n<details class="diagram-source disclosure"><summary>Diagram source</summary><pre><code>${sourceHtml}</code></pre></details>`;
       diagramNodes.push({ node, markup: node.value });
       delete node.lang;
       delete node.meta;

@@ -17,17 +17,37 @@ const description = "Notes on Tabgrad and working with AI in the browser.";
           class:list={["link-card post-card", { "illustrated-post": post.data.illustration }]}
           href={`/blog/${post.id}/`}
         >
-          <div class="post-card-copy">
-            <PostMeta author={post.data.author} date={post.data.date} />
-            <h2 data-link-title>{post.data.title}</h2>
-            <p>{post.data.description}</p>
-          </div>
           {post.data.illustration && <div class="post-card-art">
             <Illustration name={post.data.illustration} />
           </div>}
+          <div class="post-card-copy">
+            <PostMeta author={post.data.author} date={post.data.date} />
+            <h2>{post.data.title}</h2>
+            <p>{post.data.description}</p>
+          </div>
           <span class="text-link post-card-action" data-link-title>Read the article →</span>
         </a>
       </article>)}
     </div>
   </div>
 </StarlightPage>
+<style is:global>
+  .post-list { display: grid; gap: var(--tg-space-6); }
+  .post-card { display: grid; gap: var(--tg-space-4); }
+  .post-card-copy { min-width: 0; }
+  .post-card-action { align-self: start; justify-self: start; color: var(--accent-text); }
+  .post-card-copy h2 { font-size: var(--sl-text-4xl); line-height: 1.15; text-wrap: balance; }
+  .post-card-copy p { text-wrap: pretty; }
+  .post-card-art { width: 100%; max-width: var(--tg-art-scene-size); align-self: center; justify-self: center; }
+  @media (width < 48rem) {
+    .post-card-art { max-width: 20rem; }
+    .post-card-copy h2 { font-size: var(--sl-text-3xl); }
+    .post-card-action { display: inline-flex; align-items: center; min-height: var(--tg-control-size); }
+  }
+  @media (min-width: 48rem) {
+    .post-card.illustrated-post { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: var(--tg-space-12); row-gap: var(--tg-space-4); }
+    .post-card.illustrated-post .post-card-copy { grid-column: 1; grid-row: 1; align-self: end; }
+    .post-card.illustrated-post .post-card-art { grid-column: 2; grid-row: 1 / span 2; }
+    .post-card.illustrated-post .post-card-action { grid-column: 1; grid-row: 2; }
+  }
+</style>

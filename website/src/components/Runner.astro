@@ -4,15 +4,20 @@ import assets from "../../.generated/asset-data.json";
 import RunSummary from "./RunSummary.astro";
 import { exampleSource } from "../playground/presets";
 import RunControls from "./RunControls.astro";
+import RunnerInput from "./RunnerInput.astro";
 import Illustration from "./Illustration.astro";
 import ExampleDiagram from "./ExampleDiagram.astro";
+import GradientDescent from "./GradientDescent.astro";
+import GradientPlot from "./GradientPlot.astro";
 import InlineText from "./InlineText.astro";
 interface Props {
   compact?: boolean;
   id?: string;
 }
 const { compact = false, id = "playground" } = Astro.props;
+const Caption = compact ? "details" : "div";
 const initial = examples[0];
+const source = exampleSource(initial, "python", "cpu");
 ---
 <section
   class:list={["not-content", "live-runner", { "compact-runner": compact }]}
@@ -29,17 +34,31 @@ const initial = examples[0];
       <summary>
         <span><span class="example-picker-label">Example</span><span data-example-selection>{initial.title}</span></span>
       </summary>
+      <script is:inline>
+        // Match the responsive layout before the cards can paint, even on a slow module load.
+        {
+          const chooser = document.currentScript.parentElement;
+          chooser.dataset.exampleChooser = getComputedStyle(chooser).getPropertyValue("--tg-example-picker-mode").trim();
+          chooser.open = chooser.dataset.exampleChooser !== "compact";
+        }
+      </script>
       <aside class="example-picker" aria-label="Choose an example">
-        {examples.map((example, index) => <button type="button" data-example={example.id} aria-pressed={index === 0}>
+        {examples.map((example, index) => <button type="button" data-example={example.id} aria-pressed={index === 0} aria-disabled="true">
           <Illustration name={example.id} />
           <span>{example.title}</span>
         </button>)}
       </aside>
     </details>
     <div class="runner-introduction">
-      <h2 data-example-title>{initial.title}</h2>
+      <h2 class="sr-only" data-example-title>{initial.title}</h2>
       <p data-example-description><InlineText text={initial.description} /></p>
-      <p data-example-hint><InlineText text={initial.hint} /></p>
+      <div class="example-tip">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 14c0-3-3-3-3-7a6 6 0 0 1 12 0c0 4-3 4-3 7ZM8 17h4M8 7l2 2 2-2m-2 2v5" />
+        </svg>
+        <p data-example-hint><InlineText text={initial.hint} /></p>
+        <a class="edit-jump" href={`#${id}-code`}>Edit code ↓</a>
+      </div>
     </div>
   </>}
   <div class="runner-workspace ink-surface">
@@ -54,6 +73,7 @@ const initial = examples[0];
             tabindex={language === "python" ? 0 : -1}
             aria-controls={`${id}-panel`}
             data-run-language={language}
+            disabled
           >
             {language === "python" ? "Python" : "JavaScript"}
           </button>)}
@@ -63,79 +83,110 @@ const initial = examples[0];
             class="text-button"
             type="button"
             aria-label="Reset example code"
-            title="Restore the original example"
+            title={compact ? undefined : "Restore the original example"}
             data-restore
-          >Reset</button>
-          <button class="copy-editor" type="button" data-copy-editor>Copy</button>
+            disabled
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
+              <path d="M3 3v5h5M3 8a7 7 0 1 1 1 6" />
+            </svg>
+            <span class:list={{ "sr-only": compact }}>Reset</span>
+          </button>
+          <button type="button" class="text-button" data-undo-reset aria-label="Undo reset" title="Undo reset" hidden>Undo</button>
+          <button class="copy-editor" type="button" data-copy-editor aria-label="Copy code" disabled>
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16">
+              <g class="copy-glyph">
+                <rect x="7" y="7" width="10" height="11" rx="2" />
+                <path d="M4 13a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2" />
+              </g>
+              <path class="copied-glyph" d="m3 10 5 5 9-10" />
+            </svg>
+            <span class:list={{ "sr-only": compact }}>Copy</span>
+          </button>
+          {compact && <button type="button" data-jump-run aria-label="Jump to Run controls" disabled>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
+              <path d="M10 2v10m-5-5 5 5 5-5M4 17h12" />
+            </svg>
+          </button>}
         </div>
       </div>
-      <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
-      <RunControls />
-      <p class="run-provenance" data-run-provenance role="status" hidden>Code changed. Output and measurements are from the previous run.</p>
+      <div class="editor-guidance">
+        <p class="editor-feedback" data-editor-feedback role="status" hidden></p>
+      </div>
+      {compact && <RunnerInput {id} {source} compactSource={exampleSource(initial, "javascript", "cpu")} />}
+      <RunControls {id} />
     </div>
     <div class="runner-body">
       <div class="runner-result">
         <div class="panel-header output-header">
-          <strong>Output</strong>
+          <strong>
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18">
+              <path d="m3 5 5 5-5 5m7 0h7" />
+            </svg>
+            Output
+          </strong>
+        </div>
+        <div class="run-failure" data-run-failure tabindex="-1" hidden>
+          <p class="output-error" data-error-summary></p>
+          <details class="error-details disclosure">
+            <summary>Full error details</summary>
+            <pre class="output-error" data-error-details tabindex="0"></pre>
+          </details>
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
-          <div class="run-failure" data-run-failure hidden>
-            <p class="output-error" data-error-summary></p>
-            <details class="error-details disclosure">
-              <summary>Full error details</summary>
-              <pre class="output-error" data-error-details></pre>
-            </details>
-          </div>
-        </div>
-        {compact && <>
-          <p class="demo-context"><strong>Original example:</strong> <InlineText text={initial.description} /></p>
-          <RunSummary />
-        </>}
-      </div>
-      <div class="runner-input">
-        <div class="panel-header editor-header">
-          <label for={`${id}-code`}>Code</label>
-          <span>Editable</span>
-        </div>
-        <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-python`} aria-busy="false">
-          <div class="syntax-editor">
-            <pre class="syntax-layer" data-syntax-layer aria-hidden="true"></pre>
-            <textarea
-              id={`${id}-code`}
-              class="run-editor"
-              aria-label="Python code"
-              spellcheck="false"
-              rows={compact ? 7 : 8}
-            >{exampleSource(initial, "python", "cpu")}</textarea>
-          </div>
-          <p class="syntax-notice" data-syntax-notice role="status" hidden></p>
+          {!compact && <button type="button" class="text-button" data-explore-gradients><span>Try&nbsp;</span>descent ↓</button>}
+          {!compact && <div class="matrix-view" hidden></div>}
+          {!compact && <button type="button" class="text-button" data-raw-output hidden>Raw output</button>}
+          {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
+          {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
         </div>
       </div>
+      {!compact && <>
+        <RunnerInput {id} {source} />
+        <div class="runner-exploration">
+          <GradientDescent />
+          <details class="expected-output disclosure">
+            <summary id="original-example">How this example works</summary>
+            <p data-example-scope>Based on the original code.</p>
+            {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
+              <ExampleDiagram id={example.id} diagram={example.diagram} />
+            </div>)}
+            <strong class="expected-output-label">Expected console output</strong>
+            <pre data-expected-output>{initial.python.expected}</pre>
+          </details>
+        </div>
+      </>}
     </div>
     {!compact && <RunSummary />}
     <div class="runner-footer">
       <p class="run-details"></p>
-      <div class="runner-caption">
+      <Caption class:list={compact ? "demo-info disclosure" : "runner-caption"}>
+        {compact && <>
+          <summary><span>Details</span><span>Explore slopes</span></summary>
+          <GradientPlot />
+          <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
+          <RunSummary compact />
+        </>}
         <p class="run-context"><span data-context-language="python"><code>import torch</code> loads Tabgrad’s supported PyTorch operations.</span><span data-context-language="javascript" hidden>The playground provides <code>session</code> for this JavaScript example.</span></p>
         <span class="runner-version">v{assets.runtimeVersion}</span>
-      </div>
-      {!compact && <details class="expected-output disclosure">
-        <summary>How this example works</summary>
-        <p data-example-scope>Based on the original code.</p>
-        {examples.map((example, index) => <div data-example-diagram={example.id} hidden={index !== 0}>
-          <ExampleDiagram diagram={example.diagram} />
-        </div>)}
-        <strong class="expected-output-label">Expected console output</strong>
-        <pre data-expected-output>{initial.python.expected}</pre>
-      </details>}
+        {compact && <a href="/docs/concepts/python-in-the-browser/">How browser Python works&nbsp;→</a>}
+      </Caption>
       <div class="runner-links">
         <a data-example-reference href={"/" + initial.reference.replace(/\.md$/, "/")}>{initial.referenceLabel} →</a>
-        {compact && <a data-open-playground href="/playground/">Continue in the playground →</a>}
+        {!compact && <button class="text-button" type="button" disabled data-copy-example>
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="m9 6 3-3a3.54 3.54 0 0 1 5 5l-3 3m-3 3-3 3a3.54 3.54 0 0 1-5-5l3-3" />
+            <path d="m7 13 6-6" />
+          </svg>
+          Copy original example link
+        </button>}
+        {compact && <a data-open-playground href="/playground/"><span>Continue in</span> Playground →</a>}
       </div>
+      {!compact && <p class="link-feedback" role="status" data-link-feedback></p>}
     </div>
   </div>
-  <p class="runner-note">Runs on your device. Only run code you trust. <a href="/docs/concepts/python-in-the-browser/">How browser Python works →</a></p>
+  <p class="runner-note"><span>Runs on your device. Only run code you trust.</span> {!compact && <a href="/docs/concepts/python-in-the-browser/">How browser Python works →</a>}</p>
 </section>
 <script>
   import "../playground/runner";

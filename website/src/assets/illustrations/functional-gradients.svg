@@ -1,16 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="Two input branches join a calculation and receive separate gradients">
-  <g class="art-shadow art-panel art-outline">
-    <rect x="80" y="64" width="112" height="64" rx="12"/>
-    <rect x="80" y="152" width="112" height="64" rx="12"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 480 280" role="img" aria-label="A shared sum returns a gradient to each input, x and y">
+  <path class="art-detail" d="M126 83C208 83 178 140 252 140C178 140 208 197 126 197M252 140H364"/>
+  <g class="art-faint">
+    <rect x="44" y="40" width="105" height="86" rx="22"/>
+    <rect x="44" y="154" width="105" height="86" rx="22"/>
   </g>
-  <path class="art-detail" d="M104 88H144M104 104H168M104 176H160M104 192H136"/>
-  <path class="art-line" d="M192 96H216A32 32 0 0 1 248 128M192 184H216A32 32 0 0 0 248 152"/>
-  <path class="art-soft" d="M248 112L276 140L248 168L220 140Z"/>
-  <path class="art-arrow" d="M288 140H344M334 130L344 140L334 150"/>
-  <g class="art-shadow">
-    <rect class="art-primary" x="360" y="104" width="96" height="72" rx="16"/>
-    <path class="art-code-light" d="M384 140H432"/>
+  <g class="art-ink" font-size="64" font-family="monospace" font-weight="600" text-anchor="middle">
+    <text x="96" y="100">x</text><text x="96" y="210">y</text>
   </g>
-  <path class="art-return" d="M408 104V40A16 16 0 0 0 392 24H40A16 16 0 0 0 24 40V80A16 16 0 0 0 40 96H68M58 86L68 96L58 106"/>
-  <path class="art-return" d="M408 176V240A16 16 0 0 1 392 256H40A16 16 0 0 1 24 240V200A16 16 0 0 1 40 184H68M58 174L68 184L58 194"/>
+  <circle class="art-panel art-outline" cx="252" cy="140" r="25"/>
+  <circle class="art-primary" cx="252" cy="140" r="10"/>
+  <path class="art-return" pathLength="1" d="M412 82Q412 24 354 24H229Q179 24 161 66M154 42L161 66L185 59"/>
+  <path class="art-return" pathLength="1" d="M412 198Q412 256 354 256H229Q179 256 161 214M154 238L161 214L185 221"/>
+  <g class="art-result">
+    <rect class="art-primary" x="354" y="82" width="116" height="116" rx="26"/>
+    <path class="art-inverse" d="M437 110H387L413 140L387 170H437V158H412L430 140L412 122H437Z"/>
+  </g>
 </svg>

@@ -1,10 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="A conversation about code and a shared project">
-  <path class="art-soft" d="M64 128H264Q284 128 284 148V212Q284 232 264 232H148L112 256V232H64Q44 232 44 212V148Q44 128 64 128Z"/>
-  <path class="art-arrow" d="M88 164L72 180L88 196M120 164L136 180L120 196"/>
-  <path class="art-detail" d="M160 176H240M160 192H208"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="Two annotations pinned to the same section of a mathematical surface">
+  <path class="art-faint art-accent" d="M20 104c66-35 132 25 198-40l22-39c-66 65-132 5-198 40Z"/>
+  <g class="art-lattice">
+    <path d="M22.75 99.1c66-35 132 25 198-40M25.5 94.3c66-35 132 25 198-40M28.25 89.4c66-35 132 25 198-40"/>
+    <path d="M33.75 79.6c66-35 132 25 198-40M36.5 74.8c66-35 132 25 198-40M39.25 69.9c66-35 132 25 198-40"/>
+    <path d="M32.4 98.5l22-39M44.8 94.9l22-39M57.1 92.9l22-39M69.5 92.1l22-39M81.9 92.3l22-39M94.3 93.1l22-39M106.6 94.2l22-39M119 95.3l22-39M131.4 96l22-39M143.8 96l22-39M156.1 95l22-39M168.5 92.8l22-39M180.9 88.8l22-39M193.3 82.9l22-39M205.6 74.8l22-39"/>
+  </g>
+  <path class="art-accent" d="M31 84.5c66-35 132 25 198-40" stroke-width="2.6"/>
+  <path class="art-rim" d="M80.5 72.6V44M179.5 73.3V111" stroke-width="1.6"/>
+  <g class="art-sample">
+    <circle cx="80.5" cy="72.6" r="5"/>
+    <circle cx="179.5" cy="73.3" r="5"/>
+  </g>
   <g class="art-shadow">
-    <path class="art-panel art-outline" d="M196 32H420Q440 32 440 52V148Q440 168 420 168H372L336 196V168H196Q176 168 176 148V52Q176 32 196 32Z"/>
-    <circle class="art-primary" cx="212" cy="68" r="12"/>
-    <path class="art-detail" d="M244 64H356M244 80H308M208 112H408M208 132H368"/>
+    <rect class="art-panel art-outline" x="20" y="12" width="98" height="38" rx="10"/>
+    <circle class="art-primary" cx="38" cy="31" r="7"/>
+    <path class="art-rim" d="M55 27H103M55 35H87" stroke-width="3.5"/>
+    <rect class="art-code art-outline" x="142" y="103" width="98" height="38" rx="10"/>
+    <circle class="art-highlight" cx="160" cy="122" r="7"/>
+    <path class="art-light" d="M177 118H225M177 126H209" stroke-width="3.5"/>
   </g>
 </svg>

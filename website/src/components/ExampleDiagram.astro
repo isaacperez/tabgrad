@@ -1,17 +1,83 @@
 ---
 import InlineText from "./InlineText.astro";
 interface Props {
-  diagram: { formula: string; terms: { label: string; value: string }[]; explanation: string };
+  id: string;
+  diagram: { formula: string; terms: { label: string; value: number[][] }[]; explanation: string };
 }
-const { diagram } = Astro.props;
+const { id, diagram } = Astro.props;
+const matrix = id === "matrix-products";
+const functional = id === "functional-gradients";
+const [a, b, result] = diagram.terms.map(term => term.value);
+
+function operands(row: number, col: number) {
+  if (matrix) return [row, col];
+  if (id === "weighted-sum") return [null, col];
+  if (functional && row === 0) return [col, col];
+  return [col, null];
+}
+
+const initial = operands(0, 0);
+const stages = matrix ? ["Pair", "Multiply", "Add"] : functional ? ["Inputs", "Rule", "Gradient"]
+  : id === "weighted-sum" ? ["Multiply", "Sum", "Gradient"] : ["Input", "Square", "Slope"];
+
+function trace(row: number, col: number) {
+  const x = a[0][col];
+  const y = b[0][col];
+  const value = result[row][col];
+  if (matrix) {
+    const column = b.map(r => r[col]);
+    return {
+      "data-start": `[${a[row].join(", ")}] · [${column.join(", ")}]`,
+      "data-middle": a[row].map((n, k) => n * column[k]).join(" + "),
+      "data-calculation": a[row].map((n, k) => `${n} × ${column[k]}`).join(" + ") + ` = ${value}`,
+    };
+  }
+  if (functional) return {
+    "data-start": `x = ${x}, y = ${y}`,
+    "data-start-pair": `${col} ${col}`,
+    "data-middle": row === 0 ? "dx = y + 2 × x" : "dy = x",
+    "data-calculation": row === 0 ? `dx = ${y} + 2 × ${x} = ${value}` : `dy = x = ${x}`,
+  };
+  if (id === "weighted-sum") {
+    const products = a[0].map((n, i) => n * b[0][i]);
+    return {
+      "data-start": `${x} × ${y} = ${x * y}`,
+      "data-start-pair": `${col} ${col}`,
+      "data-middle": `${products.join(" + ")} = ${products.reduce((sum, n) => sum + n)}`,
+      "data-middle-pair": "* *",
+      "data-calculation": `Gradient = weight = ${y}`,
+    };
+  }
+  const factor = x < 0 ? `(${x})` : x;
+  return { "data-start": `x = ${x}`, "data-middle": `${factor}² = ${y}`, "data-calculation": `2 × ${factor} = ${value}` };
+}
 ---
 <figure class="example-diagram">
   <p class="diagram-formula">{diagram.formula}</p>
-  <dl class="diagram-terms">
-    {diagram.terms.map(term => <div>
+  <p class="diagram-prompt">{matrix ? "Select a product cell to trace its row and column." : "Select a gradient to trace its inputs."}</p>
+  <dl class:list={["diagram-terms", { "matrix-terms": matrix }]}>
+    {diagram.terms.map((term, index) => <div>
       <dt><InlineText text={term.label} /></dt>
-      <dd>{term.value}</dd>
+      <dd>
+        {term.value.map((row, i) => <span class="term-row">
+          {functional && index === 2 && (i === 0 ? "dx" : "dy")}
+          {row.map((n, j) => index === 2
+            ? <button type="button" disabled aria-label={`${functional ? (i === 0 ? "dx" : "dy") : term.label}, row ${i + 1}, column ${j + 1}: ${n}`}
+                aria-pressed={i === 0 && j === 0 ? "true" : "false"}
+                {...trace(i, j)}
+                data-pair={operands(i, j).join(" ")}>{n}</button>
+            : id === "first-gradient" && index === 1
+              ? <span data-square={j} data-related={j === initial[0] || undefined}>{n}</span>
+              : <span data-operand={matrix && index === 0 ? i : j} data-highlight={(matrix && index === 0 ? i : j) === initial[index] || undefined}>{n}</span>)}
+        </span>)}
+      </dd>
     </div>)}
   </dl>
+  <div class="calculation-steps" role="group" aria-label="Calculation steps" hidden>
+    {stages.map((label, index) => <button type="button" aria-current={index === 2 ? "step" : undefined}>
+      <span aria-hidden="true">{index + 1}</span>{label}
+    </button>)}
+  </div>
+  <p class="diagram-calculation" role="status">{trace(0, 0)["data-calculation"]}</p>
   <figcaption><InlineText text={diagram.explanation} /></figcaption>
 </figure>

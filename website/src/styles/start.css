@@ -1,0 +1,46 @@
+.setup-steps { display: grid; gap: var(--tg-space-4); margin-block: 0 var(--tg-space-6); padding-inline-start: var(--tg-space-8); color: var(--muted); }
+.setup-steps li { position: relative; padding-inline-start: var(--tg-space-3); text-wrap: pretty; }
+.setup-steps li::marker { content: counter(list-item, decimal-leading-zero); font: 600 var(--tg-text-interface) var(--tg-font-mono); color: var(--accent-text); }
+.setup-steps li:not(:last-child)::before { content: ""; position: absolute; inset-block: 1lh calc(-1 * var(--tg-space-4)); inset-inline-start: -1ch; border-inline-start: 1px solid var(--tg-art-line); }
+.integration-guide { display: grid; }
+.integration-source { margin-block-end: var(--tg-space-6); overflow: hidden; }
+.integration-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tg-space-3); padding: var(--tg-space-4) var(--tg-panel-inset); }
+.integration-file > div { flex: 1; min-width: min(100%, var(--tg-card-min)); }
+.marketing .integration-file h3 { margin: 0 0 var(--tg-space-2); font-size: var(--sl-text-lg); }
+.marketing .integration-file h3 code { background: none; padding: 0; color: var(--ink); }
+.integration-file p { font-size: var(--tg-text-interface); text-wrap: pretty; }
+.integration-file .section-label { margin-bottom: var(--tg-space-1); }
+.marketing :is(.integration-file, .downloads) .button { font-size: var(--tg-text-interface); }
+.marketing .downloads { gap: var(--tg-space-2); margin-top: var(--tg-space-3); }
+.marketing .downloads .button { gap: var(--tg-space-2); padding-inline: var(--tg-space-3); }
+.marketing .downloads .button svg { flex: none; }
+@media (width < 30rem) {
+  :is(.integration-file, .downloads) .button { width: 100%; }
+}
+.integration-source > .disclosure { border-top: var(--tg-divider); }
+.integration-source > .disclosure[open] > summary, .integration-source > .disclosure > summary:is(:hover, :focus-visible) { color: var(--accent-text); background: var(--paper); }
+/* Keep the shared focus ring inside the file card's clipped rounded edge. */
+.integration-source > .disclosure > summary { --tg-focus-offset: calc(-1 * var(--tg-space-1)); width: 100%; padding: var(--tg-space-3) var(--tg-panel-inset); }
+.integration-source .expressive-code { margin: 0; }
+
+/* Diagrams use native text so labels do not shrink with a drawing on mobile. */
+.integration-map { --map-gap: var(--tg-space-4); margin: 0; min-width: 0; }
+.integration-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--map-gap); }
+.integration-entries > div { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; gap: var(--tg-space-1); padding: var(--tg-space-3); border: 1px solid var(--tg-art-line); border-radius: var(--tg-radius-lg); background: var(--tg-art-panel); text-align: center; }
+.integration-entries strong { color: var(--ink); font-size: var(--sl-text-base); }
+.integration-entries span { color: var(--muted); font-size: var(--tg-text-interface); }
+.integration-runtime { display: flex; align-items: center; gap: var(--tg-space-2); width: max-content; max-width: 100%; margin: auto; padding: var(--tg-space-3) var(--tg-space-6); border-radius: var(--tg-radius-md); background: var(--tg-code-bg); color: var(--tg-code-text); font-weight: 600; }
+.integration-runtime svg { color: var(--tg-code-keyword); }
+.map-connector { position: relative; width: 100%; height: var(--tg-space-6); color: var(--tg-art-primary); }
+/* Quarter positions are the centres of the two grid columns, including their gap.
+   Native borders keep the same weight and corner radius at every viewport. */
+.map-connector::before { content: ""; position: absolute; inset-inline: calc((100% - var(--map-gap)) / 4); top: 0; height: 50%; border: 2px solid currentColor; border-top: 0; border-radius: 0 0 var(--tg-radius-md) var(--tg-radius-md); }
+.map-connector::after { content: ""; position: absolute; left: 50%; top: 50%; bottom: 0; border-left: 2px solid currentColor; transform: translateX(-50%); }
+.map-connector-outgoing { transform: rotate(180deg); }
+.integration-map figcaption { margin-top: var(--tg-space-4); text-align: center; font-size: var(--tg-text-interface); color: var(--muted); }
+starlight-tabs [role="tablist"] { border-color: var(--line); }
+/* The file strip scrolls, so focus must be painted inside each tab. */
+starlight-tabs [role="tab"] { --tg-focus-offset: var(--sl-outline-offset-inside); font-size: var(--tg-text-interface); min-height: var(--tg-control-size); padding: var(--tg-space-3); white-space: nowrap; box-shadow: none; }
+.marketing starlight-tabs [role="tab"]:hover { color: var(--accent-text); background: var(--paper); }
+.marketing starlight-tabs [role="tab"][aria-selected="true"] { color: var(--accent-text); background: var(--tint); border-radius: var(--tg-radius-md) var(--tg-radius-md) 0 0; }
+starlight-tabs [role="tab"][aria-selected="true"] { box-shadow: 0 2px var(--violet); }

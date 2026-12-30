@@ -1,6 +1,6 @@
 import { setupNavigation, referenceNavigation } from "./config.mjs";
 
-/** @typedef {{source:string,title:string,route:string,canonicalRoute:string,version:string,headings:string[],alias:boolean}} Document */
+/** @typedef {{source:string,title:string,route:string,canonicalRoute:string,version:string,headings:string[],alias:boolean,operationCompatibility:boolean}} Document */
 /** @typedef {{runtimeVersion:string,documents:Document[],releases:{version:string,available:boolean}[]}} DocumentationData */
 
 /** @param {DocumentationData} data @param {string} path @returns {Document|undefined} */

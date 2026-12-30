@@ -1,12 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 480 280" role="img" aria-label="Distinct CPU and GPU processors connected to the same runtime">
-  <path class="art-line" d="M184 152H296M240 152V60"/>
-  <circle class="art-soft" cx="240" cy="48" r="24"/>
-  <path class="art-primary" d="M228 42L240 36L252 42V54L240 60L228 54Z"/>
-  <g class="art-shadow art-panel art-outline"><rect x="40" y="80" width="152" height="144" rx="16"/><rect x="288" y="80" width="152" height="144" rx="16"/></g>
-  <path class="art-detail" d="M92 104V120M116 104V120M140 104V120M92 184V200M116 184V200M140 184V200M68 128H84M68 152H84M68 176H84M148 128H164M148 152H164M148 176H164"/>
-  <rect class="art-soft" x="84" y="120" width="64" height="64" rx="8"/>
-  <rect class="art-primary" x="100" y="136" width="32" height="32" rx="4"/>
-  <g class="art-soft"><rect x="312" y="112" width="104" height="80" rx="8"/></g>
-  <g class="art-primary"><rect x="320" y="120" width="24" height="24" rx="4"/><rect x="352" y="120" width="24" height="24" rx="4"/><rect x="384" y="120" width="24" height="24" rx="4"/><rect x="320" y="152" width="24" height="24" rx="4"/><rect x="352" y="152" width="24" height="24" rx="4"/><rect x="384" y="152" width="24" height="24" rx="4"/></g>
-  <path class="art-detail" d="M320 204H408"/>
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 154" role="img" aria-label="A shared runtime connects to a CPU core and a grid of GPU cores">
+  <path class="art-accent" stroke-width="2.8" d="M66 79V63Q66 49 80 49H180Q194 49 194 63V79M130 30V49"/>
+  <circle class="art-primary" cx="130" cy="49" r="4"/>
+  <path class="art-primary" d="M117 16L130 9L143 16V30L130 37L117 30Z"/>
+  <path class="art-light" stroke-width="1.5" d="M118 16L130 23L142 16M130 23V36"/>
+  <g class="art-shadow">
+    <path class="art-soft art-outline" d="M12 95L66 119L120 95V110L66 135L12 110ZM140 95L194 119L248 95V110L194 135L140 110Z"/>
+    <path class="art-side" d="M66 119L120 95V110L66 135ZM194 119L248 95V110L194 135Z"/>
+    <path class="art-panel art-outline" d="M12 95L66 70L120 95L66 120ZM140 95L194 70L248 95L194 120Z"/>
+  </g>
+  <g class="art-rim" stroke-width="2.3">
+    <path d="M24 111l30 14m98-14 30 14" stroke-dasharray="3 7"/>
+    <path class="art-light" d="M78 125l30-14m98 14 30-14" stroke-dasharray="3 7"/>
+  </g>
+  <path class="art-side" d="M36 89V96L66 110L96 96V89ZM158 89V96L194 113L230 96V89Z"/>
+  <path class="art-primary" d="M36 89L66 75L96 89L66 103ZM158 89L194 72L230 89L194 106Z"/>
+  <path class="art-panel" d="M53 89L66 83L79 89L66 95Z" opacity=".8"/>
+  <path class="art-panel" stroke="none" d="M205 77L208 79L172 96L169 94ZM217 83L220 85L184 102L181 100ZM180 79L183 77L219 94L216 96ZM168 85L171 83L207 100L204 102Z"/>
 </svg>

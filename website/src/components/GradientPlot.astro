@@ -1,0 +1,37 @@
+---
+import examples from "../playground/examples.json";
+
+const [inputs, squares, gradients] = examples[0].diagram.terms.map(term => term.value[0]);
+// Project the original samples and their derivatives into one quadratic plot.
+const points = inputs.map((x, i) => {
+  const slope = gradients[i];
+  const dx = 30 * 54 / (21 * Math.abs(slope));
+  return { x, slope, cx: 160 + 54 * x, cy: 120 - 21 * squares[i], dx };
+});
+---
+<fieldset class="gradient-plot" data-gradient-plot hidden>
+  <legend>Choose an input to see the slope of x²</legend>
+  <div class="gradient-chart">
+    <svg viewBox="0 0 320 148" fill="none" aria-hidden="true">
+      <path class="plot-grid" stroke-dasharray="2 5" d="M15 36H305M15 99H305M52 10V120M106 10V120M214 10V120M268 10V120" />
+      <path class="plot-grid" d="M15 120H305M160 10V124" />
+      <path class="plot-curve" d="M35.8 8.91Q160 231.09 284.2 8.91" />
+      {points.map(({ x, slope, cx, cy, dx }) => (
+        <g transform={`translate(${cx} ${cy})`}>
+          <path data-tangent d={`M${-dx} ${Math.sign(slope) * 30}L${dx} ${-Math.sign(slope) * 30}`} />
+          <circle r="5" />
+          <text y={140 - cy} text-anchor="middle">{x}</text>
+        </g>
+      ))}
+      <text x="160" y="140" text-anchor="middle">0</text>
+    </svg>
+    {points.map(({ cx, cy }, i) => <label aria-hidden="true" for={`slope-${i}`}
+      style={{ left: `${100 * cx / 320}%`, top: `${100 * cy / 148}%` }} />)}
+  </div>
+  <div class="gradient-options">
+    {points.map(({ x, slope }, i) => <label>
+      <input class="sr-only" type="radio" name="gradient" id={`slope-${i}`} value={slope} checked={i === 0} />
+      <span>x = {x}</span><strong>Slope {slope}</strong>
+    </label>)}
+  </div>
+</fieldset>

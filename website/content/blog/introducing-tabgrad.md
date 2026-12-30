@@ -38,7 +38,20 @@ print(x.grad.tolist())
 # [-2.0, 4.0]
 ```
 
-[Run this example in the playground](/playground/?example=first-gradient&language=python&device=cpu). Change either number and run it again. The two gradients are twice the corresponding inputs.
+<figure class="gradient-example">
+  <figcaption>Input <var>x</var> → gradient <strong>2<var>x</var></strong></figcaption>
+  <span>−1 → <strong>−2</strong></span>
+  <span>2 → <strong>4</strong></span>
+</figure>
+
+<details class="disclosure post-experiment">
+  <summary>What changes if you replace −1 with 1?</summary>
+  <p>The loss stays at <strong>5</strong>. Squaring removes the sign, but the first gradient flips from <strong>−2</strong> to <strong>2</strong>. The second stays at <strong>4</strong>.</p>
+</details>
+
+[Try the sign change in Playground&nbsp;→](/playground/?example=first-gradient&language=python&device=cpu)
+
+Run the original example first. Open **Gradient descent** and compare the two learning rates. Can you find a step where the inputs differ but the loss is the same?
 
 In the playground, `import torch` uses Tabgrad’s implementation of the supported PyTorch operations. It doesn’t load the official PyTorch package. Pyodide runs Python, and Tabgrad handles the tensors and calculations. You can also use Tabgrad directly from JavaScript.
 

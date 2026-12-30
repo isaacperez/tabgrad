@@ -1,0 +1,37 @@
+---
+interface Props {
+  id: string;
+  source: string;
+  compactSource?: string;
+}
+const { id, source, compactSource } = Astro.props;
+const compact = compactSource !== undefined;
+---
+<div class="runner-input">
+  {!compact && <div class="panel-header editor-header">
+    <label for={`${id}-code`}>Code</label>
+    <button class="text-button editor-action" type="button" data-editor-action hidden></button>
+    <button class="text-button run-jump" type="button" data-jump-run disabled hidden>Run controls ↑</button>
+    <span class="editor-shortcut">Run with <kbd>Ctrl</kbd> + <kbd>Enter</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
+  </div>}
+  <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-python`} aria-busy="false">
+    <div class="syntax-editor">
+      {compact && [source, compactSource].map(program =>
+        <pre class="editor-measure" aria-hidden="true">{program}</pre>
+      )}
+      <pre class="syntax-layer" data-syntax-layer aria-hidden="true"></pre>
+      <textarea
+        id={`${id}-code`}
+        class="run-editor"
+        aria-label="Python code"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        readonly
+        rows={compact ? 7 : 8}
+      >{source}</textarea>
+    </div>
+    <p class="syntax-notice" data-syntax-notice role="status" hidden></p>
+  </div>
+</div>

@@ -1,14 +1,35 @@
+---
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+---
 <div class="run-controls">
   <div class="execution-options">
     <span class="execution-label">Run on</span>
     <div class="device-choice" role="group" aria-label="Execution device">
-      <button type="button" data-run-device="cpu" aria-pressed="true">CPU</button>
-      <button type="button" data-run-device="webgpu" aria-pressed="false">GPU</button>
+      <button type="button" data-run-device="cpu" aria-pressed="true" disabled>CPU</button>
+      <button type="button" data-run-device="webgpu" aria-pressed="false" disabled>GPU</button>
     </div>
   </div>
-  <div class="run-actions">
-    <button class="button primary" type="button" aria-label="Run code" data-run disabled>Run <span aria-hidden="true">▶</span></button>
-    <button class="button secondary" type="button" data-stop disabled>Stop</button>
+  <div class="run-actions" role="group" aria-label="Run controls" tabindex="-1">
+    <button class="button primary" type="button" aria-label="Run code" aria-controls={`${id}-output`} data-run disabled>
+      Run
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+        <path d="M2.5 2a1 1 0 0 1 1.5-.86l8.4 5a1 1 0 0 1 0 1.72l-8.4 5a1 1 0 0 1-1.5-.86Z" />
+      </svg>
+    </button>
+    <button class="button secondary" type="button" aria-controls={`${id}-output`} data-stop disabled>Stop</button>
   </div>
-  <p class="run-status" role="status" aria-live="polite">Preparing the example…</p>
+  <p class="run-feedback" role="status" aria-live="polite" aria-atomic="true">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle class="idle" cx="8" cy="8" r="3" fill="currentColor" stroke="none" />
+      <path class="loading" d="M12.5 3.5H1.8L8 14l5-8.5H7.5" />
+      <path class="complete" d="m2 8 4 4 8-8" />
+      <path class="error" d="M8 2 1.5 14h13L8 2Zm0 4.5v3m0 2v.1" />
+      <rect class="stopped" x="3" y="3" width="10" height="10" rx="2" />
+    </svg>
+    <span class="run-provenance" data-run-provenance hidden>Previous run<span class="sr-only">. Code changed. Output and measurements are from the previous run.</span></span>
+    <span class="run-status">Preparing the example…</span><span data-output-notice class="sr-only"></span>
+  </p>
 </div>

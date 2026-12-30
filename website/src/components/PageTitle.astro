@@ -1,11 +1,58 @@
 ---
 import compatibilityFiltersUrl from "../documentation/operation-compatibility-filters.mjs?url&no-inline";
 import siteData from "../../.generated/site-data.json";
+import examples from "../playground/examples.json";
 
 // The authoritative Markdown supplies its original H1 and fragment identity.
 // Custom pages also supply their own H1. Keep Starlight's skip-link destination.
-const showCompatibilityFilters = siteData.documents.some(document =>
-  document.route === Astro.url.pathname && document.operationCompatibility);
+const page = siteData.documents.find(document => document.route === Astro.url.pathname);
+const source = page?.source.split("/")[1];
+const chapter = source === "javascript-api.md" || source === "compatibility.md" ? "reference" : source;
+const chapters: Record<string, string> = {
+  concepts: "Concepts", reference: "Reference", architecture: "Architecture",
+  components: "Components", flows: "Execution flows",
+};
+const label = chapter && chapters[chapter];
+// The weighted sum and the two-input example share a reference. Link to the latter for both partials.
+const example = page?.version === siteData.runtimeVersion
+  ? examples.find(item => item.reference === page.source && item.id !== "weighted-sum")
+  : undefined;
+const experiments: Record<string, string> = {
+  "first-gradient": "Why does −1 give a slope of −2?",
+  "functional-gradients": "Trace the two input gradients",
+  "matrix-products": "How does the first cell become 58?",
+};
 ---
 <span id="_top" class="tabgrad-page-start" tabindex="-1"></span>
-{showCompatibilityFilters && <script is:inline type="module" src={compatibilityFiltersUrl} data-operation-compatibility-script></script>}
+{label && <div class="chapter-intro" data-pagefind-ignore>
+  <span>
+    <svg viewBox="0 0 64 36" width="64" height="36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {chapter === "concepts" && <>
+        <path opacity=".45" d="M3 29H61M32 4V32M16 5V29M48 5V29" stroke-dasharray="2 3" />
+        <path d="M5 4Q32 54 59 4M34 30L58 7" stroke-width="2" />
+        <circle cx="46" cy="22.3" r="3" />
+      </>}
+      {chapter === "reference" && <>
+        <path opacity=".55" d="M19 6H45V30H19ZM32 6V30M19 18H45" />
+        <path d="M14 4H10V32H14M50 4H54V32H50" stroke-width="2" />
+        <path fill="currentColor" d="M34.5 8.5H42.5V15.5H34.5Z" />
+      </>}
+      {chapter === "architecture" && <>
+        <path d="M6 17L32 29L58 17M6 22L32 34L58 22" opacity=".6" stroke-width="1.5" />
+        <path d="M6 13L32 2L58 13L32 25ZM19 7.5L45 19M19 19L45 7.5" stroke-width="1.7" />
+      </>}
+      {chapter === "components" && <>
+        <path d="M13 18H28M36 18H51M32 13V4M32 23V32" stroke-width="1.5" />
+        <path d="M6 14H14V22H6ZM50 14H58V22H50Z" />
+        <circle cx="32" cy="18" r="5" />
+      </>}
+      {chapter === "flows" && <>
+        <path d="M11 7C26 7 21 18 36 18H53M11 29C26 29 21 18 36 18M47 12L53 18L47 24" stroke-width="1.7" />
+        <circle cx="8" cy="7" r="3" /><circle cx="8" cy="29" r="3" />
+      </>}
+    </svg>
+    {label} · v{page?.version}
+  </span>
+  {example && experiments[example.id] && <a title="Try this example in Playground" href={`/playground/?example=${example.id}&language=python&device=cpu#original-example`}>{experiments[example.id]} →</a>}
+</div>}
+{page?.operationCompatibility && <script is:inline type="module" src={compatibilityFiltersUrl} data-operation-compatibility-script></script>}

@@ -23,8 +23,8 @@ const projectNavigation = [
 ---
 <div class="tabgrad-header">
   <a href="/" class="tabgrad-brand" aria-label="Tabgrad home" aria-current={current === "/" ? "page" : undefined}>
-    <img class="light-logo" src="/brand/tabgrad-logo.svg" alt="Tabgrad" width="146" height="38" />
-    <img class="dark-logo" src="/brand/tabgrad-logo-dark.svg" alt="Tabgrad" width="146" height="38" />
+    <img class="light-logo" src="/brand/tabgrad-logo.svg" alt="Tabgrad" width="791" height="228" loading="lazy" />
+    <img class="dark-logo" src="/brand/tabgrad-logo-dark.svg" alt="Tabgrad" width="791" height="228" loading="lazy" />
   </a>
   <nav aria-label="Main navigation" class="tabgrad-navigation">
     {navigation.map(([label, href]) => <a
@@ -35,6 +35,7 @@ const projectNavigation = [
     </a>)}
   </nav>
   <div class="tabgrad-header-actions">
+    <Search />
     <a
       class="project-icon-link header-repository"
       href={repositoryUrl}
@@ -43,7 +44,6 @@ const projectNavigation = [
     >
       <Icon name="github" />
     </a>
-    <Search />
     <div class="header-appearance" title="Change color theme">
       <ThemeAppearance />
     </div>
@@ -52,7 +52,7 @@ const projectNavigation = [
     class="site-menu-toggle"
     type="button"
     popovertarget="tabgrad-site-menu"
-    aria-label="Site navigation"
+    aria-label="Site menu"
   >
     <span>Menu</span>
     <Icon name="bars" class="open-menu" />

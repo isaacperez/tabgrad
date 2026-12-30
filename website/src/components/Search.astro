@@ -6,16 +6,16 @@ const scope = documentationSearchScope(data, Astro.url.pathname);
 ---
 <site-search>
   <button type="button" data-open-modal aria-label="Search" aria-keyshortcuts="Control+K Meta+K">
-    <Icon name="magnifier" /><span>Search</span>
+    <Icon name="magnifier" /><span>Search</span><kbd aria-hidden="true">Ctrl K</kbd>
   </button>
   <dialog aria-label="Search">
     <div class="dialog-frame">
       <div class="search-dialog-heading"><strong>Search</strong><button type="button" data-close-modal>Close</button></div>
       <div class="search-scope">
         <label for="search-scope">Search in</label>
-        <select id="search-scope" data-search-scope>
-          <option value="current" selected={scope === "current"}>Current website and documentation</option>
-          {data.releases.filter(release => release.available).map(release => <option value={release.version} selected={scope === release.version}>Tabgrad v{release.version} documentation</option>)}
+        <select id="search-scope" data-search-scope data-preferred={scope === "current" ? data.runtimeVersion : scope}>
+          <option value="current" selected={scope === "current"}>Site and current docs</option>
+          {data.releases.filter(release => release.available).map(release => <option value={release.version} selected={scope === release.version}>v{release.version} docs</option>)}
           <option value="">All versions and pages</option>
         </select>
       </div>

@@ -143,13 +143,33 @@ test("diagrams remain attributable and preserve their source", () => {
   const result = adaptDocument({ source, body }, docs, "a".repeat(40));
   assert.equal(result.diagrams.length, 1);
   assert.match(result.diagrams[0].definition, /A\[Input\] --> B\[Output\]/);
+  assert.equal(result.diagrams[0].layout, "flowchart TB\n A[Input] --> B[Output]");
   const sizes = new Map([[result.diagrams[0].id, { width: 700, height: 320 }]]);
   const rendered = result.render(sizes);
   assert.match(rendered, /width="700" height="320"/);
+  assert.match(rendered, /<figcaption[^>]*>.*Fit to width.*Open full-size diagram.*<\/figcaption><div class="diagram-viewport"/);
   assert.match(rendered, /Diagram source/);
   assert.match(rendered, /<a href="\/diagrams\/[a-f0-9]+\.svg">Open full-size diagram<\/a>/);
   assert.match(rendered, /class="diagram-viewport" tabindex="0" role="group" aria-label="Scrollable diagram: One: One"/);
   assert.equal(textContent(findElement(parseFragment(rendered), "code")), result.diagrams[0].definition);
+});
+
+test("groups without explicit lane directions can follow the page vertically", () => {
+  const source = "docs/concepts/a.md";
+  const definition = "flowchart LR\n subgraph Lane\n  A --> B\n end\n B --> C";
+  const entry = { source, body: "# Example\n\n```mermaid\n" + definition + "\n```\n" };
+  const result = adaptDocument(entry, createDocumentIndex([entry]), "a".repeat(40));
+  assert.equal(result.diagrams[0].layout, definition.replace("flowchart LR", "flowchart TB"));
+  assert.equal(result.diagrams[0].definition, definition);
+  assert.equal(textContent(findElement(parseFragment(result.render()), "code")), definition);
+});
+
+test("grouped flowcharts keep the directions of their authored lanes", () => {
+  const source = "docs/concepts/a.md";
+  const definition = "flowchart LR\n subgraph Lane\n  direction TB\n  A --> B\n end";
+  const entry = { source, body: "# Example\n\n```mermaid\n" + definition + "\n```\n" };
+  const result = adaptDocument(entry, createDocumentIndex([entry]), "a".repeat(40));
+  assert.equal(result.diagrams[0].layout, definition);
 });
 
 test("Markdown rendering keeps multiline diagram source separate from the chapter", async () => {

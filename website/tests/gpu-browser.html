@@ -112,6 +112,21 @@ try {
   assert(text('[data-resource-state]').includes('cleanup unconfirmed'), 'forced termination never fabricates a binding acknowledgment');
   assert(await execute('import torch\nx = torch.tensor([2., 3.], dtype=torch.float32, device="webgpu")\nprint((x*x).tolist())') === '[4.0, 9.0]', 'new physical service works after forced termination');
   cases.push({ name: 'Stop running Python GPU and recover', passed: true });
+  frame.src = '/';
+  await until(() => frame.contentDocument?.querySelector('.compact-runner [data-run]')?.disabled === false, 'Home GPU initialization');
+  const home = frame.contentDocument;
+  home.querySelector('[data-run-device="webgpu"]').click();
+  for (const language of ['javascript', 'python']) {
+    home.querySelector(`[data-run-language="${language}"]`).click();
+    const plot = home.querySelector('[data-gradient-plot]');
+    const start = home.querySelector('[data-run]');
+    assert(plot.hidden, 'switching languages clears the previous graph');
+    start.click();
+    assert(plot.hidden, 'GPU setup cannot reveal a result');
+    await until(() => !start.disabled, 'Home GPU result');
+    assert(!plot.hidden && home.querySelector('.run-output').textContent.trim() === catalog[0][language].expected &&
+      home.querySelector('[data-resource-state]').textContent === 'GPU work completed', 'Home slopes follow the original GPU result');
+  }
   await phase('runtime-finished');
   const report = { passed: true, adapter, isolated: win.crossOriginIsolated, cases };
   document.querySelector('#result').textContent = JSON.stringify(report);

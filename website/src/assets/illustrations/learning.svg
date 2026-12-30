@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="56 16 368 248" role="img" aria-label="An open documentation guide with a page bookmark and code brackets">
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 260 160" role="img" aria-label="A point on a curved grid projected onto a reference page">
   <g class="art-shadow">
-    <path class="art-side" d="M80 68Q158 44 240 88Q322 44 400 68V226Q320 206 240 246Q160 206 80 226Z"/>
-    <path class="art-panel art-outline" d="M92 48Q164 30 240 74Q316 30 388 48V208Q316 188 240 226Q164 188 92 208Z"/>
-    <path class="art-line" d="M240 74V226"/>
-    <path class="art-arrow" d="M120 90H172"/>
-    <path class="art-detail" d="M120 116H202M120 134H190M120 160H202M120 178H180"/>
-    <path class="art-primary" d="M320 44Q332 42 344 43V104L332 96L320 104Z"/>
-    <path class="art-arrow" d="M296 130L276 150L296 170M336 130L356 150L336 170"/>
+    <path class="art-soft art-rim" d="M88 69L240 97L172 145L20 117Z" opacity=".7"/>
+    <path class="art-panel art-outline" d="M88 63L240 91L172 139L20 111Z"/>
+    <path class="art-rule" stroke-width="1.7" d="M60 95l31 5.7M53 100l42 7.7"/>
+    <path class="art-spark" stroke-width="2.3" d="M46 105l27 5"/>
   </g>
+  <path class="art-guides" d="M88 22V63M240 18V91M172 94V139M20 42V111"/>
+  <path class="art-faint art-accent" opacity=".92" d="M88 22Q164 68 240 18Q206 50 172 94Q96 116 20 42Q54 26 88 22Z"/>
+  <g class="art-lattice">
+    <path d="M126 39Q92 50 58 73M164 44Q130 62 96 92M202 37Q168 62 134 99M71 24.8Q147 77.8 223 34.8M37 34.8Q113 101.8 189 72.8"/>
+    <path class="art-fine" d="M107 32Q73 39.5 39 59M145 43Q111 57.5 77 84M183 42Q149 63.5 115 97M221 29Q187 57.5 153 98M79.5 23.2Q155.5 72.7 231.5 26.2M62.5 26.7Q138.5 83.2 214.5 43.7M54 29Q130 89 206 53M28.5 38.2Q104.5 108.7 180.5 83.2"/>
+  </g>
+  <path class="art-accent" stroke-width="2.8" d="M45.5 31.7Q121.5 95.2 197.5 62.7"/>
+  <path class="art-accent art-projection" stroke-width="1.5" stroke-dasharray="2 4" opacity=".72" d="M159.5 78V114"/>
+  <circle class="art-primary" cx="83.5" cy="57.4" r="3.4"/>
+  <circle class="art-primary" cx="121.5" cy="71.2" r="3.4"/>
+  <circle class="art-sample" cx="159.5" cy="72.9" r="5"/>
+  <ellipse class="art-primary art-projection" cx="159.5" cy="114" rx="4.3" ry="2.6"/>
 </svg>
