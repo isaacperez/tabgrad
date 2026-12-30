@@ -304,7 +304,7 @@ contact form or payment-data handling in this site.
 
 `PageIntro` owns secondary-page introductions. Without artwork, the title,
 explanation and optional action stay together in one column at every width.
-Playground, Blog and Licenses use the compact spacing and
+Playground, Versions, Blog and Licenses use the compact spacing and
 prose measure. Compact descriptions use native pretty wrapping to avoid short
 last lines while retaining the natural flow of prose, rather than balancing
 every line like a heading. Illustrated introductions pair the complete text group with
@@ -539,8 +539,9 @@ narrow screens and disappears when the source differs from the executed code.
 For a matching run of Matrix product, the matrix view groups actual output
 values using the original operand and product shapes. Choose a product cell
 to open its dot product calculation. Raw output keeps each language's original
-format, including JavaScript's flat arrays. Edited programs, warnings and
-failures retain the plain console.
+format, including JavaScript's flat arrays. Editing disables the cell links
+on the previous result. Running edited code, warnings and failures all use
+the plain console.
 
 References: [Starlight styling](https://starlight.astro.build/guides/css-and-tailwind/),
 W3C [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
@@ -735,10 +736,10 @@ JavaScript console formatting preserves non-finite numbers and negative zero in
 scalars and containers; ordinary data keeps its compact JSON-style presentation.
 This is readable console text, not a JSON export or a DevTools object inspector.
 
-The focusable output console is at most half the small viewport height. This
-leaves the surrounding workspace usable with long output rather than stretching
-the whole page. Native scrolling and selection retain every admitted line;
-the existing worker payload limits are separate. Errors show a headline and
+The focusable console limits plain text and raw output to half the small
+viewport height. Native scrolling and selection retain every admitted line.
+The matrix view fits its seven rows and controls without inner scrolling.
+The worker payload limits apply independently. Errors show a headline and
 available Python user line before the scrollable log. An expandable section
 keeps the complete diagnostic available. Headline extraction is presentation-only;
 unknown formats fall back to their first line and keep full details.

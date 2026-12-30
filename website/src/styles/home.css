@@ -123,6 +123,10 @@
 .compact-runner .output-header { margin: 0; color: var(--muted); }
 .compact-runner .output-header strong { font-weight: 500; }
 .compact-runner .run-console { min-width: 0; }
+.run-output button { background: none; border: 0; color: inherit; padding: 0; min-width: 2.5ch; }
+.run-output button:enabled { color: var(--accent-text); text-decoration: underline dotted; text-underline-offset: .22em; }
+.run-output button:enabled:is(:hover, :focus-visible) { color: var(--tg-code-number); }
+.marketing .run-output button:disabled { opacity: 1; }
 .compact-runner .run-output:not(:empty) { font-size: var(--sl-text-base); }
 .compact-runner[data-state="idle"] .run-output:empty::before { content: "—"; }
 .compact-runner .run-failure, .compact-runner[data-state="error"] .run-console { grid-column: 1 / -1; }
