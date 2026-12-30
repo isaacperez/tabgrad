@@ -103,30 +103,32 @@
   .live-runner .syntax-editor :is(.run-editor, .syntax-layer) { line-height: 1.5; }
   .live-runner:is([data-state="idle"], [data-state="loading"], [data-state="complete"]) .runner-result { padding-block: 0; }
   .live-runner:is([data-state="idle"], [data-state="loading"], [data-state="complete"]) .output-header { display: none; }
-  /* Until the first line arrives, let progress occupy the empty console row. */
-  .live-runner[data-state="loading"] .run-console { min-height: var(--tg-control-size); }
-  .live-runner[data-state="loading"]:has(.run-output:empty) .run-feedback {
-    display: flex; align-items: center; order: 2; flex-basis: 100%; max-width: none;
-    min-height: var(--tg-control-size); margin-block: var(--tg-space-1) calc(-1 * (var(--tg-control-size) + var(--tg-space-3)));
-    z-index: 1; pointer-events: none;
+  .live-runner:is([data-state="idle"], [data-state="loading"], [data-state="complete"]) .run-console {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2);
+    min-height: max(var(--tg-control-size), 3 * var(--tg-text-meta)); scrollbar-gutter: auto; --tg-focus-offset: var(--sl-outline-offset-inside);
   }
-  .live-runner[data-state="loading"] .run-feedback svg { top: calc(50% - .5em); }
-  .live-runner:is([data-state="idle"], [data-state="complete"]) .run-console { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--tg-space-2); scrollbar-gutter: auto; --tg-focus-offset: var(--sl-outline-offset-inside); }
-  .live-runner[data-state="complete"] .run-output { min-width: 0; font-size: var(--sl-text-base); }
+  .live-runner:is([data-state="loading"], [data-state="complete"]) .run-output { min-width: 0; font-size: var(--sl-text-base); }
   .live-runner[data-state="complete"] :is(.original-jump, [data-explore-gradients]) { margin-inline-start: auto; font-size: var(--tg-text-meta); }
-  /* The success announcement stays live. Reuse its icon next to the result. */
-  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) {
-    position: absolute; top: 100%; inset-inline-start: var(--tg-runner-gutter);
-    height: var(--tg-control-size); width: var(--tg-space-4); padding: 0; z-index: 1; pointer-events: none;
+  /* Progress occupies the empty console row. Once output arrives, retain
+     its live announcement and show just the state icon beside the text. */
+  .live-runner:is([data-state="loading"], [data-state="complete"]) .run-feedback:has(.run-provenance[hidden]) {
+    position: absolute; top: 100%; inset-inline: var(--tg-runner-gutter); max-width: none;
+    display: flex; align-items: center; height: max(var(--tg-control-size), 3em); z-index: 1; pointer-events: none;
   }
-  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) .run-status { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  .live-runner[data-state="complete"] .run-feedback:has(.run-provenance[hidden]) svg { top: calc(50% - .5em); }
-  .live-runner[data-state="complete"]:has(.run-provenance[hidden]) .run-console { padding-inline-start: var(--tg-space-6); }
+  .live-runner:is([data-state="loading"], [data-state="complete"]) .run-feedback:has(.run-provenance[hidden]) svg { top: calc(50% - .5em); }
+  .live-runner:is([data-state="complete"], [data-state="loading"]:has(.run-output:not(:empty))) .run-feedback:has(.run-provenance[hidden]) .run-status {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .live-runner:is([data-state="loading"], [data-state="complete"]):has(.run-provenance[hidden]) .run-console { padding-inline-start: var(--tg-space-6); }
   .live-runner[data-state="idle"] .run-output:empty::before { content: "Run to see output."; }
   .live-runner:is([data-state="complete"], [data-state="error"], [data-state="stopped"]) .original-jump { display: inline-flex; min-height: var(--tg-control-size); align-items: center; color: var(--accent-text); }
   .live-runner:has([data-descent]:not([hidden])) .run-console .original-jump { display: none; }
   .live-runner:has([data-descent]:not([hidden])) [data-explore-gradients] { display: inline-flex; align-items: center; color: var(--accent-text); }
   .runner-result .output-header { flex-wrap: wrap; align-items: center; row-gap: 0; }
+}
+@media (width < 23rem) {
+  [data-explore-gradients] span { display: none; }
+  [data-explore-gradients] { text-transform: capitalize; }
 }
 @container editor-toolbar (width < 26rem) {
   .editor-tools .copy-editor[data-copied] { position: relative; }

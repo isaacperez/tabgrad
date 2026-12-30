@@ -914,6 +914,27 @@ async function checkPresentation(page, execute, examples) {
       }
     } finally { frame.style.width = width; resetPresentation(page); }
   });
+  await presentationCase('progress and short streaming output share a stable mobile row', async () => {
+    const width = frame.style.width;
+    try {
+      frame.style.width = '390px';
+      resetPresentation(page);
+      input.value = 'console.log(42); await new Promise(() => {});';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const top = () => input.getBoundingClientRect().top + frame.contentWindow.scrollY;
+      const before = top();
+      page.querySelector('[data-run]').click();
+      await until(() => stdout.textContent.trim() === '42', 'first streamed line');
+      const stop = page.querySelector('[data-stop]');
+      assert(!stop.disabled && stop.getBoundingClientRect().height >= 44 && Math.abs(top() - before) < 1,
+        'streaming moved the editor by ' + (top() - before) + 'px or hid Stop');
+    } finally {
+      page.querySelector('[data-stop]').click();
+      await until(() => !page.querySelector('[data-run]').disabled, 'streaming stopped');
+      frame.style.width = width;
+      resetPresentation(page);
+    }
+  });
   await presentationCase('gradient descent is a reversible illustration of the original result', async () => {
     const width = frame.style.width;
     try {

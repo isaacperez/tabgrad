@@ -6,7 +6,8 @@ import examples from "../playground/examples.json";
 // The authoritative Markdown supplies its original H1 and fragment identity.
 // Custom pages also supply their own H1. Keep Starlight's skip-link destination.
 const page = siteData.documents.find(document => document.route === Astro.url.pathname);
-const chapter = page?.source.split("/")[1];
+const source = page?.source.split("/")[1];
+const chapter = source === "javascript-api.md" || source === "compatibility.md" ? "reference" : source;
 const chapters: Record<string, string> = {
   concepts: "Concepts", reference: "Reference", architecture: "Architecture",
   components: "Components", flows: "Execution flows",

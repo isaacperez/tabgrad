@@ -41,7 +41,7 @@ starlight-toc a[aria-current="true"] { border-color: var(--violet); color: var(-
 }
 @container docs-overview (width < 26rem) {
   .docs-overview-art { max-width: 11rem; }
-  .docs-overview-art :is(.art-lattice, .art-shadow, .art-guides, .art-projection, .art-primary:first-of-type) { display: none; }
+  .docs-overview-art :is(.art-fine, .art-shadow, .art-guides, .art-projection, .art-primary:first-of-type) { display: none; }
   .docs-overview-art .artwork { margin-bottom: -12%; }
   .docs-overview-intro { gap: var(--tg-space-2); margin-bottom: var(--tg-space-4); }
   .docs-overview-intro p:last-child { margin-bottom: 0; }

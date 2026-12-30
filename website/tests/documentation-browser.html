@@ -62,6 +62,8 @@ try {
     const doc = frame.contentDocument;
     assert(doc.querySelector('meta[name="tabgrad-documentation-version"]').content === '0.3.0', 'Page lost its selected version');
     assert(doc.title.startsWith('v0.3.0 · '), 'Documentation tabs must identify their edition');
+    assert(doc.querySelector('.chapter-intro')?.textContent.includes('Reference · v0.3.0'),
+      'Top-level API references expose their edition outside the navigation');
     assert(doc.querySelector('link[rel="canonical"]').href.endsWith('/docs/0.3.0/javascript-api/'), 'Canonical version differs');
     const menu = doc.querySelector('.docs-menu-toggle');
     if (width === 390) {

@@ -592,8 +592,9 @@ size determine whether the control is useful. Diagrams taller than the screen
 also offer a height-limited overview even when their width fits. In narrow columns, wide
 diagrams have a bounded, keyboard-scrollable viewport. Switching back
 from the overview restores both scroll axes. Fitting a wide diagram removes
-the pan hint and keyboard stop. At reductions beyond half size the checkbox
-is labelled Overview. Toggle it again to return to the previous reading
+the pan hint and keyboard stop. Diagrams wider than twice the reading area
+use the label Overview. Other tall diagrams use Fit to screen.
+Toggle it again to return to the previous reading
 position, or select a point on the fitted image to magnify it. The entire
 image and its vertical padding form one touch target. Keyboard
 activation zooms to the center and returns focus to the scrollable image.
