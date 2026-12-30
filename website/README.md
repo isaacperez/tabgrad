@@ -349,7 +349,7 @@ Text navigation keeps the same underline/color treatment for hover and the
 current page; it does not also paint a hover or active background.
 
 The `ink-surface` role supplies foregrounds, diagnostics and controls for the
-code workspace and release panel. The shared runner frame separates its toolbar,
+code workspace. The release panel uses the page surface. The shared runner frame separates its toolbar,
 editable source, output and supporting information. Example choices remain
 ordinary buttons at every width. Before the cards can paint, the Playground
 reads the same CSS layout mode used on resize to open the chooser on wide
@@ -417,9 +417,9 @@ calculation and execution context below the actual output. Run details
 groups the measurements and diagnostics in a separate disclosure there.
 Warnings and error messages stay visible
 when Details is closed. A successful run of the original program changes
-Details to Explore gradients. It requires the exact original source in
+Details to Explore slopes. It requires the exact original source in
 both the completed run and the editor, plus the expected console text.
-Choosing a point or its radio control shows the tangent to that input's
+Choosing a printed value, point or radio control shows the tangent to that input's
 squared term and highlights its source literal and printed gradient.
 The graphic never evaluates code or changes console text.
 Both editors keep a focusable line for the console even when a program prints
@@ -473,9 +473,10 @@ aligns the artwork, headings, descriptions and actions within each row while
 text keeps its natural height.
 
 Versions separates available capability groups, execution requirements,
-versioned limits and release history. The opening illustration plots the
-Playground release and up to two predecessors from the release data.
-History rows stack on narrow screens.
+versioned limits and release history. The runtime appears as metadata next to
+its documentation. An expandable list also links to the other available
+editions, identifying local previews. History groups patch releases by major
+and minor version. Rows stack on narrow screens.
 On wider screens each version, title and release link share a row with
 documentation links aligned under the title.
 Backend cards share content rows through subgrid, including their nested native
@@ -499,8 +500,9 @@ execution indicator. The original brand logos remain unmodified.
 About relates a sum of squares to its surface. Contact pins two annotations
 to one curve. The setup folder uses the two actual file names and has room
 for the longer one even on a narrow phone.
-The blog keeps the loss and gradient in their own panel beside the parabola.
-The article adds both tangents to the simpler listing artwork.
+The introductory article pairs the loss and gradient with a contour map.
+The arrow points outwards from the input, perpendicular to its contour.
+A short prediction about changing the input sign precedes the Playground link.
 
 `IntegrationMap` keeps essential labels as native text. `ExampleDiagram` reads
 explanatory data from the existing example catalogue, under the original-example
@@ -527,10 +529,18 @@ The Playground keeps its original explanation in the output column on wide
 screens and below the code on smaller ones. A short successful run uses the
 same mobile row as the idle prompt, with the live announcement retained.
 The original first-gradient program and matching successful output unlock
-a three-step descent simulation. Its mesh, values and path are derived at
-build time from the example inputs, with a learning rate of 0.25. Stepping
-does not run code or modify the console. The simulation starts collapsed on
+a three-step descent simulation. Its mesh and samples are derived at build
+time from the example inputs. Comparing learning rates 0.25 and 0.75 shows
+that halving both coordinates and reversing their signs gives the same loss
+as halving them alone. A restart returns to the first point. Stepping does
+not run code or modify the console. The simulation starts collapsed on
 narrow screens and disappears when the source differs from the executed code.
+
+For a matching run of Matrix product, the matrix view groups actual output
+values using the original operand and product shapes. Choose a product cell
+to open its dot product calculation. Raw output keeps each language's original
+format, including JavaScript's flat arrays. Edited programs, warnings and
+failures retain the plain console.
 
 References: [Starlight styling](https://starlight.astro.build/guides/css-and-tailwind/),
 W3C [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
@@ -700,8 +710,8 @@ an existing filename alone cannot establish immutable content.
 
 Versions keeps a curated list of published releases, including the selected
 runtime. The build rejects a runtime pin absent from that list, so updating the
-package also requires reviewing its history entry. Entries after the selected
-version form Previous releases; support documents alone do not establish publication.
+package also requires reviewing its history entry. Only published entries appear
+in the release history. Support documents alone do not establish publication.
 
 ## Result identity, console and example links
 

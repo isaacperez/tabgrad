@@ -17,6 +17,11 @@ const label = chapter && chapters[chapter];
 const example = page?.version === siteData.runtimeVersion
   ? examples.find(item => item.reference === page.source && item.id !== "weighted-sum")
   : undefined;
+const experiments: Record<string, string> = {
+  "first-gradient": "Why does −1 give a slope of −2?",
+  "functional-gradients": "Trace the two input gradients",
+  "matrix-products": "How does the first cell become 58?",
+};
 ---
 <span id="_top" class="tabgrad-page-start" tabindex="-1"></span>
 {label && <div class="chapter-intro" data-pagefind-ignore>
@@ -48,6 +53,6 @@ const example = page?.version === siteData.runtimeVersion
     </svg>
     {label} · v{page?.version}
   </span>
-  {example && <a href={`/playground/?example=${example.id}&language=python&device=cpu#original-example`}>Explore in Playground →</a>}
+  {example && experiments[example.id] && <a title="Try this example in Playground" href={`/playground/?example=${example.id}&language=python&device=cpu#original-example`}>{experiments[example.id]} →</a>}
 </div>}
 {page?.operationCompatibility && <script is:inline type="module" src={compatibilityFiltersUrl} data-operation-compatibility-script></script>}

@@ -49,6 +49,8 @@ const head = [
   .post-cover { display: grid; justify-items: center; margin-top: var(--tg-space-4); background: radial-gradient(ellipse at center, var(--tg-art-faint), transparent 70%); }
   .post-cover :global(.illustration) { max-width: 30rem; }
   .post-body { overflow-wrap: anywhere; }
+  .post-body :global(.post-experiment) { border-bottom: var(--tg-divider); margin-bottom: var(--tg-space-4); }
+  .post-body :global(.post-experiment summary) { color: var(--accent-text); }
   .post-body :global(p) { line-height: 1.75; text-wrap: pretty; }
   .post-body :global(h2) { text-wrap: balance; }
   .post-body > :global(:first-child) { margin-top: 0; }

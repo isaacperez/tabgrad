@@ -47,6 +47,60 @@ const captureDraft = `
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     showExplanation();
   });
+  const output = document.querySelector<HTMLPreElement>(".run-output")!;
+  const matrices = document.querySelector<HTMLElement>(".matrix-view")!;
+  const toggle = document.querySelector<HTMLButtonElement>("[data-raw-output]")!;
+  function showRawOutput(raw: boolean) {
+    output.hidden = !raw;
+    matrices.hidden = raw;
+    toggle.textContent = raw ? "Matrix view" : "Raw output";
+  }
+  toggle.addEventListener("click", () => showRawOutput(output.hidden === true));
+  output.addEventListener("matrix-result", event => {
+    if (matrices.childElementCount) return;
+    const [a, b, product] = (event as CustomEvent<{ value: number[][] }[]>).detail;
+    const lines = output.textContent.split("\n");
+    const cells = explanation.querySelectorAll<HTMLButtonElement>(".matrix-terms [data-calculation]");
+    // Only the verified original prints product, dA and dB in that order.
+    // JavaScript returns flat arrays, so row boundaries come from the operands.
+    for (const [index, term] of [product, a, b].entries()) {
+      const group = document.createElement("span");
+      group.className = "matrix-output";
+      const [label, numbers] = lines[index].split(": ");
+      const name = document.createElement("span");
+      name.textContent = label;
+      const rows = document.createElement("span");
+      const values = numbers.match(/-?\d+(?:\.\d+)?/g)!;
+      let position = 0;
+      for (const row of term.value) {
+        const line = document.createElement("span");
+        line.setAttribute("data-matrix-row", "");
+        for (const _ of row) {
+          const value = index === 0 ? document.createElement("button") : document.createElement("span");
+          value.textContent = values[position];
+          if (value instanceof HTMLButtonElement) {
+            const cell = cells[position];
+            value.type = "button";
+            value.setAttribute("data-product", "");
+            value.setAttribute("aria-label", `Trace product ${value.textContent}`);
+            value.addEventListener("click", () => {
+              explanation.open = true;
+              cell.click();
+              cell.focus({ preventScroll: true });
+              cell.scrollIntoView({ block: "center" });
+            });
+          }
+          line.append(value);
+          position++;
+        }
+        rows.append(line);
+      }
+      group.append(name, rows);
+      matrices.append(group);
+    }
+    toggle.hidden = false;
+    showRawOutput(false);
+  });
   function followExplanationLink() {
     if (location.hash === "#original-example") showExplanation();
   }

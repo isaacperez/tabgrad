@@ -3,6 +3,7 @@ import examples from "../playground/examples.json";
 
 const [x, y] = examples.find(example => example.id === "first-gradient")!.diagram.terms[0].value[0];
 const rate = 0.25;
+const alternateRate = 1 - rate;
 const radius = 2.6;
 // Orthographic view of the sum of squares. Each grid line is exactly quadratic.
 function project(a: number, b: number) {
@@ -25,7 +26,11 @@ for (let i = -9; i <= 9; i++) {
 const steps = Array.from({ length: 4 }, (_, step) => {
   const scale = (1 - 2 * rate) ** step;
   const a = x * scale, b = y * scale;
+  // Complementary rates give opposite step factors, hence identical squared norms.
+  const alternate = (1 - 2 * alternateRate) ** step;
   return {
+    alternateInput: `[${x * alternate}, ${y * alternate}]`,
+    alternatePoint: coordinates(project(x * alternate, y * alternate)),
     input: `[${a}, ${b}]`, loss: a*a + b*b, gradient: `[${2*a}, ${2*b}]`,
     point: coordinates(project(a, b)),
     path: arc(project(x, y), project((x+a)/2, (y+b)/2), project(a, b)),
@@ -41,6 +46,8 @@ const steps = Array.from({ length: 4 }, (_, step) => {
       <path d={arc(project(x, y), project(x/2, y/2), project(0, 0))} stroke="var(--tg-code-number)" stroke-width="2" stroke-dasharray="3 4" />
       <path data-path stroke="var(--tg-code-number)" stroke-width="2.5" />
       <circle cx="160" cy="153" r="3" stroke="var(--ink)" fill="var(--paper)" />
+      <path data-alternate-path stroke="var(--tg-code-keyword)" stroke-width="2" stroke-dasharray="5 4" />
+      <path data-alternate-marker d="M0 -9L9 0L0 9L-9 0Z" fill="var(--paper)" stroke="var(--tg-code-keyword)" stroke-width="2" />
       <g data-marker fill="var(--tg-code-number)">
         <circle r="13" opacity=".22" />
         <circle r="6" stroke="var(--paper)" stroke-width="2" />
@@ -48,26 +55,35 @@ const steps = Array.from({ length: 4 }, (_, step) => {
     </svg>
     <div>
       <p>Simulation · Learning rate {rate}</p>
+      <label class="compare-rate"><input type="checkbox" data-compare /> Compare with {alternateRate}</label>
       <dl aria-live="polite" aria-atomic="true">
-        <div><dt>Input</dt><dd data-input></dd></div>
+        <div><dt>Input <span class="rate-key">{rate}</span></dt><dd data-input></dd></div>
+        <div class="alternate"><dt>Input <span class="rate-key">{alternateRate}</span></dt><dd data-alternate-input></dd></div>
         <div><dt>Loss</dt><dd data-loss></dd></div>
-        <div><dt>Gradient</dt><dd data-gradient></dd></div>
+        <div class="single-rate"><dt>Gradient</dt><dd data-gradient></dd></div>
       </dl>
+      <p class="alternate" data-comparison></p>
       <div class="descent-actions">
         <button type="button" class="button secondary" data-previous>Previous</button>
         <button type="button" class="button primary" data-next>Take a step</button>
+        <button type="button" class="button primary" data-restart hidden>Restart</button>
       </div>
-      <p data-step></p>
+      <p data-step role="status"></p>
     </div>
   </div>
   <script type="application/json" is:inline set:html={JSON.stringify(steps)}></script>
 </details>
 <script>
   const demo = document.querySelector<HTMLDetailsElement>("[data-descent]")!;
-  const samples: { input: string; loss: number; gradient: string; point: string; path: string }[] =
+  const samples: {
+    input: string; loss: number; gradient: string; point: string; path: string;
+    alternateInput: string; alternatePoint: string;
+  }[] =
     JSON.parse(demo.querySelector("script")!.textContent);
   const previous = demo.querySelector<HTMLButtonElement>("[data-previous]")!;
   const next = demo.querySelector<HTMLButtonElement>("[data-next]")!;
+  const restart = demo.querySelector<HTMLButtonElement>("[data-restart]")!;
+  const compare = demo.querySelector<HTMLInputElement>("[data-compare]")!;
   let step = 0;
   function showStep(index: number) {
     step = index;
@@ -77,12 +93,38 @@ const steps = Array.from({ length: 4 }, (_, step) => {
     demo.querySelector("[data-gradient]")!.textContent = sample.gradient;
     demo.querySelector("[data-marker]")!.setAttribute("transform", `translate(${sample.point})`);
     demo.querySelector("[data-path]")!.setAttribute("d", sample.path);
-    demo.querySelector("[data-step]")!.textContent = `Step ${step} of ${samples.length - 1}`;
+    demo.querySelector("[data-alternate-input]")!.textContent = sample.alternateInput;
+    demo.querySelector("[data-alternate-marker]")!.setAttribute("transform", `translate(${sample.alternatePoint})`);
+    const path = samples.slice(0, step + 1).map(item => item.alternatePoint).join("L");
+    demo.querySelector("[data-alternate-path]")!.setAttribute("d", "M" + path);
+    demo.querySelector("[data-comparison]")!.textContent = step === 0
+      ? "Two paths, same loss. Both start at the same point."
+      : sample.input === sample.alternateInput
+        ? "The paths meet again. Both have the same loss."
+        : "Opposite sides of the minimum, exactly the same loss.";
+    const last = step === samples.length - 1;
+    const conclusion = last ? ` · Loss is 1/${samples[0].loss / sample.loss} of its initial value.` : "";
+    demo.querySelector("[data-step]")!.textContent = `Step ${step} of ${samples.length - 1}${conclusion}`;
     previous.disabled = step === 0;
-    next.disabled = step === samples.length - 1;
+    next.disabled = last;
+    next.hidden = last;
+    restart.hidden = !last;
   }
-  previous.addEventListener("click", () => showStep(step - 1));
-  next.addEventListener("click", () => showStep(step + 1));
-  demo.addEventListener("descent-start", () => showStep(0));
+  previous.addEventListener("click", () => {
+    showStep(step - 1);
+    if (previous.disabled) next.focus({ preventScroll: true });
+  });
+  next.addEventListener("click", () => {
+    showStep(step + 1);
+    if (next.hidden) restart.focus({ preventScroll: true });
+  });
+  restart.addEventListener("click", () => {
+    showStep(0);
+    next.focus({ preventScroll: true });
+  });
+  demo.addEventListener("descent-start", () => {
+    compare.checked = false;
+    showStep(0);
+  });
   showStep(0);
 </script>

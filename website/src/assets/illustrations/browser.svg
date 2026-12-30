@@ -1,40 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 384 190" role="img" aria-label="For inputs −1 and 2, the sum of squares is 5. The slopes of the two squares are −2 and 4.">
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork art-scene" viewBox="0 0 384 190" role="img" aria-label="At (−1, 2), the loss is 5. The gradient [−2, 4] points outwards across the contours.">
   <g class="art-shadow">
-    <rect class="art-code art-outline" x="8" y="12" width="172" height="166" rx="13"/>
-    <path class="art-rule" opacity=".38" d="M8 48H180M24 111H164"/>
-    <circle class="art-highlight" cx="26" cy="30" r="3"/>
-    <circle class="art-rim" cx="38" cy="30" r="2.5"/>
-    <circle class="art-rim" cx="50" cy="30" r="2.5"/>
+    <rect class="art-code art-outline" x="8" y="23" width="166" height="144" rx="12"/>
+    <path class="art-rule" opacity=".38" d="M8 55H174M24 99H158"/>
+    <circle class="art-highlight" cx="26" cy="39" r="3"/>
+    <circle class="art-rim" cx="38" cy="39" r="2.5"/>
+    <circle class="art-rim" cx="50" cy="39" r="2.5"/>
     <g class="art-chalk art-extension">
-      <text x="24" y="73">x = [−1, 2]</text>
-      <text class="art-highlight" x="24" y="97">sum(x × x)</text>
+      <text x="24" y="83">x = [−1, 2]</text>
     </g>
     <g class="art-chalk art-extension art-readings">
-      <text x="24" y="138">Loss</text>
-      <text x="164" y="138" text-anchor="end">5</text>
-      <text x="24" y="161">Gradient</text>
-      <text class="art-highlight" x="164" y="161" text-anchor="end">[−2, 4]</text>
+      <text x="24" y="122">Loss</text>
+      <text x="158" y="122" text-anchor="end">5</text>
+      <text x="24" y="146">Gradient</text>
+      <text class="art-highlight" x="158" y="146" text-anchor="end">[−2, 4]</text>
     </g>
   </g>
-  <g data-curve="square">
-    <path class="art-guides" d="M211 58H372M211 124H372M225 23V146M259 23V146M327 23V146M361 23V146"/>
-    <path class="art-rule" d="M211 146H375M293 18V152"/>
-    <path class="art-accent" opacity=".65" stroke-width="1.5" stroke-dasharray="3 4" d="M259 124V146M361 58V146"/>
-    <path class="art-accent" stroke-width="3.2" d="M211.4 19.28Q293 272.72 374.6 19.28"/>
-    <g class="art-slopes">
-      <path class="art-rim" stroke-width="2" d="M241 100.71L277 147.29M348 91.65L374 24.35"/>
-      <g class="art-primary art-extension" text-anchor="middle">
-        <text x="266" y="98">−2</text>
-        <text x="332" y="48">4</text>
-      </g>
+  <g data-curve="loss" data-contours="sum-of-squares" transform="translate(287 96)">
+    <circle class="art-faint" r="83"/>
+    <g class="art-accent" opacity=".33">
+      <circle r="83"/><circle r="72"/><circle r="60"/><circle r="29"/><circle r="15"/>
     </g>
-    <g class="art-sample">
-      <circle cx="259" cy="124" r="5"/>
-      <circle cx="361" cy="58" r="5"/>
-    </g>
-    <g class="art-ink art-extension" text-anchor="middle">
-      <text x="259" y="170">−1</text>
-      <text x="361" y="170">2</text>
-    </g>
+    <path class="art-rule" d="M-91 0H91M0 -90V90"/>
+    <circle class="art-accent" r="44.72" stroke-width="2"/>
+    <circle class="art-primary" r="3.5"/>
+    <path class="art-rim" stroke-dasharray="3 4" d="M-20 0V-40H0"/>
+    <path class="art-accent" stroke-width="3" d="M-20 -40L-40 -80M-42 -68L-40 -80L-29 -74"/>
+    <circle class="art-sample" cx="-20" cy="-40" r="5"/>
   </g>
 </svg>

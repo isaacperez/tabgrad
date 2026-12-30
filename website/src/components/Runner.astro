@@ -135,7 +135,9 @@ const source = exampleSource(initial, "python", "cpu");
         </div>
         <div id={`${id}-output`} class="run-console" aria-label="Program output" role="region" tabindex="0">
           <pre class="run-output"></pre>
-          {!compact && <button type="button" class="text-button" data-explore-gradients><span>Explore&nbsp;</span>gradients ↓</button>}
+          {!compact && <button type="button" class="text-button" data-explore-gradients><span>Try&nbsp;</span>descent ↓</button>}
+          {!compact && <div class="matrix-view" hidden></div>}
+          {!compact && <button type="button" class="text-button" data-raw-output hidden>Raw output</button>}
           {!compact && <a class="original-jump" href="#original-example">Original example ↓</a>}
           {!compact && <button type="button" class="text-button" data-explore-example disabled>Explore example ↓</button>}
         </div>
@@ -161,7 +163,7 @@ const source = exampleSource(initial, "python", "cpu");
       <p class="run-details"></p>
       <Caption class:list={compact ? "demo-info disclosure" : "runner-caption"}>
         {compact && <>
-          <summary><span>Details</span><span>Explore gradients</span></summary>
+          <summary><span>Details</span><span>Explore slopes</span></summary>
           <GradientPlot />
           <p class="demo-context"><strong>Original example</strong> <InlineText text={initial.description} /></p>
           <RunSummary compact />

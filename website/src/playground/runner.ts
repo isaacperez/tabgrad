@@ -295,7 +295,7 @@ class Runner {
       const previous = this.executedSource !== null && this.executedSource !== this.editor.value;
       if (this.provenance.hidden === previous) {
         this.provenance.hidden = !previous;
-        this.syncGradientPlot();
+        this.syncExampleResult();
         this.syncEditorAction();
       }
     });
@@ -553,18 +553,29 @@ class Runner {
     }
   }
 
-  private syncGradientPlot(): void {
-    if (!this.gradientPlot) return;
-    this.gradientPlot.hidden = this.root.dataset.state !== "complete" ||
-      this.example.id !== "first-gradient" || this.editor.value !== this.executedSource ||
-      this.executedSource !== exampleSource(this.example, this.language, this.device) ||
-      this.output.querySelector(".output-warning") !== null ||
-      this.output.textContent.trim() !== this.example[this.language].expected;
+  private syncExampleResult(): void {
+    const original = this.root.dataset.state === "complete" &&
+      this.editor.value === this.executedSource &&
+      this.executedSource === exampleSource(this.example, this.language, this.device) &&
+      !this.output.querySelector(".output-warning") &&
+      this.output.textContent.trim() === this.example[this.language].expected;
+    if (this.gradientPlot) this.gradientPlot.hidden = !original || this.example.id !== "first-gradient";
+    if (this.example.id === "matrix-products" && original)
+      this.output.dispatchEvent(new CustomEvent("matrix-result", { detail: this.example.diagram.terms }));
+    for (const button of this.console.querySelectorAll<HTMLButtonElement>(".run-output button, [data-product]"))
+      button.disabled = !original;
   }
 
   private clearResult(): void {
     this.clearCopyFeedback();
     this.output.textContent = "";
+    this.output.hidden = false;
+    const matrices = this.root.querySelector<HTMLElement>(".matrix-view");
+    if (matrices) {
+      matrices.replaceChildren();
+      matrices.hidden = true;
+      required(this.root, "[data-raw-output]", HTMLButtonElement).hidden = true;
+    }
     this.outputNotice.textContent = "";
     this.details.textContent = "";
     this.executedSource = null;
@@ -672,18 +683,31 @@ class Runner {
     if (this.lease) this.summary.updateGpu(this.lease.diagnostics());
     this.lease = null;
     this.root.dataset.state = failure === null ? "complete" : "error";
-    this.syncGradientPlot();
+    this.syncExampleResult();
     if (this.gradientPlot instanceof HTMLDetailsElement && !this.gradientPlot.hidden) {
       this.gradientPlot.open = this.root.querySelector("[data-example-chooser]")?.getAttribute("data-example-chooser") === "wide";
       this.gradientPlot.dispatchEvent(new Event("descent-start"));
     } else if (this.gradientPlot && !this.gradientPlot.hidden) {
       // Only the verified original vector has a one-to-one mapping to the plot.
       // Keep every character printed by the program, including spacing and line breaks.
+      const plot = this.gradientPlot;
+      const choices = plot.querySelectorAll<HTMLInputElement>("input[type=radio]");
       const parts = this.output.textContent.split(/(-?\d+(?:\.\d+)?)/);
       this.output.replaceChildren(...parts.map((part, index) => {
         if (index % 2 === 0) return part;
         const value = document.createElement("span");
-        value.textContent = part;
+        const choice = choices[(index - 1) / 2];
+        const slope = document.createElement("button");
+        slope.textContent = part;
+        slope.type = "button";
+        slope.setAttribute("aria-label", `Explore slope ${part}`);
+        slope.addEventListener("click", () => {
+          plot.closest("details")!.open = true;
+          choice.checked = true;
+          choice.focus({ preventScroll: true });
+          plot.scrollIntoView({ block: "nearest" });
+        });
+        value.append(slope);
         return value;
       }));
     }

@@ -106,6 +106,10 @@
 .run-failure:focus-visible { --tg-focus-color: var(--error); }
 .error-details { font-size: var(--tg-text-interface); }
 .error-details pre { max-height: 40svh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--sl-text-code)/var(--sl-line-height) var(--tg-font-mono); color: var(--error); margin: var(--tg-space-3) 0 0; }
+.run-output button { background: none; border: 0; color: inherit; padding: 0; min-width: 2.5ch; }
+.run-output button:enabled { color: var(--accent-text); text-decoration: underline dotted; text-underline-offset: .22em; }
+.run-output button:enabled:is(:hover, :focus-visible) { color: var(--tg-code-number); }
+.marketing .run-output button:disabled { opacity: 1; }
 .marketing .run-output:empty { color: var(--muted); font: var(--tg-text-interface)/var(--sl-line-height) var(--sl-font); }
 [data-state="idle"] .run-output:empty::before { content: "Run the code to see the result here."; }
 :is([data-state="complete"], [data-state="stopped"]) .run-output:empty::before { content: "No output."; }

@@ -958,13 +958,29 @@ async function checkPresentation(page, execute, examples) {
       const next = demo.querySelector('[data-next]');
       assert(!demo.hidden && demo.open && previous.disabled && reading() === '5', 'the original loss opens alongside code');
       const start = marker();
+      const restart = demo.querySelector('[data-restart]');
+      assert(!restart.getClientRects().length && next.checkVisibility(), 'only stepping is offered before the final point');
       for (const expected of ['1.25', '0.3125', '0.078125']) {
         next.click();
         assert(reading() === expected && marker() !== start && original === stdout.textContent, 'steps move the sample and preserve stdout');
       }
       assert(next.disabled, 'the last step is bounded');
+      assert(restart.checkVisibility() && !next.getClientRects().length && demo.textContent.includes('1/64'), 'the final loss is explained and the simulation can be restarted');
       previous.click();
       assert(reading() === '0.3125' && demo.querySelector('[data-gradient]').textContent === '[-0.5, 1]', 'previous restores the matching gradient');
+      const compare = demo.querySelector('[data-compare]');
+      compare.click();
+      previous.click();
+      assert(demo.querySelector('[data-alternate-input]').textContent === '[0.5, -1]' &&
+        demo.querySelector('[data-input]').textContent === '[-0.5, 1]' && reading() === '1.25',
+        'the two rates reach opposite inputs at equal loss');
+      next.click();
+      assert(demo.querySelector('[data-alternate-input]').textContent === demo.querySelector('[data-input]').textContent,
+        'both paths meet at even steps');
+      next.click();
+      restart.click();
+      assert(previous.disabled && !next.disabled && marker() === start && reading() === '5' && stdout.textContent === original,
+        'restarting the simulation preserves the actual run');
       input.value += '\n// edited';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       assert(demo.hidden, 'no descent for stale output');
@@ -973,7 +989,7 @@ async function checkPresentation(page, execute, examples) {
       resetPresentation(page);
       await sizePlayground(390, 'compact');
       await execute();
-      assert(!demo.hidden && !demo.open && reading() === '5', 'on mobile a fresh result offers a collapsed, reset simulation');
+      assert(!demo.hidden && !demo.open && reading() === '5' && !compare.checked, 'on mobile a fresh result offers a collapsed, reset simulation');
       page.querySelector('[data-explore-gradients]').click();
       assert(demo.open && page.activeElement === demo.querySelector('summary')
         && next.getBoundingClientRect().height >= 44, 'the mobile result opens the simulation and focuses its controls');
@@ -1868,6 +1884,40 @@ async function checkInteractive() {
     assert(new Set([...paint.querySelectorAll('.token')].map((span) => frame.contentWindow.getComputedStyle(span).color)).size > 1, `tokens have distinct syntax colors for ${language}`);
     const actual = await execute();
     assert(actual === example[language].expected, `${example.id}/${language}: ${actual}`);
+    if (matrix) {
+      const rows = [...page.querySelectorAll('[data-matrix-row]')];
+      assert(rows.length === 7 && rows.every(row => row.getClientRects().length === 1), 'product, dA and dB keep their row boundaries');
+      assert(page.querySelectorAll('[data-product]').length === cells.length, 'only product values link to the matrix trace');
+      const matrixValues = rows.map(row => [...row.children].map(value => Number(value.textContent)));
+      assert(JSON.stringify(matrixValues) === JSON.stringify([[58, 64], [139, 154], [23, 29, 35], [53, 67, 81], [13, 18], [17, 24], [21, 30]]),
+        'both languages group product and input gradients by the printed operand shapes');
+      for (const [index, cell] of [...cells].entries()) {
+        page.querySelectorAll('[data-product]')[index].click();
+        assert(cell.ariaPressed === 'true' && diagram.closest('details').open && output.textContent.trim() === actual,
+          'selecting an output value opens its original dot product without rewriting the console');
+      }
+      diagram.closest('details').open = false;
+      const toggle = page.querySelector('[data-raw-output]');
+      const previousWidth = frame.style.width;
+      await sizePlayground(320, 'compact');
+      const consoleArea = page.querySelector('.run-console');
+      assert(consoleArea.scrollHeight <= consoleArea.clientHeight + 1 && consoleArea.scrollWidth <= consoleArea.clientWidth + 1,
+        'the matrix layout keeps all rows and actions visible on small screens');
+      frame.style.width = previousWidth;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      toggle.click();
+      assert(!output.hidden && output.textContent.trim() === actual && page.querySelector('.matrix-view').hidden,
+        'the literal output is available in both languages');
+      toggle.click();
+      assert(output.hidden && !page.querySelector('.matrix-view').hidden, 'the matrix layout can be restored');
+      const source = code.value;
+      code.value += '\n';
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(!page.querySelector('[data-product]:enabled'), 'edited code disables links to the original product');
+      code.value = source;
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      assert(page.querySelector('[data-product]:enabled'), 'returning to the executed program restores the trace');
+    }
     assert(!page.querySelector('[data-explore-example]').getClientRects().length, 'The illustration shortcut leaves completed results clear');
     const summary = page.querySelector('[data-run-summary]');
     const measurements = summary.textContent;
@@ -2035,6 +2085,13 @@ async function checkInteractive() {
       const doc = frame.contentDocument;
       assert(doc.querySelector('.current-release h2').textContent.trim() === 'v' + expectedSupport.version,
         'Versions identifies the runtime selected for this build');
+      assert(!doc.querySelector('.release-timeline') && doc.querySelector('.current-release nav a[href="/docs/' + expectedSupport.version + '/"]'),
+        'documentation editions are available next to the selected runtime without a version graph');
+      const history = doc.querySelector('.version-history');
+      assert(history.querySelectorAll('details .release-history-entry').length > 1, 'patch releases share one expandable family');
+      for (const preview of doc.querySelectorAll('.current-release [data-preview]')) {
+        assert(!history.querySelector('a[href$="/tag/v' + preview.dataset.preview + '"]'), 'an unpublished edition has no release link');
+      }
       assert(doc.querySelector('main a[href="https://github.com/isaacperez/tabgrad/releases/tag/v0.2.0"]'), 'release history includes the published 0.2.0');
       assert(doc.querySelector('.current-release a.button').getAttribute('href') === '/start/', 'the release integration action offers both JavaScript and Python');
       const cpu = doc.querySelector('.compatibility-grid article');
@@ -2139,8 +2196,8 @@ async function checkInteractive() {
       const doc = frame.contentDocument;
       const cover = doc.querySelector('[data-illustration="browser"]');
       const plot = cover.querySelector('[data-curve]');
-      assert(plot && plot.getBoundingClientRect().left > cover.querySelector('.art-code').getBoundingClientRect().right,
-        'the curve clears the full calculation panel');
+      assert(plot?.hasAttribute('data-contours') && plot.getBoundingClientRect().left > cover.querySelector('.art-code').getBoundingClientRect().right,
+        'the loss contours clear the full calculation panel');
       assert(cover.textContent.includes('Loss') && cover.textContent.includes('5') && cover.textContent.includes('Gradient')
         && cover.textContent.includes('[−2, 4]'), 'the drawing distinguishes the scalar loss from its gradient');
       assert(!doc.querySelector('[data-runner], iframe'), 'reading the blog does not create an execution environment');
@@ -2157,6 +2214,10 @@ async function checkInteractive() {
         assert(doc.querySelectorAll('h1').length === 1 && doc.querySelector('.blog-article h1').textContent === blogExample.title, 'listing and shared article template use the same Markdown title');
         assert(doc.querySelector('.post-cover [data-illustration="browser"] svg'), 'the introduction shows its own illustrated cover');
         assert(doc.querySelector('.post-body a[href="/playground/?example=first-gradient&language=python&device=cpu"]'), 'the article leads to its executable CPU example');
+        const prediction = doc.querySelector('.post-experiment');
+        prediction.querySelector('summary').click();
+        assert(prediction.open && prediction.textContent.includes('−2'), 'the reader can reveal the sign experiment before running any code');
+        prediction.open = false;
         const copied = [...doc.querySelectorAll('[data-code]')].map(button => button.getAttribute('data-code').replaceAll('\x7f', '\n'));
         assert(copied.includes(blogExample.python), 'the article displays and copies its complete original Python code');
         assert(doc.querySelector('.post-body').textContent.includes('Loading pretrained models and fine-tuning are not supported'), 'future model loading is distinguished from current support');
@@ -2232,6 +2293,9 @@ async function checkInteractive() {
         const marked = selector => [...document.querySelectorAll(selector)].filter(element =>
           frame.contentWindow.getComputedStyle(element).boxShadow !== 'none');
         const choices = plot.querySelectorAll('input[type=radio]');
+        details.open = false;
+        document.querySelectorAll('.run-output button')[1].click();
+        assert(details.open && choices[1].checked, 'choosing a printed derivative opens its slope');
         assert(choices.length === 2 && plot.getBoundingClientRect().height > 0, 'both slopes are available in Details');
         for (const [index, choice] of [...choices].entries()) {
           plot.querySelector(`.gradient-chart label[for="${choice.id}"]`).click();
@@ -2585,6 +2649,16 @@ async function checkInteractive() {
         if (details) details.querySelector('summary').click();
       }
       if (path === '/versions/') {
+        const nav = document.querySelector('.release-nav').getBoundingClientRect();
+        const intro = document.querySelector('.page-intro').getBoundingClientRect();
+        assert(nav.left === intro.left && nav.top >= intro.bottom && nav.right <= intro.right,
+          'the compatibility index begins on the heading edge, after the entire introduction');
+        const runtimeLabel = document.querySelector('.current-release h2');
+        assert(parseFloat(frame.contentWindow.getComputedStyle(runtimeLabel).fontSize) <= parseFloat(frame.contentWindow.getComputedStyle(document.documentElement).fontSize),
+          'the runtime number uses the metadata scale');
+        if (width === 390) assert(document.querySelector('#available-features').getBoundingClientRect().top + frame.contentWindow.scrollY < 700,
+          'the first mobile screen includes compatibility information');
+        for (const family of document.querySelectorAll('.version-history details')) family.open = true;
         for (const paragraph of document.querySelectorAll('.version-section > p')) {
           const width = paragraph.getBoundingClientRect().width;
           const sectionWidth = paragraph.parentElement.getBoundingClientRect().width;

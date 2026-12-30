@@ -141,6 +141,7 @@ try {
     if (route !== current) {
       assert(!link, 'A different release cannot imply that Playground runs that version');
     } else {
+      assert(link?.textContent.includes('−1') && link.textContent.includes('−2'), 'The link introduces the input and slope');
       assert(link?.getAttribute('href') === '/playground/?example=first-gradient&language=python&device=cpu#original-example',
         'The matching release connects the gradient reference to its illustrated calculation');
     }
