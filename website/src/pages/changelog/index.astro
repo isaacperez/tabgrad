@@ -1,0 +1,51 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import PageIntro from "../../components/PageIntro.astro";
+import ReleaseExample from "../../components/ReleaseExample.astro";
+import InlineText from "../../components/InlineText.astro";
+import { formatPostDate } from "../../blog/schema";
+import { changelog } from "../../../.generated/site-data.json";
+import "../../styles/changelog.css";
+
+const [latest, ...earlier] = changelog;
+const description = "Follow changes to Tabgrad, from new tensor operations to fixes and upgrade notes.";
+---
+<StarlightPage frontmatter={{ title: "Changelog", description, template: "splash", editUrl: false }}>
+  <div class="not-content marketing changelog">
+    <PageIntro compact title="Changelog" description={description} />
+    <section class="latest-release" aria-label="Latest release">
+      <div>
+        <div class="note-meta">
+          <strong>v{latest.version}</strong>
+          <time datetime={latest.date}>{formatPostDate(latest.date)}</time>
+        </div>
+        <h2>{latest.title}</h2>
+        <p><InlineText text={latest.summary} /></p>
+        <div class="action-links">
+          <a class="button primary" href={`/changelog/${latest.version}/`}>Read release notes →</a>
+          <a class="text-link" href={`/docs/${latest.version}/`}>Documentation →</a>
+        </div>
+      </div>
+      <ReleaseExample version={latest.version} />
+    </section>
+    {earlier.length > 0 && <section class="release-archive" aria-labelledby="earlier-releases">
+      <h2 id="earlier-releases">Earlier releases</h2>
+      <ol>
+        {earlier.map(note => <li>
+          <a class="link-card" href={`/changelog/${note.version}/`}>
+            <div class="note-meta">
+              <strong>v{note.version}</strong>
+              <time datetime={note.date}>{formatPostDate(note.date)}</time>
+            </div>
+            <div class="archive-summary">
+              <h3>{note.title}</h3>
+              <div class="change-counts">{note.categories.map(group =>
+                <span>{group.count} {group.name.toLowerCase()}</span>)}</div>
+            </div>
+            <span class="note-action" data-link-title>Read notes →</span>
+          </a>
+        </li>)}
+      </ol>
+    </section>}
+  </div>
+</StarlightPage>

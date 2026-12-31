@@ -53,6 +53,7 @@ export const sectionCards = new Map([
   { id: "start", label: "Get started", title: "Add Tabgrad to your site.", description: "Two complete HTML examples.", illustration: "website-integration" },
   { id: "docs", label: "Documentation", title: "How Tabgrad works.", description: "Concepts, operations and architecture.", illustration: "learning" },
   { id: "versions", label: "Versions", title: "What can I run?", description: "Check support by release and device.", illustration: "backends" },
+  { id: "changelog", label: "Changelog", title: "What’s new in Tabgrad?", description: "Release notes and runnable examples.", illustration: "matrix-products" },
   { id: "about", label: "About", title: "Inside Tabgrad.", description: "An open source project for browser computation.", illustration: "open-source" },
   { id: "contact", label: "Contact", title: "Get in touch.", description: "Work with Isaac or share an idea for Tabgrad.", illustration: "conversation" },
   { id: "blog", label: "Blog", title: "Building Tabgrad.", description: "Notes from the project.", illustration: "language-files" },

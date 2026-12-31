@@ -52,7 +52,7 @@ header.header:has(.tabgrad-header) { container: site-header / inline-size; }
 [data-theme="light"] .light-logo { display: block; }
 [data-theme="light"] .dark-logo { display: none; }
 .tabgrad-navigation { display: none; gap: var(--tg-space-1); align-items: center; }
-.tabgrad-navigation a { color: var(--muted); font-size: var(--tg-text-interface); font-weight: 500; padding-inline: var(--tg-space-3); border-radius: var(--tg-radius-md); text-decoration: none; white-space: nowrap; }
+.tabgrad-navigation a { color: var(--muted); font-size: var(--tg-text-interface); font-weight: 500; padding-inline: var(--tg-space-2); border-radius: var(--tg-radius-md); text-decoration: none; white-space: nowrap; }
 .tabgrad-navigation a:hover { color: var(--ink); }
 .tabgrad-navigation a[aria-current], .site-menu-links a[aria-current] { color: var(--accent-text); text-decoration-color: var(--violet); }
 .tabgrad-header-actions { display: flex; flex: none; gap: var(--tg-space-2); align-items: center; margin-inline-start: auto; }

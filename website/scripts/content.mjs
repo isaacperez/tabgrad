@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import { parseFragment } from "parse5";
+import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
@@ -11,6 +12,7 @@ import { documentDirectories, documentDescriptions, references, documentRoute, r
 import { escapeHtml, sha256 } from "./files.mjs";
 import { sizeDiagramImages } from "./diagram-layout.mjs";
 import { collectTrackedMarkdown } from "./source-files.mjs";
+import { compareReleaseVersions } from "../../scripts/release-documentation.mjs";
 
 const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkStringify, { fences: true });
 
@@ -96,6 +98,50 @@ function rewriteLink(target, source, documents, revision, inventory) {
   if (!(inventory.repositoryPaths ? inventory.repositoryPaths.has(destination) : existsSync(join(repositoryRoot, destination)))) throw new Error(`Missing repository destination in ${source}: ${destination}`);
   const kind = inventory.repositoryDirectories?.has(destination) ? "tree" : "blob";
   return `${repositoryUrl}/${kind}/${revision}/${destination}` + (fragment ? `#${fragment}` : "");
+}
+
+/** The page supplies the version heading. Keep the remaining Markdown, including
+ * migration paragraphs outside the lists, tied to the same historical tree.
+ * @param {import('mdast').Root} tree @param {object} context */
+function adaptReleaseNotes(tree, { release, index, group, categories }) {
+  const heading = tree.children.shift();
+  if (heading?.type !== "heading" || heading.depth !== 2 || nodeText(heading) !== `${release.version} - ${release.date}`) {
+    throw new Error("Release notes do not match the selected edition");
+  }
+  for (const block of tree.children) {
+    if (block.type === "heading" && block.depth === 3) {
+      categories.push({ name: nodeText(block), count: 0 });
+      block.depth = 2;
+    } else if (block.type === "list" && categories.length) {
+      categories.at(-1).count += block.children.length;
+    }
+  }
+  visit(tree, node => {
+    if (["html", "image", "imageReference"].includes(node.type)) throw new Error("Unsupported embedded release content");
+    if (node.type === "link" || node.type === "definition") {
+      node.url = rewriteLink(node.url, "CHANGELOG.md", index, release.sourceRevision,
+        { repositoryPaths: group.paths, repositoryDirectories: group.directories });
+    }
+  });
+}
+
+/** @param {{releases:object[],groups:object[]}} data @param {object[]} documents */
+export async function prepareChangelog(data, documents) {
+  const archive = [];
+  for (const release of data.releases) {
+    if (release.candidate || !release.available || compareReleaseVersions(release.version, "0.3.0") < 0) continue;
+    const { version, title, date, support } = release;
+    const group = data.groups.find(item => item.version === version);
+    const index = new Map(documents.filter(page => !page.alias && page.version === version).map(page => [page.source, page]));
+    const categories = [];
+    const processor = await createMarkdownProcessor({
+      smartypants: false, syntaxHighlight: false, remarkRehype: { allowDangerousHtml: false },
+      remarkPlugins: [() => tree => adaptReleaseNotes(tree, { release, index, group, categories })],
+    });
+    const { code } = await processor.render(release.notes);
+    archive.push({ version, title, date, summary: support.summary, categories, html: code });
+  }
+  return archive;
 }
 
 /**

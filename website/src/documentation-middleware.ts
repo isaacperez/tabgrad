@@ -8,7 +8,7 @@ import compatibilityStyles from "./styles/operation-compatibility.css?url&no-inl
 export const onRequest = defineRouteMiddleware(async (context, next) => {
   const document = documentationPage(data, context.url.pathname);
   const route = context.locals.starlightRoute;
-  const card = sectionCards.get(document ? "/docs/" : context.url.pathname);
+  const card = sectionCards.get(document ? "/docs/" : context.url.pathname.startsWith("/changelog/") ? "/changelog/" : context.url.pathname);
   if (card && context.site) {
     const url = new URL(`social/${card.id}.png`, context.site).href;
     for (const entry of route.head) {

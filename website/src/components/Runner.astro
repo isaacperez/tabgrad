@@ -1,6 +1,8 @@
 ---
 import examples from "../playground/examples.json";
 import assets from "../../.generated/asset-data.json";
+import data from "../../.generated/site-data.json";
+import { compareReleaseVersions } from "../../../scripts/release-documentation.mjs";
 import RunSummary from "./RunSummary.astro";
 import { exampleSource } from "../playground/presets";
 import RunControls from "./RunControls.astro";
@@ -27,6 +29,8 @@ const source = exampleSource(initial, "python", "cpu");
   data-runtime-base={assets.runtimeBase}
   data-pyodide-base={assets.pyodideBase}
   data-runtime-version={assets.runtimeVersion}
+  data-release-versions={compact ? undefined : data.changelog.filter(note =>
+    compareReleaseVersions(note.version, assets.runtimeVersion) <= 0).map(note => note.version).join(" ")}
   data-pagefind-ignore
 >
   {!compact && <>

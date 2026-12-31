@@ -2059,7 +2059,34 @@ async function checkInteractive() {
   results.push({ name: "editing, errors, partial text, fresh globals, private channel, Stop, recovery, restore", passed: true });
   await checkPresentation(page, execute, examples);
   results.push({name:"provenance, bounded console, readable errors and selection URL",passed:true});
-  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/", "/docs/architecture/webassembly-cpu-backend/"]) {
+  const runtimeNotes = '/changelog/' + expectedSupport.version + '/';
+  frame.src = runtimeNotes;
+  await until(() => frame.contentWindow.location.pathname === runtimeNotes && frame.contentDocument?.readyState === 'complete', 'runtime release notes');
+  const sampleLink = frame.contentDocument.querySelector('.sample-action a');
+  if (/^0\.[3-9]\.0$/.test(expectedSupport.version)) assert(sampleLink, 'the selected release includes its reviewed example');
+  if (sampleLink) {
+    const snippet = frame.contentDocument.querySelector('.release-example .expressive-code');
+    const colors = new Set([...snippet.querySelectorAll('.ec-line span')].map(token => frame.contentWindow.getComputedStyle(token).color));
+    assert(colors.size > 1 && !snippet.querySelector('figcaption')?.getBoundingClientRect().height,
+      'the code keeps syntax colors and only the release caption takes up space');
+    const expected = frame.contentDocument.querySelector('.sample-output samp').textContent;
+    const preset = new URL(sampleLink.href).searchParams.get('example');
+    sampleLink.click();
+    await until(() => frame.contentWindow.location.pathname === '/playground/' && frame.contentDocument?.querySelector('[data-run]:enabled'), 'release preset loaded');
+    const demo = frame.contentDocument.querySelector('[data-runner]');
+    assert(demo.dataset.state === 'idle' && demo.querySelector('[data-example][aria-pressed="true"]').dataset.example === preset,
+      'the release selects its own preset without running it');
+    demo.querySelector('[data-run]').click();
+    await until(() => !demo.querySelector('[data-run]').disabled, 'release example ran');
+    assert(demo.dataset.state === 'complete' && demo.querySelector('.run-output').textContent.trim() === expected,
+      'the release example produces the displayed result');
+    demo.querySelector('[data-run-language="javascript"]').click();
+    demo.querySelector('[data-run]').click();
+    await until(() => !demo.querySelector('[data-run]').disabled, 'JavaScript release example ran');
+    assert(demo.dataset.state === 'complete' && demo.querySelector('.run-output').textContent.trim() === demo.querySelector('[data-expected-output]').textContent,
+      'the same preset has a working JavaScript example');
+  }
+  for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/changelog/", "/changelog/0.3.0/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/", "/docs/architecture/webassembly-cpu-backend/"]) {
     frame.src = path;
     await until(() => frame.contentWindow.location.pathname === path && frame.contentDocument?.readyState === "complete" && frame.contentDocument.querySelector("h1"), `page ${path}`);
     await frame.contentDocument.fonts.ready;
@@ -2081,8 +2108,18 @@ async function checkInteractive() {
       assert(links.some(link => documentationHref(link) === '/docs/reference/python-host/#acquire-a-managed-gpu-connection' && /Python/.test(link.textContent)), `GPU orientation identifies Python at ${path}`);
     }
     if (path === '/docs/concepts/python-in-the-browser/') assert(findDocumentationLink(frame.contentDocument.querySelector('main'), '/docs/reference/python-host/#run-a-complete-cpu-example'), 'Python introduction directs app integrators to the complete browser tutorial');
+    if (path === '/changelog/0.3.0/') {
+      const doc = frame.contentDocument;
+      assert(doc.querySelector('.note-outline a[href="#added"]') && doc.querySelector('.note-changes #added'),
+        'release navigation leads to the original change groups');
+      const sample = doc.querySelector('.sample-action');
+      assert(sample.textContent.includes('v' + expectedSupport.version)
+        && sample.querySelector('a').getAttribute('href') === '/playground/?example=first-gradient&language=python&device=cpu',
+        'historical notes identify the actual Playground runtime and link a reviewed preset');
+    }
     if (path === '/versions/') {
       const doc = frame.contentDocument;
+      assert(doc.querySelector('main a[href="/changelog/0.3.0/"]'), 'Versions links to the first archived release');
       assert(doc.querySelector('.current-release h2').textContent.trim() === 'v' + expectedSupport.version,
         'Versions identifies the runtime selected for this build');
       assert(!doc.querySelector('.release-timeline') && doc.querySelector('.current-release nav a[href="/docs/' + expectedSupport.version + '/"]'),
@@ -2149,6 +2186,7 @@ async function checkInteractive() {
     const footerLinks = [...frame.contentDocument.querySelectorAll('.tabgrad-footer a')];
     checkSharedTextLinks(frame.contentDocument, path);
     assert(frame.contentDocument.querySelector('.tabgrad-navigation a[href="/blog/"]') && footerLinks.some(link => link.getAttribute('href') === '/blog/'), 'Blog is discoverable from the shared header and footer');
+    assert(frame.contentDocument.querySelector('.tabgrad-navigation a[href="/changelog/"]') && footerLinks.some(link => link.getAttribute('href') === '/changelog/'), 'Changelog is discoverable from the shared header and footer');
     const license = frame.contentDocument.querySelector('.footer-license');
     assert(frame.contentDocument.querySelectorAll('.footer-copyright').length === 1 && frame.contentDocument.querySelector('.footer-bottom > .footer-meta > .footer-copyright')?.textContent === '© 2026 Tabgrad', 'one copyright belongs to the shared attribution row');
     assert(license?.textContent === 'Open source · Apache 2.0' && license.querySelector('a[href="/licenses/"]'), 'footer groups the source and license facts in one secondary line');
@@ -2377,6 +2415,13 @@ async function checkInteractive() {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `horizontal page overflow: ${path} at ${width}px`);
+      const releaseCode = document.querySelector('.release-example .expressive-code');
+      if (releaseCode) {
+        const snippet = releaseCode.getBoundingClientRect();
+        const copy = releaseCode.querySelector('.copy button').getBoundingClientRect();
+        assert(copy.top >= snippet.top && copy.bottom <= snippet.bottom && copy.left > snippet.left + snippet.width / 2 && copy.right <= snippet.right,
+          `copy stays in the release snippet and clear of expected output: ${path} at ${width}px`);
+      }
       if (path === '/blog/introducing-tabgrad/') {
         const [left, right] = document.querySelectorAll('.gradient-example > span');
         assert(left.getBoundingClientRect().top === right.getBoundingClientRect().top, 'Both gradient pairs share a row');

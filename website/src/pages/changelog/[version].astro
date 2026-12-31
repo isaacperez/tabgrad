@@ -1,0 +1,53 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import ReleaseExample from "../../components/ReleaseExample.astro";
+import { formatPostDate } from "../../blog/schema";
+import { repositoryUrl } from "../../../scripts/config.mjs";
+import { changelog } from "../../../.generated/site-data.json";
+import "../../styles/changelog.css";
+
+export function getStaticPaths() {
+  return changelog.map((note, index) => ({ params: { version: note.version }, props: { index } }));
+}
+interface Props { index: number }
+const { index } = Astro.props;
+const note = changelog[index];
+const older = changelog[index + 1];
+const newer = changelog[index - 1];
+const title = `v${note.version} · ${note.title}`;
+---
+<StarlightPage frontmatter={{ title, description: note.summary, template: "splash", editUrl: false }}>
+  <article class="not-content marketing changelog release-note">
+    <a class="text-link back-to-archive" href="/changelog/">← Changelog</a>
+    <header>
+      <div class="note-meta">
+        <strong>v{note.version}</strong>
+        <time datetime={note.date}>{formatPostDate(note.date)}</time>
+      </div>
+      <h1>{note.title}</h1>
+    </header>
+    <div class="note-layout">
+      <aside data-pagefind-ignore>
+        <nav class="note-outline" aria-label="On this page">
+          {note.categories.map(group => <a href={`#${group.name.toLowerCase()}`}>{group.name} <span>{group.count}</span></a>)}
+        </nav>
+        <div class="note-resources">
+          <a class="text-link" href={`/docs/${note.version}/`}>Documentation →</a>
+          <a class="text-link" href={`${repositoryUrl}/releases/tag/v${note.version}`}>GitHub release ↗</a>
+        </div>
+      </aside>
+      <div class="note-body">
+        <div class="note-changes" set:html={note.html} />
+        <ReleaseExample version={note.version} />
+      </div>
+    </div>
+    <nav class="adjacent-notes" aria-label="Other releases" data-pagefind-ignore>
+      {older && <a class="link-card" rel="prev" href={`/changelog/${older.version}/`}>
+        <span>← Older · v{older.version}</span><strong data-link-title>{older.title}</strong>
+      </a>}
+      {newer && <a class="link-card" rel="next" href={`/changelog/${newer.version}/`}>
+        <span>Newer · v{newer.version} →</span><strong data-link-title>{newer.title}</strong>
+      </a>}
+    </nav>
+  </article>
+</StarlightPage>
