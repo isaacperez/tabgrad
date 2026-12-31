@@ -2063,7 +2063,12 @@ async function checkInteractive() {
   frame.src = runtimeNotes;
   await until(() => frame.contentWindow.location.pathname === runtimeNotes && frame.contentDocument?.readyState === 'complete', 'runtime release notes');
   const sampleLink = frame.contentDocument.querySelector('.sample-action a');
+  if (/^0\.[3-9]\.0$/.test(expectedSupport.version)) assert(sampleLink, 'the selected release includes its reviewed example');
   if (sampleLink) {
+    const snippet = frame.contentDocument.querySelector('.release-example .expressive-code');
+    const colors = new Set([...snippet.querySelectorAll('.ec-line span')].map(token => frame.contentWindow.getComputedStyle(token).color));
+    assert(colors.size > 1 && !snippet.querySelector('figcaption')?.getBoundingClientRect().height,
+      'the code keeps syntax colors and only the release caption takes up space');
     const expected = frame.contentDocument.querySelector('.sample-output samp').textContent;
     const preset = new URL(sampleLink.href).searchParams.get('example');
     sampleLink.click();
@@ -2075,6 +2080,11 @@ async function checkInteractive() {
     await until(() => !demo.querySelector('[data-run]').disabled, 'release example ran');
     assert(demo.dataset.state === 'complete' && demo.querySelector('.run-output').textContent.trim() === expected,
       'the release example produces the displayed result');
+    demo.querySelector('[data-run-language="javascript"]').click();
+    demo.querySelector('[data-run]').click();
+    await until(() => !demo.querySelector('[data-run]').disabled, 'JavaScript release example ran');
+    assert(demo.dataset.state === 'complete' && demo.querySelector('.run-output').textContent.trim() === demo.querySelector('[data-expected-output]').textContent,
+      'the same preset has a working JavaScript example');
   }
   for (const path of ["/", "/start/", "/docs/", "/playground/", "/blog/", "/blog/introducing-tabgrad/", "/versions/", "/changelog/", "/changelog/0.3.0/", "/about/", "/contact/", "/licenses/", "/404.html", "/docs/javascript-api/", "/docs/reference/python-host/", "/docs/concepts/python-in-the-browser/", "/docs/flows/backward-gradients/", "/docs/architecture/webassembly-cpu-backend/"]) {
     frame.src = path;

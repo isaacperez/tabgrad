@@ -17,6 +17,7 @@ const runnable = compareReleaseVersions(version, runtimeVersion) <= 0;
   <figcaption>
     <strong>{example.title}</strong>
     <span>Python</span>
+    {version === "0.3.0" && <span>Run on CPU, then open Run details to inspect memory and kernel counts.</span>}
   </figcaption>
   <Code frame="none" wrap lang="python" code={exampleSource(example, "python", "cpu")} />
   <div class="sample-output">

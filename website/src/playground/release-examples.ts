@@ -8,7 +8,11 @@ export const releaseExamples = [
     python: {
       code: `import torch
 
-x = torch.tensor([0., 3., 0., 5.], device=device)
+x = torch.tensor(
+    [0., 3., 0., 5.],
+    dtype=torch.float32,
+    device=device,
+)
 indices, = torch.where(x)
 print(indices.tolist())`,
       expected: "[1, 3]",
@@ -48,8 +52,8 @@ console.log(Number(indices[0]));`,
     python: {
       code: `import torch
 
-x = torch.tensor([-1., 2., 5.], device=device)
-zero = torch.tensor([0.], device=device)
+x = torch.tensor([-1., 2., 5.], dtype=torch.float32, device=device)
+zero = torch.tensor([0.], dtype=torch.float32, device=device)
 print(torch.where(x.gt(zero), x, zero).tolist())`,
       expected: "[0.0, 2.0, 5.0]",
     },
@@ -105,8 +109,8 @@ console.log(Array.from(await x.mul(x).toArray()));`,
     python: {
       code: `import torch
 
-x = torch.tensor([1., 2.], device=device)
-offset = torch.tensor([10.], device=device)
+x = torch.tensor([1., 2.], dtype=torch.float32, device=device)
+offset = torch.tensor([10.], dtype=torch.float32, device=device)
 print((x + offset).tolist())`,
       expected: "[11.0, 12.0]",
     },

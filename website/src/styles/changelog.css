@@ -20,10 +20,10 @@
 .change-counts span + span { padding-inline-start: var(--tg-space-3); border-inline-start: var(--tg-divider); }
 
 .release-example { margin: 0; min-width: 0; overflow: hidden; color: var(--tg-code-text); background: var(--tg-code-bg); border: 1px solid var(--tg-code-border); border-radius: var(--tg-radius-lg); font-size: var(--tg-text-interface); }
-.release-example :is(figcaption, .sample-output, .sample-action) { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--tg-space-1) var(--tg-space-4); padding: var(--tg-space-3) var(--tg-panel-inset); }
-.release-example figcaption, .sample-action { justify-content: space-between; }
-.release-example figcaption { border-bottom: 1px solid var(--tg-code-border); }
-.release-example span { color: var(--tg-code-comment); }
+.release-example > :is(figcaption, .sample-output, .sample-action) { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--tg-space-1) var(--tg-space-4); padding: var(--tg-space-3) var(--tg-panel-inset); }
+.release-example > figcaption, .sample-action { justify-content: space-between; }
+.release-example > figcaption { border-bottom: 1px solid var(--tg-code-border); }
+.release-example > :is(figcaption, .sample-output, .sample-action) > span { color: var(--tg-code-comment); }
 .release-example .expressive-code { --ec-brdRad: 0; --ec-brdWd: 0; --ec-codeBg: var(--tg-code-bg); --ec-codeFontSize: var(--tg-text-interface); margin: 0; }
 .release-example .sample-output { background: var(--tg-code-panel-bg); border-top: 1px solid var(--tg-code-border); }
 .sample-output samp { font: 500 var(--sl-text-base)/1.5 var(--tg-font-mono); color: var(--tg-code-string); }
