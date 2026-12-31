@@ -37,12 +37,12 @@ const description = "Follow changes to Tabgrad, from new tensor operations to fi
               <strong>v{note.version}</strong>
               <time datetime={note.date}>{formatPostDate(note.date)}</time>
             </div>
-            <div>
-              <h3 data-link-title>{note.title}</h3>
+            <div class="archive-summary">
+              <h3>{note.title}</h3>
               <div class="change-counts">{note.categories.map(group =>
                 <span>{group.count} {group.name.toLowerCase()}</span>)}</div>
             </div>
-            <span class="note-arrow" aria-hidden="true">→</span>
+            <span class="note-action" data-link-title>Read notes →</span>
           </a>
         </li>)}
       </ol>
