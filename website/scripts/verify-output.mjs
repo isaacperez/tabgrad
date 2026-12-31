@@ -3,7 +3,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse, parseFragment } from "parse5";
 import { isDeepStrictEqual } from "node:util";
-import { websiteRoot } from "./config.mjs";
+import { repositoryUrl, websiteRoot } from "./config.mjs";
+import { compareReleaseVersions } from "../../scripts/release-documentation.mjs";
 import { sha256, writeChanged } from "./files.mjs";
 import { integrationFiles } from "./integration-files.mjs";
 import { brandPaths, componentNoticePath, checkGeneratedAssets } from "./generated-assets.mjs";
@@ -93,6 +94,26 @@ export async function verifyOutput(root = join(websiteRoot, "dist")) {
     }
     identifiers.set(file, ids); pages.set(file, nodes);
   }
+  const published = data.releases.filter(release =>
+    release.available && !release.candidate && compareReleaseVersions(release.version, "0.3.0") >= 0);
+  const archive = pages.get("changelog/index.html");
+  if (!archive || [...pages.keys()].filter(file => file.startsWith("changelog/")).length !== published.length + 1) {
+    throw new Error("Changelog routes differ from the published release catalogue");
+  }
+  const noteLinks = archive.filter(node => node.tagName === "a" && /^\/changelog\/\d/.test(attribute(node, "href") ?? ""));
+  if (noteLinks.length !== published.length) throw new Error("Incomplete or duplicated Changelog entries");
+  for (const [index, release] of published.entries()) {
+    const route = `/changelog/${release.version}/`;
+    const nodes = pages.get(route.slice(1) + "index.html");
+    const links = [`/docs/${release.version}/`, `${repositoryUrl}/releases/tag/v${release.version}`,
+      ...[published[index + 1], published[index - 1]].filter(Boolean).map(note => `/changelog/${note.version}/`)];
+    if (!nodes || attribute(noteLinks[index], "href") !== route
+      || !nodes.some(node => node.tagName === "time" && attribute(node, "datetime") === release.date)
+      || !nodes.some(node => node.tagName === "h1" && node.childNodes[0]?.value === release.title)
+      || links.some(href => !nodes.some(node => node.tagName === "a" && attribute(node, "href") === href))) {
+      throw new Error(`Missing or inconsistent published release notes at ${route}`);
+    }
+  }
   let references = 0;
   for (const [file, nodes] of pages) {
     for (const node of nodes) {
@@ -150,7 +171,7 @@ export async function verifyOutput(root = join(websiteRoot, "dist")) {
       if (canonical.length !== 1 || attribute(canonical[0], "href") !== url) throw new Error(`Incorrect canonical URL: ${file}`);
       const metadata = Object.fromEntries(nodes.filter(node => node.tagName === "meta").map(node => [attribute(node, "property") ?? attribute(node, "name"), attribute(node, "content")]));
       const post = data.posts.find(post => post.route.slice(1) + "index.html" === file);
-      const section = sectionCards.get(document ? "/docs/" : new URL(url).pathname);
+      const section = sectionCards.get(document ? "/docs/" : file.startsWith("changelog/") ? "/changelog/" : new URL(url).pathname);
       const image = new URL(`social/${post ? `article-${post.id}` : section?.id ?? "tabgrad"}.png`, data.publicOrigin).href;
       if (metadata["og:url"] !== url || metadata["og:image"] !== image || metadata["twitter:image"] !== image || !metadata["og:image:alt"]) throw new Error(`Incorrect social metadata: ${file}`);
       if (metadata["og:type"] !== (post ? "article" : "website")) throw new Error(`Incorrect page type: ${file}`);

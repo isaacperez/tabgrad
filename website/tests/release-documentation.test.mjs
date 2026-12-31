@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as content from "../scripts/content.mjs";
+import { documentationBaseline } from "../scripts/release-data.mjs";
 import { parseReleaseCatalogue, readReleaseMetadata, resolveReleaseCatalogue, releaseNotesSection, admitReleaseDocumentation } from "../../scripts/release-documentation.mjs";
 
 const source = "a".repeat(40);
@@ -11,6 +13,32 @@ const metadata = version => ({ schemaVersion: 1, version, title: "Tensor arithme
 const record = data => `# Source and support\n\n<!-- tabgrad-release\n${JSON.stringify(data)}\n-->\n`;
 const catalogue = entries => parseReleaseCatalogue(JSON.stringify({ schemaVersion: 1, releases: entries }));
 const entry = (version, origin = source) => ({ version, source: origin, documentation: admission });
+
+test("the changelog grows on completion, retaining release-local links and migration text", async () => {
+  const next = entry("0.10.0", "candidate");
+  const baseline = documentationBaseline(next, { candidateRevision: source });
+  const completed = documentationBaseline(next, { release: { version: next.version, sourceRevision: source } });
+  const notes = "## 0.10.0 - 2027-01-02\n\n### Added\n\n- Use `x` ([#12](https://github.com/isaacperez/tabgrad/issues/12)).\n\n### Fixed\n\n- Read [the guide](docs/guide.md).\n- Another fix.\n\nUpgrade [all assets](README.md).";
+  const release = { version: next.version, available: true, sourceRevision: source, date: "2027-01-02", notes, support, title: "Changes" };
+  const group = { version: next.version, paths: new Set(["README.md"]), directories: new Set() };
+  const documents = [{ version: next.version, source: "docs/guide.md", route: "/docs/0.10.0/guide/" }];
+  const older = { ...release, version: "0.2.0", available: false };
+  const render = candidate => content.prepareChangelog({ releases: [{ ...release, candidate }, older], groups: [group] }, documents);
+  assert.deepEqual(await render(baseline.candidate), []);
+  const archive = await render(completed.candidate);
+  assert.deepEqual(archive.map(note => note.version), ["0.10.0"]);
+  const [note] = archive;
+  assert.deepEqual(note.categories, [{ name: "Added", count: 1 }, { name: "Fixed", count: 2 }]);
+  assert.match(note.html, /<h2 id="added">Added<\/h2>/);
+  assert.match(note.html, /<code>x<\/code>/);
+  assert.ok(note.html.includes('href="https://github.com/isaacperez/tabgrad/issues/12"'));
+  assert.ok(note.html.includes('href="/docs/0.10.0/guide/"'));
+  assert.ok(note.html.includes(`href="https://github.com/isaacperez/tabgrad/blob/${source}/README.md"`));
+  assert.ok(note.html.includes("Upgrade"));
+  for (const invalid of ["<script>run()</script>", "[unknown](missing.md)", "[bad](javascript:void)"]) {
+    await assert.rejects(content.prepareChangelog({ releases: [{ ...release, notes: notes + "\n\n" + invalid }], groups: [group] }, documents), /Unsupported|Missing repository/);
+  }
+});
 
 test("catalogue rejects ambiguous, unsafe and unordered source admission", () => {
   assert.equal(catalogue([entry("0.3.0")]).releases[0].source, source);

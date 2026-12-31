@@ -9,6 +9,7 @@ import { loadIllustration } from "./illustrations.mjs";
 import { documentationSourceContext } from "./source-context.mjs";
 import { diagramSize } from "./diagram-layout.mjs";
 import { prepareBlog } from "./blog.mjs";
+import { prepareChangelog } from "./content.mjs";
 import { integrationFiles, integrationSource } from "./integration-files.mjs";
 import { checkGeneratedAssets } from "./generated-assets.mjs";
 import { siteOrigin } from "./publication.mjs";
@@ -114,6 +115,7 @@ export async function prepareContent() {
     sourceRevision, sourceLinkRevision, localChanges: localChanges || releaseData.releases.some(entry => entry.candidate), runtimeVersion, pyodideVersion, posts,
     release: releaseInput?.release ?? null, recipeRevision: releaseInput?.recipeRevision ?? null,
     documents: documentation.documents, documentationGroups: documentation.groups, releases: releaseData.releases,
+    changelog: await prepareChangelog(releaseData, documentation.documents),
     diagrams: diagrams.size, rendererKey,
     ...integration,
   };

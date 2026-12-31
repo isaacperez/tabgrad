@@ -241,7 +241,8 @@ html:not([data-has-sidebar]) .sl-container { margin-inline: auto; }
   /* The full navigation must also fit at the reader's chosen text size. */
   @container site-header (min-width: 64rem) {
     .tabgrad-header { gap: var(--tg-space-6); }
-    .tabgrad-navigation { display: flex; }
+    .tabgrad-navigation { display: flex; gap: 0; }
+    .tabgrad-navigation a { padding-inline: var(--tg-space-2); }
     .header-appearance, .header-repository { display: inline-flex; }
     .site-menu-toggle { display: none; }
     .tabgrad-header-actions button[data-open-modal] { background: var(--surface); border: var(--tg-control-edge); padding-inline: var(--tg-space-3); }

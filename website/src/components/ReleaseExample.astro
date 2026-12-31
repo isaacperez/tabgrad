@@ -1,0 +1,30 @@
+---
+import { Code } from "@astrojs/starlight/components";
+import examples from "../playground/examples.json";
+import { releaseExamples } from "../playground/release-examples";
+import { exampleSource } from "../playground/presets";
+import { runtimeVersion } from "../../scripts/config.mjs";
+import { compareReleaseVersions } from "../../../scripts/release-documentation.mjs";
+
+interface Props { version: string }
+const { version } = Astro.props;
+const preset = releaseExamples.find(item => item.version === version);
+const example = version === "0.3.0" ? examples[0] : preset;
+const id = preset ? `release-${version}` : examples[0].id;
+const runnable = compareReleaseVersions(version, runtimeVersion) <= 0;
+---
+{example && runnable && <figure class="release-example" id="example" data-pagefind-ignore>
+  <figcaption>
+    <strong>{example.title}</strong>
+    <span>Python</span>
+  </figcaption>
+  <Code frame="none" wrap lang="python" code={exampleSource(example, "python", "cpu")} />
+  <div class="sample-output">
+    <span>Expected output</span>
+    <samp>{example.python.expected}</samp>
+  </div>
+  <div class="sample-action">
+    <span>Tabgrad v{runtimeVersion}</span>
+    <a class="text-link" href={`/playground/?example=${id}&language=python&device=cpu`}>Try in Playground →</a>
+  </div>
+</figure>}

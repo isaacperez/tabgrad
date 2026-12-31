@@ -8,14 +8,16 @@ import { RunSummary } from "./run-summary";
 import { GpuLease } from "./gpu-lease";
 import { failureSummary } from "./failure-summary";
 import { setInlineCode } from "./inline-code";
-type Example = (typeof catalog)[number];
+import type { releaseExamples } from "./release-examples";
+type ReleaseExample = (typeof releaseExamples)[number] & { id: string };
+type Example = (typeof catalog)[number] | ReleaseExample;
 type EditorPosition = {
   start: number;
   end: number;
   direction: HTMLTextAreaElement["selectionDirection"];
   scrollTop: number;
 };
-const examples = new Map(catalog.map((example) => [example.id, example]));
+const examples = new Map<string, Example>(catalog.map((example) => [example.id, example]));
 const sourceKey = "tabgrad-playground-handoff";
 
 // Modified clicks can open a tab with independent session storage. Keep the
@@ -128,6 +130,8 @@ class Runner {
     const initial = this.example;
     let missingDraft = false;
     if (!this.continuation) {
+      const requested = new URL(location.href).searchParams.get("example");
+      if (requested?.startsWith("release-")) await this.addReleaseExample(requested);
       this.readSelection(initial);
       const fragment = document.documentElement.dataset.entryDraft;
       if (fragment) {
@@ -151,6 +155,21 @@ class Runner {
     this.setBusy(false);
     this.syncExampleChooser();
     this.root.querySelector("[data-jump-run]")?.removeAttribute("disabled");
+  }
+
+  private async addReleaseExample(id: string): Promise<void> {
+    const version = id.slice("release-".length);
+    if (!this.root.dataset.releaseVersions?.split(" ").includes(version)) return;
+    const { releaseExamples } = await import("./release-examples");
+    const example = releaseExamples.find(item => item.version === version);
+    if (!example) return;
+    examples.set(id, { ...example, id });
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.example = id;
+    button.className = "release-preset";
+    button.textContent = `v${version} · ${example.title}`;
+    required(this.root, ".example-picker", HTMLElement).prepend(button);
   }
 
   private readSelection(initial: Example): void {
@@ -516,8 +535,13 @@ class Runner {
       context.hidden = context.dataset.contextLanguage !== this.language;
     const reference = this.root.querySelector<HTMLAnchorElement>("[data-example-reference]");
     if (reference) {
-      reference.href = "/" + this.example.reference.replace(/\.md$/, "/");
-      reference.textContent = `${this.example.referenceLabel} →`;
+      if ("version" in this.example) {
+        reference.href = `/changelog/${this.example.version}/`;
+        reference.textContent = `v${this.example.version} release notes →`;
+      } else {
+        reference.href = "/" + this.example.reference.replace(/\.md$/, "/");
+        reference.textContent = `${this.example.referenceLabel} →`;
+      }
     }
     this.clearResult();
     this.status.textContent = this.continuation ? "Ready to run." : "";
@@ -560,7 +584,7 @@ class Runner {
       !this.output.querySelector(".output-warning") &&
       this.output.textContent.trim() === this.example[this.language].expected;
     if (this.gradientPlot) this.gradientPlot.hidden = !original || this.example.id !== "first-gradient";
-    if (this.example.id === "matrix-products" && original)
+    if (this.example.id === "matrix-products" && "diagram" in this.example && original)
       this.output.dispatchEvent(new CustomEvent("matrix-result", { detail: this.example.diagram.terms }));
     for (const button of this.console.querySelectorAll<HTMLButtonElement>(".run-output button, [data-product]"))
       button.disabled = !original;

@@ -7,6 +7,7 @@
 .example-chooser[open] > summary { margin-bottom: var(--tg-space-2); }
 .example-picker-label { display: block; color: var(--muted); font-size: var(--tg-text-meta); font-weight: 400; }
 .example-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tg-space-3); }
+.example-picker .release-preset { grid-column: 1 / -1; justify-content: center; }
 .live-runner .example-picker button { display: flex; flex-direction: column; align-items: center; min-height: var(--tg-control-size); text-align: center; font-size: var(--tg-text-interface); font-weight: 550; line-height: 1.5; text-wrap: balance; padding: var(--tg-space-3); border: var(--tg-control-edge); border-radius: var(--tg-radius-lg); background: var(--surface); color: var(--muted); }
 .example-picker button:enabled:not([aria-disabled]):is(:hover, :focus-visible), .disclosure.content-disclosure.example-chooser > summary:is(:hover, :focus-visible) { color: var(--accent-text); border-color: var(--violet); }
 .example-picker button[aria-pressed="true"] { background: color-mix(in srgb, var(--tint) 55%, var(--surface)); border-color: var(--violet); box-shadow: inset 0 0 0 1px var(--violet); color: var(--accent-text); }

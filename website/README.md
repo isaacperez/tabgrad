@@ -714,6 +714,20 @@ runtime. The build rejects a runtime pin absent from that list, so updating the
 package also requires reviewing its history entry. Only published entries appear
 in the release history. Support documents alone do not establish publication.
 
+The static Changelog includes completed documentation editions from v0.3.0.
+Each build takes the dated section of `CHANGELOG.md` from the exact source
+revision selected by the release catalogue and completion record. Its links
+resolve to the same documentation edition or source revision. The standard
+release build generates the index and individual pages automatically. Preview
+candidates stay out of the archive and earlier releases link to GitHub.
+
+The optional Playground examples use reviewed presets in
+`src/playground/release-examples.ts` or the existing first gradient example.
+Only published editions supported by the selected runtime offer a runnable
+link. The link identifies a preset, language and device. It never contains
+source code or starts execution. Adding a preset is independent of publishing
+the notes.
+
 ## Result identity, console and example links
 
 The shared Runner retains only the currently executed source string alongside
