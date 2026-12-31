@@ -9,6 +9,7 @@ import IntegrationMap from "../components/IntegrationMap.astro";
 import IntegrationSource from "../components/IntegrationSource.astro";
 import startStyles from "../styles/start.css?inline";
 import { integrationFiles } from "../../scripts/integration-files.mjs";
+import { runtimeCompatibility } from "../../scripts/config.mjs";
 import data from "../../.generated/site-data.json";
 const [javascriptFile, ...pythonFiles] = integrationFiles(data);
 const description =
@@ -79,7 +80,7 @@ const description =
           </TabItem>
         </Tabs>
         <p>The example prints <code>[-2.0, 4.0]</code>, the gradients calculated by the Python code. To try your own calculation, edit the Python block in <code>python-worker.js</code>, reload the page and run it again.</p>
-        <p>Here, <code>import torch</code> uses Tabgrad, not the official PyTorch package. See <a href="/versions/">what’s available</a> before adapting existing code.</p>
+        <p>Here, <code>import torch</code> uses Tabgrad, not the official PyTorch package. See <a href={runtimeCompatibility}>what’s available</a> before adapting existing code.</p>
         <a class="text-link" href="/docs/reference/python-host/#run-a-complete-cpu-example">Python integration guide →</a>
       </SplitSection>
       <SplitSection label="Optional" title="Host Tabgrad yourself">
@@ -110,7 +111,7 @@ const description =
     >
       <a class="text-link" href="/docs/reference/webgpu-runtime/">JavaScript GPU setup →</a>
       <a class="text-link" href="/docs/reference/python-host/#acquire-a-managed-gpu-connection">Python GPU setup →</a>
-      <a class="text-link" href="/versions/">Versions and compatibility →</a>
+      <a class="text-link" href={runtimeCompatibility}>Check compatibility →</a>
     </NextStep>
   </div>
 </StarlightPage>

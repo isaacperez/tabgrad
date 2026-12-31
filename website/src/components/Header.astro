@@ -6,18 +6,17 @@ import { runtimeVersion, repositoryUrl, packageUrl } from "../../scripts/config.
 import data from "../../.generated/site-data.json";
 import { documentationNavigation } from "../../scripts/documentation-navigation.mjs";
 
-const current = Astro.url.pathname;
+const current = Astro.url.pathname === "/versions/" ? "/changelog/" : Astro.url.pathname;
 const documentation = documentationNavigation(data, current);
 
 const navigation = [
-  ["Get started", "/start/"],
-  ["Documentation", documentation.href],
   ["Playground", "/playground/"],
-  ["Blog", "/blog/"],
-  ["Versions", "/versions/"],
+  ["Docs", documentation.href],
   ["Changelog", "/changelog/"],
+  ["Blog", "/blog/"],
 ];
 const projectNavigation = [
+  ["Get started", "/start/"],
   ["About", "/about/"],
   ["Contact", "/contact/"],
 ];
@@ -62,7 +61,7 @@ const projectNavigation = [
   <nav id="tabgrad-site-menu" class="site-menu" popover="auto" aria-label="Site navigation">
     <div class="site-menu-heading">
       <span>Explore Tabgrad</span>
-      <a href="/versions/">v{runtimeVersion}</a>
+      <a href={`/docs/${runtimeVersion}/`}>v{runtimeVersion}</a>
     </div>
     <div class="site-menu-links">
       {navigation.map(([label, href]) => <a

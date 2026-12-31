@@ -1,0 +1,45 @@
+---
+import data from "../../.generated/site-data.json";
+import { packageUrl, repositoryUrl } from "../../scripts/config.mjs";
+import "../styles/versions.css";
+
+interface Props { externalOnly?: boolean }
+const { externalOnly = false } = Astro.props;
+const localNotes = new Set(data.changelog.map(note => note.version));
+// Preview editions can be read locally, but have no published release notes.
+const families = new Map<string, typeof data.releases>();
+for (const entry of data.releases) {
+  if (entry.candidate || (externalOnly && localNotes.has(entry.version))) continue;
+  const family = entry.version.split(".").slice(0, 2).join(".");
+  const entries = families.get(family) ?? [];
+  entries.push(entry);
+  families.set(family, entries);
+}
+const compatibilityByVersion = new Map(data.documents.filter(document =>
+  !document.alias && document.source === "docs/compatibility.md").map(document => [document.version, document.route]));
+---
+<section class="version-history version-section" aria-labelledby="previous-releases">
+  <h2 id="previous-releases">{externalOnly ? "Earlier releases on GitHub" : "Release history"}</h2>
+  {Array.from(families, ([family, entries]) => {
+    const Group = entries.length > 1 ? "details" : "div";
+    return <Group class:list={["release-family", { "disclosure content-disclosure": entries.length > 1 }]}
+      open={entries.length > 1 && entries.some(entry => entry.version === data.runtimeVersion)}>
+      {entries.length > 1 && <summary>v{family}.x · {entries.length} releases</summary>}
+      {entries.map(entry => <div class="release-history-entry">
+        <a class="link-card" href={localNotes.has(entry.version) ? `/changelog/${entry.version}/` : `${repositoryUrl}/releases/tag/v${entry.version}`}>
+          <strong>v{entry.version}</strong>
+          <span>{entry.title}</span>
+          <span data-link-title>Release notes {localNotes.has(entry.version) ? "→" : "↗"}</span>
+        </a>
+        <div class="action-links" role="group" aria-label={`Resources for Tabgrad ${entry.version}`}>
+          <time datetime={entry.date}>{entry.date}</time>
+          <a class="text-link" href={entry.available ? `/docs/${entry.version}/` : `${repositoryUrl}/tree/${entry.sourceRevision}/docs`}>
+            {entry.available ? "Documentation →" : "Source documentation ↗"}
+          </a>
+          {compatibilityByVersion.has(entry.version) && <a class="text-link" href={compatibilityByVersion.get(entry.version)}>PyTorch compatibility →</a>}
+          {entry.version === data.runtimeVersion && <a class="text-link" href={`${packageUrl}/v/${entry.version}`}>View on npm ↗</a>}
+        </div>
+      </div>)}
+    </Group>;
+  })}
+</section>

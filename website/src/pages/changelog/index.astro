@@ -2,13 +2,14 @@
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import PageIntro from "../../components/PageIntro.astro";
 import ReleaseExample from "../../components/ReleaseExample.astro";
+import ReleaseHistory from "../../components/ReleaseHistory.astro";
 import InlineText from "../../components/InlineText.astro";
 import { formatPostDate } from "../../blog/schema";
 import { changelog } from "../../../.generated/site-data.json";
 import "../../styles/changelog.css";
 
 const [latest, ...earlier] = changelog;
-const description = "Follow changes to Tabgrad, from new tensor operations to fixes and upgrade notes.";
+const description = "See what changed, check compatibility and try examples from each release.";
 ---
 <StarlightPage frontmatter={{ title: "Changelog", description, template: "splash", editUrl: false }}>
   <div class="not-content marketing changelog">
@@ -23,13 +24,16 @@ const description = "Follow changes to Tabgrad, from new tensor operations to fi
         <p><InlineText text={latest.summary} /></p>
         <div class="action-links">
           <a class="button primary" href={`/changelog/${latest.version}/`}>Read release notes →</a>
-          <a class="text-link" href={`/docs/${latest.version}/`}>Documentation →</a>
+          <div class="action-links">
+            <a class="text-link" href={`/changelog/${latest.version}/#compatibility`}>Compatibility →</a>
+            <a class="text-link" href={`/docs/${latest.version}/`}>Docs →</a>
+          </div>
         </div>
       </div>
       <ReleaseExample version={latest.version} />
     </section>
     {earlier.length > 0 && <section class="release-archive" aria-labelledby="earlier-releases">
-      <h2 id="earlier-releases">Earlier releases</h2>
+      <h2 id="earlier-releases">Previous releases</h2>
       <ol>
         {earlier.map(note => <li>
           <a class="link-card" href={`/changelog/${note.version}/`}>
@@ -44,8 +48,10 @@ const description = "Follow changes to Tabgrad, from new tensor operations to fi
             </div>
             <span class="note-action" data-link-title>Read notes →</span>
           </a>
+          <a class="text-link archive-compatibility" href={`/changelog/${note.version}/#compatibility`}>Compatibility →</a>
         </li>)}
       </ol>
     </section>}
+    <ReleaseHistory externalOnly />
   </div>
 </StarlightPage>

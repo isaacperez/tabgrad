@@ -4,7 +4,7 @@ import Runner from "../components/Runner.astro";
 import Illustration from "../components/Illustration.astro";
 import NextStep from "../components/NextStep.astro";
 import SplitSection from "../components/SplitSection.astro";
-import { runtimeVersion } from "../../scripts/config.mjs";
+import { runtimeVersion, runtimeCompatibility } from "../../scripts/config.mjs";
 import "../styles/runner.css";
 import "../styles/home.css";
 const description = "Run Python or JavaScript on your device with CPU or WebGPU. Nothing to install.";
@@ -40,7 +40,7 @@ const descent = columns.filter(u => u >= 180 && u <= 560).reverse().map(u => poi
     <section class="hero">
       <div class="hero-copy">
         <p class="hero-scope">
-          <a class="badge-link" href="/versions/">
+          <a class="badge-link" href={runtimeCompatibility}>
             <strong>v{runtimeVersion}</strong> PyTorch compatibility
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path d="m6 4 4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
@@ -155,11 +155,11 @@ const descent = columns.filter(u => u >= 180 && u <= 560).reverse().map(u => poi
       <div class="question-list">
         <details class="disclosure content-disclosure">
           <summary>Can I use my existing PyTorch code?</summary>
-          <p>You can use code that relies on the PyTorch operations Tabgrad supports. <a href="/versions/">Check compatibility</a> before adapting an existing project.</p>
+          <p>You can use code that relies on the PyTorch operations Tabgrad supports. <a href={runtimeCompatibility}>Check compatibility</a> before adapting an existing project.</p>
         </details>
         <details class="disclosure content-disclosure">
           <summary>Can I load a pretrained model?</summary>
-          <p>Loading pretrained models isn’t available in the current release. See the <a href="/versions/">supported features and current limits</a>.</p>
+          <p>Loading pretrained models isn’t available in the current release. See the <a href={runtimeCompatibility}>supported features and current limits</a>.</p>
         </details>
         <details class="disclosure content-disclosure">
           <summary>What does “nothing to install” mean?</summary>
@@ -172,7 +172,7 @@ const descent = columns.filter(u => u >= 180 && u <= 560).reverse().map(u => poi
         </details>
         <details class="disclosure content-disclosure">
           <summary>Can I use my GPU?</summary>
-          <p>Choose GPU in the playground to try it. You’ll need a supported browser and device with WebGPU. Check the <a href="/versions/#execution-options">GPU requirements</a> before adding it to your own site.</p>
+          <p>Choose GPU in the playground to try it. You’ll need a supported browser and device with WebGPU. Check the <a href={`/changelog/${runtimeVersion}/#gpu-requirements`}>GPU requirements</a> before adding it to your own site.</p>
         </details>
       </div>
     </SplitSection>

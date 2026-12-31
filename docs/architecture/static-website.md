@@ -15,8 +15,8 @@ accepted by the maintainer on 2 November 2026 after independent challenge
 The site separates practical and editorial destinations: Home introduces Tabgrad and a runnable
 example; Get started explains integration into an application; Documentation
 provides concepts, interfaces and deeper technical perspectives; Playground
-lets visitors edit and execute examples; Versions and compatibility identifies
-the selected release and its evidenced limits. Blog publishes articles and
+lets visitors edit and execute examples. Changelog pairs the changes in each
+release with its documented capabilities and limits. Blog publishes articles and
 examples about the project, separately from normative technical documentation.
 
 About and Contact are secondary destinations for the project, its maintainer
@@ -107,7 +107,7 @@ those aliases or change the version described by a page. Development previews
 must identify themselves separately.
 
 A single release catalogue binds the package version, release source,
-documentation provenance and release-owned support/notes records. Versions and
+documentation provenance and release-owned support/notes records. Changelog and
 the documentation selector project that catalogue rather than maintaining
 another capability contract. The current candidate's source comes from its
 existing release handoff; a source file cannot contain its own future commit
@@ -142,7 +142,9 @@ canonical version rather than competing with it.
 
 The [compatibility presentation decision](https://github.com/isaacperez/tabgrad/issues/513)
 keeps the existing compatibility page and documentation version selector.
-The Versions page links to compatibility for the same release. Readers can
+Each release note links to compatibility for that release. The existing
+`/versions/` route preserves direct links to the Playground runtime's
+support sections and release history. Readers can
 find a PyTorch call by module, name or alias, filter by dtype, and compare CPU
 and WebGPU. A call's detail links to the reference for that release and
 describes the admitted operands, result dtype, gradient coverage and any

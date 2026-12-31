@@ -11,6 +11,7 @@ export const supportUrl = "https://buymeacoffee.com/isaperbor";
 export const referenceRuntimeVersion = "0.3.0";
 export const releaseInput = readReleaseInput(process.env.TABGRAD_WEBSITE_RELEASE_INPUT);
 export const runtimeVersion = releaseInput?.release.version ?? referenceRuntimeVersion;
+export const runtimeCompatibility = `/changelog/${runtimeVersion}/#compatibility`;
 export const pyodideVersion = "314.0.6";
 
 export const documentDirectories = ["concepts", "architecture", "components", "flows"];

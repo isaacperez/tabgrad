@@ -275,7 +275,7 @@ async function checkNavigation(document, context) {
   const projectLinks = [...menu.querySelectorAll('.site-menu-secondary a')];
   const destinations = [...links, ...projectLinks];
   const current = document.defaultView.location;
-  const expectedCurrent = destinations.some(link => link.origin === current.origin &&
+  const expectedCurrent = current.pathname === '/versions/' || destinations.some(link => link.origin === current.origin &&
     (link.pathname === '/' ? current.pathname === '/' : documentationPath(current.pathname).startsWith(documentationPath(link.pathname)))) ? 1 : 0;
   assert(JSON.stringify(links.map(link => link.pathname)) === JSON.stringify([...document.querySelectorAll('.tabgrad-navigation a')].map(link => link.pathname)) && destinations.filter((link) => link.hasAttribute('aria-current')).length === expectedCurrent, `compact navigation mirrors the main destinations and identifies the active one: ${context}`);
   for (const link of destinations) {
@@ -2110,6 +2110,17 @@ async function checkInteractive() {
     if (path === '/docs/concepts/python-in-the-browser/') assert(findDocumentationLink(frame.contentDocument.querySelector('main'), '/docs/reference/python-host/#run-a-complete-cpu-example'), 'Python introduction directs app integrators to the complete browser tutorial');
     if (path === '/changelog/0.3.0/') {
       const doc = frame.contentDocument;
+      assert(doc.querySelector('.note-outline a[href="#compatibility"]') && doc.querySelector('#compatibility')
+        && doc.querySelector('.release-support a[href="/docs/0.3.0/compatibility/"]'),
+        'the first note opens compatibility for its own edition');
+      const topics = [...doc.querySelectorAll('.release-support details')];
+      assert(topics.length === 3 && topics.every(item => !item.open), 'release support starts compact');
+      for (const topic of topics) {
+        topic.querySelector('summary').click();
+        assert(topic.open && topic.querySelectorAll('a[href^="/docs/"]:not([href^="/docs/0.3.0/"])').length === 0,
+          'support opens with version-local references');
+        topic.querySelector('summary').click();
+      }
       assert(doc.querySelector('.note-outline a[href="#added"]') && doc.querySelector('.note-changes #added'),
         'release navigation leads to the original change groups');
       const sample = doc.querySelector('.sample-action');
@@ -2194,7 +2205,17 @@ async function checkInteractive() {
     for (const destination of ['/about/', '/contact/']) assert(footerLinks.some((link) => link.getAttribute('href') === destination), `project and contact pages remain discoverable: ${destination}`);
     const projectLinks = [...frame.contentDocument.querySelectorAll('.tabgrad-footer nav[aria-label="Project"] a')];
     assert(JSON.stringify(projectLinks.map(link => link.getAttribute('href'))) === JSON.stringify(['/about/', '/contact/', 'https://github.com/isaacperez/tabgrad', 'https://www.npmjs.com/package/@tabgrad/tabgrad']), 'About and Contact share the Project navigation with its source and package');
-    assert(frame.contentDocument.querySelector('.tabgrad-footer nav[aria-label="Explore"] a[href="/versions/"]'), 'Versions belongs to the library resources');
+    for (const nav of frame.contentDocument.querySelectorAll('.tabgrad-navigation, .site-menu-links, .tabgrad-footer nav[aria-label="Explore"]')) {
+      assert(nav.querySelectorAll('a[href="/changelog/"]').length === 1 && !nav.querySelector('a[href="/versions/"]'),
+        'one Changelog link owns release navigation');
+      if (nav.matches('.tabgrad-navigation, .site-menu-links')) {
+        const labels = [...nav.querySelectorAll('a')].map(link => link.textContent.trim());
+        assert(labels.join('|') === 'Playground|Docs|Changelog|Blog', 'desktop and compact menus share four primary destinations');
+      }
+      if (path.startsWith('/changelog/') || path === '/versions/') {
+        assert(nav.querySelector('a[href="/changelog/"][aria-current="page"]'), 'shared release navigation identifies Changelog');
+      }
+    }
     assert(!frame.contentDocument.querySelector('.footer-identity nav'), 'the identity column groups brand, promise, license and support without a separate navigation');
     const support = frame.contentDocument.querySelector('.tabgrad-footer [data-support-link]');
     assert(support?.href === 'https://buymeacoffee.com/isaperbor' && support.textContent.includes('Buy me a coffee') && support.querySelector('svg[aria-hidden="true"]'), 'footer support uses the owner-approved public destination and a named ordinary link');
@@ -2276,7 +2297,7 @@ async function checkInteractive() {
         'the surface is confined to the opening, clear of the closing links and copy');
       assert(document.querySelector('.build-next .button.primary').getAttribute('href') === '/start/', 'the closing integration action opens the shared JavaScript/Python choice');
       const scope = hero.querySelector('.hero-scope');
-      assert(scope.children.length === 1 && scope.textContent === scope.querySelector('a[href="/versions/"]').textContent && !hero.querySelector('.project-facts'), 'hero keeps one compact compatibility link without a source/license block');
+      assert(scope.children.length === 1 && scope.textContent === scope.querySelector(`a[href="/changelog/${expectedSupport.version}/#compatibility"]`).textContent && !hero.querySelector('.project-facts'), 'hero links directly to the selected runtime compatibility without a source/license block');
       const version = document.querySelector('[data-runner]').dataset.runtimeVersion;
       assert(scope.textContent.trim() === `v${version} PyTorch compatibility`, 'secondary compatibility link identifies the actual runtime');
       const actions = [...hero.querySelectorAll('.hero-actions > a')];
@@ -2572,7 +2593,7 @@ async function checkInteractive() {
       checkResultPlacement(document, `${path} at ${width}px`);
       for (const tabs of document.querySelectorAll('starlight-tabs')) {
         const controls = [...tabs.querySelectorAll('[role="tab"]')];
-        const activeLink = document.querySelector('.tabgrad-navigation a[aria-current="page"]');
+        const activeLink = document.querySelector('.tabgrad-navigation a[aria-current="page"], .site-menu-secondary a[aria-current="page"]');
         for (const control of controls) {
           control.click();
           assert(frame.contentWindow.getComputedStyle(control).color === frame.contentWindow.getComputedStyle(activeLink).color,
