@@ -2208,6 +2208,10 @@ async function checkInteractive() {
     for (const nav of frame.contentDocument.querySelectorAll('.tabgrad-navigation, .site-menu-links, .tabgrad-footer nav[aria-label="Explore"]')) {
       assert(nav.querySelectorAll('a[href="/changelog/"]').length === 1 && !nav.querySelector('a[href="/versions/"]'),
         'one Changelog link owns release navigation');
+      if (nav.matches('.tabgrad-navigation, .site-menu-links')) {
+        const labels = [...nav.querySelectorAll('a')].map(link => link.textContent.trim());
+        assert(labels.join('|') === 'Playground|Docs|Changelog|Blog', 'desktop and compact menus share four primary destinations');
+      }
       if (path.startsWith('/changelog/') || path === '/versions/') {
         assert(nav.querySelector('a[href="/changelog/"][aria-current="page"]'), 'shared release navigation identifies Changelog');
       }
