@@ -45,10 +45,9 @@
 .note-resources { border-top: var(--tg-divider); margin-top: var(--tg-space-2); padding-top: var(--tg-space-2); }
 .note-body { max-width: var(--tg-reading-measure); min-width: 0; }
 .note-body h2 { scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); font-size: var(--sl-text-2xl); }
-.note-body .release-support { padding-top: var(--tg-section-space); }
 .release-support h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tg-space-3); }
 .release-support small { color: var(--accent-text); font: 600 var(--tg-text-interface)/1.5 var(--tg-font-mono); }
-.release-support .disclosure { padding: 0; border-top: var(--tg-divider); }
+.release-support .disclosure { border-top: var(--tg-divider); }
 .release-support .disclosure[open] { padding-bottom: var(--tg-space-5); }
 .release-support .disclosure > summary { width: 100%; padding-block: var(--tg-space-4); align-items: center; scroll-margin-block-start: calc(var(--sl-nav-height) + var(--tg-space-4)); }
 .release-support .disclosure[open] > summary, .release-support summary:is(:hover, :focus-visible) { color: var(--accent-text); }

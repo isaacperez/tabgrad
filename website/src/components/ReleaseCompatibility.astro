@@ -14,8 +14,9 @@ const reference = data.documents.find(doc =>
   !doc.alias && doc.version === version && doc.source === "docs/compatibility.md");
 const Section = compact ? "details" : "section";
 const Heading = compact ? "summary" : "h2";
+const sectionClass = compact ? "disclosure content-disclosure" : "version-section";
 ---
-<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="available-features">
+<Section class={sectionClass} aria-labelledby="available-features">
   <Heading id="available-features">What’s available</Heading>
   {!compact && <p><InlineText text={support.summary} /></p>}
   <div class="capability-list">
@@ -25,7 +26,7 @@ const Heading = compact ? "summary" : "h2";
     </article>)}
   </div>
 </Section>
-<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="execution-options">
+<Section class={sectionClass} aria-labelledby="execution-options">
   <Heading id="execution-options" class="environment-intro">
     CPU and GPU
     {!compact && <Illustration name="backends" />}
@@ -42,7 +43,7 @@ const Heading = compact ? "summary" : "h2";
     </article>)}
   </div>
 </Section>
-<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="release-limits">
+<Section class={sectionClass} aria-labelledby="release-limits">
   <Heading id="release-limits">Limits</Heading>
   <dl class="release-limits">
     {support.limits.map(limit => <div><dt>{limit.title}</dt><dd><InlineText text={limit.description} /></dd></div>)}

@@ -42,7 +42,8 @@ const title = `v${note.version} · ${note.title}`;
       <div class="note-body">
         <div class="note-changes" set:html={note.html} />
         <ReleaseExample version={note.version} />
-        <section class="release-support" aria-labelledby="compatibility">
+        <!-- Repeated support summaries can outrank the selected edition's API reference. -->
+        <section class="version-section release-support" aria-labelledby="compatibility" data-pagefind-ignore>
           <h2 id="compatibility">Compatibility <small>v{note.version}</small></h2>
           <p><InlineText text={note.summary} /></p>
           <ReleaseCompatibility version={note.version} compact />
