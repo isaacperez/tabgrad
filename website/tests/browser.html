@@ -2415,6 +2415,13 @@ async function checkInteractive() {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const document = frame.contentDocument;
       assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, `horizontal page overflow: ${path} at ${width}px`);
+      const releaseCode = document.querySelector('.release-example .expressive-code');
+      if (releaseCode) {
+        const snippet = releaseCode.getBoundingClientRect();
+        const copy = releaseCode.querySelector('.copy button').getBoundingClientRect();
+        assert(copy.top >= snippet.top && copy.bottom <= snippet.bottom && copy.left > snippet.left + snippet.width / 2 && copy.right <= snippet.right,
+          `copy stays in the release snippet and clear of expected output: ${path} at ${width}px`);
+      }
       if (path === '/blog/introducing-tabgrad/') {
         const [left, right] = document.querySelectorAll('.gradient-example > span');
         assert(left.getBoundingClientRect().top === right.getBoundingClientRect().top, 'Both gradient pairs share a row');
