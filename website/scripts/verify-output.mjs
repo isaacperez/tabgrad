@@ -100,14 +100,27 @@ export async function verifyOutput(root = join(websiteRoot, "dist")) {
   if (!archive || [...pages.keys()].filter(file => file.startsWith("changelog/")).length !== published.length + 1) {
     throw new Error("Changelog routes differ from the published release catalogue");
   }
-  const noteLinks = archive.filter(node => node.tagName === "a" && /^\/changelog\/\d/.test(attribute(node, "href") ?? ""));
+  const releaseLinks = archive.filter(node => node.tagName === "a")
+    .map(node => attribute(node, "href") ?? "").filter(href => /^\/changelog\/\d/.test(href));
+  const noteLinks = releaseLinks.filter(href => !href.includes("#"));
   if (noteLinks.length !== published.length) throw new Error("Incomplete or duplicated Changelog entries");
+  const compatibilityLinks = releaseLinks.filter(href => href.endsWith("#compatibility"));
+  if (compatibilityLinks.length !== published.length) throw new Error("Missing or duplicated Changelog compatibility links");
+  for (const release of data.releases.filter(entry => !entry.available && !entry.candidate)) {
+    for (const href of [`${repositoryUrl}/releases/tag/v${release.version}`, `${repositoryUrl}/tree/${release.sourceRevision}/docs`]) {
+      if (!archive.some(node => node.tagName === "a" && attribute(node, "href") === href)) throw new Error(`Missing historical release link: ${href}`);
+    }
+  }
   for (const [index, release] of published.entries()) {
     const route = `/changelog/${release.version}/`;
     const nodes = pages.get(route.slice(1) + "index.html");
-    const links = [`/docs/${release.version}/`, `${repositoryUrl}/releases/tag/v${release.version}`,
+    const compatibility = data.documents.find(doc =>
+      !doc.alias && doc.version === release.version && doc.source === "docs/compatibility.md");
+    const links = [`/docs/${release.version}/`, ...(compatibility ? [compatibility.route] : []),
+      `${repositoryUrl}/blob/v${release.version}/docs/reference/release-${release.version}.md`, `${repositoryUrl}/releases/tag/v${release.version}`,
       ...[published[index + 1], published[index - 1]].filter(Boolean).map(note => `/changelog/${note.version}/`)];
-    if (!nodes || attribute(noteLinks[index], "href") !== route
+    if (!nodes || noteLinks[index] !== route || compatibilityLinks[index] !== route + "#compatibility"
+      || !nodes.some(node => attribute(node, "id") === "compatibility")
       || !nodes.some(node => node.tagName === "time" && attribute(node, "datetime") === release.date)
       || !nodes.some(node => node.tagName === "h1" && node.childNodes[0]?.value === release.title)
       || links.some(href => !nodes.some(node => node.tagName === "a" && attribute(node, "href") === href))) {

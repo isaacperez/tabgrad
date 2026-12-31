@@ -20,7 +20,7 @@ Edit maintained documentation in `docs/`, not the generated content tree.
 Released archives read their exact catalogue-admitted Git source; tracked
 editorial corrections are applied separately without rewriting that baseline.
 A candidate preview reads its explicit candidate commit and cannot be published.
-Support records own the Versions presentation. See the
+Support records supply compatibility details for each release. See the
 [versioned documentation contract](../docs/architecture/static-website.md#version-documentation-by-released-behavior)
 and [source preparation](../docs/development.md#prepare-and-preview-the-static-website).
 For full local search and production serving rules:
@@ -182,7 +182,7 @@ visual inspection; they do not establish complete accessibility conformance.
 `src/styles/tokens.css` extends the installed Starlight theme; `site.css` applies
 it to the shared components. The build inlines small page styles in cascade
 order, including the runner on Home and Playground. The larger shared sheet
-stays cacheable across routes. Start, Versions, the blog and Licenses load
+stays cacheable across routes. Start, Changelog, the blog and Licenses load
 their own page styles. The documentation middleware adds reading styles to documentation
 routes and matrix styles only to pages with operation compatibility data.
 Inter is self-hosted under the OFL;
@@ -282,7 +282,7 @@ page control outside the menu and its trigger receives focus.
 The footer groups exploration and project links. The footer and documentation
 overview choose their columns from the space left by the sidebar.
 Package versions belong to
-Versions, the Home compatibility link and runnable examples. Documentation source and local-preview
+Changelog, the Home compatibility link and runnable examples. Documentation source and local-preview
 information belong to the documentation overview, where their distinct meaning
 is explained. Source links pin a published revision; an unpublished local commit
 links to its shared published base and is labelled as a preview. The build keeps
@@ -304,7 +304,7 @@ contact form or payment-data handling in this site.
 
 `PageIntro` owns secondary-page introductions. Without artwork, the title,
 explanation and optional action stay together in one column at every width.
-Playground, Versions, Blog and Licenses use the compact spacing and
+Playground, Changelog, Blog and Licenses use the compact spacing and
 prose measure. Compact descriptions use native pretty wrapping to avoid short
 last lines while retaining the natural flow of prose, rather than balancing
 every line like a heading. Illustrated introductions pair the complete text group with
@@ -472,10 +472,14 @@ hover and keyboard focus unless the reader prefers reduced motion. Subgrid
 aligns the artwork, headings, descriptions and actions within each row while
 text keeps its natural height.
 
-Versions separates available capability groups, execution requirements,
-versioned limits and release history. The runtime appears as metadata next to
-its documentation. An expandable list also links to the other available
-editions, identifying local previews. History groups patch releases by major
+Changelog is the shared release destination. Each note has a linkable
+`#compatibility` section with native disclosures for supported features,
+CPU and GPU setup and limits. These use the note's support record even when
+the Playground runs another version. The documentation selector stays in Docs.
+The existing `/versions/` address renders the same sections expanded for
+the selected runtime so bookmarks to individual headings still work without
+JavaScript. Its documentation links identify local previews.
+History groups patch releases by major
 and minor version. Rows stack on narrow screens.
 On wider screens each version, title and release link share a row with
 documentation links aligned under the title.
@@ -709,7 +713,7 @@ path separators to one canonical path, preserving queries and isolation.
 The output verifier also checks the executor's bytes against its hash-named URL;
 an existing filename alone cannot establish immutable content.
 
-Versions keeps a curated list of published releases, including the selected
+The release catalogue lists published releases, including the selected
 runtime. The build rejects a runtime pin absent from that list, so updating the
 package also requires reviewing its history entry. Only published entries appear
 in the release history. Support documents alone do not establish publication.

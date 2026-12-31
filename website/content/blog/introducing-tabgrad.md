@@ -14,7 +14,7 @@ That also meant being able to open the same page on another computer, or share a
 
 A page can load the tools it needs and do the calculations locally. The playground downloads Tabgrad and, for Python examples, Pyodide. You don’t have to install Python or manage packages on your computer.
 
-The work runs on the visitor’s CPU, or their GPU when the browser and device support it. You still need to host the page and its files, but there’s no separate computation server to maintain or pay for. The [compatibility page](/versions/) explains the browser and GPU requirements.
+The work runs on the visitor’s CPU, or their GPU when the browser and device support it. You still need to host the page and its files, but there’s no separate computation server to maintain or pay for. The [compatibility section](/changelog/0.3.0/#compatibility) explains the browser and GPU requirements.
 
 ## Starting with PyTorch
 
@@ -57,7 +57,7 @@ In the playground, `import torch` uses Tabgrad’s implementation of the support
 
 ## What works today
 
-With **Tabgrad 0.3.0**, you can run tensor calculations and compute gradients from Python or JavaScript. The [compatibility page](/versions/) lists the supported operations and limits.
+With **Tabgrad 0.3.0**, you can run tensor calculations and compute gradients from Python or JavaScript. The [compatibility section](/changelog/0.3.0/#compatibility) lists the supported operations and limits.
 
 To put an example on your own site, the [Get started guide](/start/) includes complete HTML examples for JavaScript and Python, with the setup code as well as the calculation.
 

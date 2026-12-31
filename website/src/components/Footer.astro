@@ -20,12 +20,11 @@ const documentation = documentationNavigation(data, Astro.url.pathname);
     </div>
     <nav aria-label="Explore">
       <h2>Explore</h2>
-      <a href="/start/">Get started</a>
-      <a href={documentation.href}>Documentation</a>
       <a href="/playground/">Playground</a>
+      <a href={documentation.href}>Docs</a>
+      <a href="/changelog/" aria-current={Astro.url.pathname.startsWith("/changelog/") || Astro.url.pathname === "/versions/" ? "page" : undefined}>Changelog</a>
       <a href="/blog/">Blog</a>
-      <a href="/versions/">Versions</a>
-      <a href="/changelog/">Changelog</a>
+      <a href="/start/">Get started</a>
     </nav>
     <nav aria-label="Project">
       <h2>Project</h2>

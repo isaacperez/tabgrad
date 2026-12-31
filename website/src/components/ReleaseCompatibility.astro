@@ -1,0 +1,54 @@
+---
+import Illustration from "./Illustration.astro";
+import InlineText from "./InlineText.astro";
+import data from "../../.generated/site-data.json";
+import { documentRoute, repositoryUrl } from "../../scripts/config.mjs";
+import "../styles/versions.css";
+
+interface Props { version: string; compact?: boolean }
+const { version, compact = false } = Astro.props;
+const release = data.releases.find(entry => entry.version === version);
+if (!release?.support || !release.available) throw new Error(`No release-owned support for Tabgrad ${version}`);
+const support = release.support;
+const reference = data.documents.find(doc =>
+  !doc.alias && doc.version === version && doc.source === "docs/compatibility.md");
+const Section = compact ? "details" : "section";
+const Heading = compact ? "summary" : "h2";
+---
+<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="available-features">
+  <Heading id="available-features">What’s available</Heading>
+  {!compact && <p><InlineText text={support.summary} /></p>}
+  <div class="capability-list">
+    {support.capabilities.map(row => <article class="capability-row">
+      <h3><a class="text-link" href={documentRoute(row.source, version)}>{row.title}</a></h3>
+      <p><InlineText text={row.description} /></p>
+    </article>)}
+  </div>
+</Section>
+<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="execution-options">
+  <Heading id="execution-options" class="environment-intro">
+    CPU and GPU
+    {!compact && <Illustration name="backends" />}
+  </Heading>
+  <p id="gpu-requirements">GPU uses the browser’s WebGPU interface. Only the configurations below have been verified for this release.</p>
+  <div class="compatibility-grid">
+    {support.environments.map(environment => <article>
+      <h3>{environment.title}</h3><p class="tested-environment">{environment.usage}</p>
+      <dl class="environment-details">
+        <div><dt>Tested with</dt><dd><InlineText text={environment.tested} /></dd></div>
+        <div><dt>Setup</dt><dd><InlineText text={environment.setup} /></dd></div>
+      </dl>
+      <div class="action-links">{environment.links.map(link => <a class="text-link" href={documentRoute(link.source, version) + (link.fragment ? `#${link.fragment}` : "")}>{link.label} →</a>)}</div>
+    </article>)}
+  </div>
+</Section>
+<Section class:list={["version-section", { "disclosure content-disclosure": compact }]} aria-labelledby="release-limits">
+  <Heading id="release-limits">Limits</Heading>
+  <dl class="release-limits">
+    {support.limits.map(limit => <div><dt>{limit.title}</dt><dd><InlineText text={limit.description} /></dd></div>)}
+  </dl>
+</Section>
+<p class="support-records">
+  {reference && <a href={reference.route}>PyTorch compatibility →</a>}
+  <a href={`${repositoryUrl}/blob/v${version}/docs/reference/release-${version}.md`}>Release support record ↗</a>
+</p>
