@@ -1018,6 +1018,9 @@ export class RuntimeSession {
   #collectorVisitedHistoryNodes = 0;
   #collectorVisitedEdges = 0;
   #collectionScheduled = false;
+  #traceRequired = false;
+  #historyLost = false;
+  #gradientDepth = 0;
   #retiring = false;
   readonly #retirementQueue: (TensorIdentity | TensorValue)[] = [];
   readonly #values = new Set<TensorValue>();
@@ -1632,8 +1635,10 @@ export class RuntimeSession {
 
   #withGradientScope<T>(callback: () => T): T {
     const outermost = this.#gradientSurplus === Infinity;
+    this.#gradientDepth += 1;
     try { return withTensorFinalizerScope(callback); }
     finally {
+      this.#gradientDepth -= 1;
       // Nested calls can leave live owners behind. Only the outer call
       // releases unspent headroom, including on a failed prefix.
       if (outermost) this.#gradientSurplus = Infinity;
@@ -1768,6 +1773,13 @@ export class RuntimeSession {
     if (previous === assigned) return;
     if (assigned !== null) { this.#retainIdentity(assigned); this.#associationOwners += 1; }
     owner.gradient = assigned;
+    if (owner.exposures !== 0) {
+      if (previous !== null) previous.exposedGradientOwners -= 1;
+      if (assigned !== null) assigned.exposedGradientOwners += 1;
+    } else if (assigned !== null) {
+      // The source itself may be unreachable even if the new target is public.
+      this.#traceRequired = true;
+    }
     if (previous !== null) {
       this.#associationOwners -= 1;
       try { this.#releaseIdentity(previous); }
@@ -1777,7 +1789,9 @@ export class RuntimeSession {
 
   #moveRetention(identity: TensorIdentity, previous: DerivativeNode<TensorValue> | null,
     next: DerivativeNode<TensorValue> | null): void {
-    if (!identity.retained || previous === next) return;
+    if (previous === next) return;
+    if (previous !== null && this.#associationOwners !== 0) this.#historyLost = true;
+    if (!identity.retained) return;
     if (previous !== null) this.#retainedEntries.delete(previous);
     if (next !== null) this.#retainedEntries.set(next, new WeakRef(identity));
   }
@@ -3111,6 +3125,9 @@ export class RuntimeSession {
   #releaseHandle(state: TensorState): void {
     this.#states.delete(state);
     state.identity.exposures -= 1;
+    if (state.identity.exposures === 0 && state.identity.gradient !== null) {
+      state.identity.gradient.exposedGradientOwners -= 1;
+    }
     try { this.#releaseIdentity(state.identity); }
     finally { this.#scheduleCollection(); }
   }
@@ -3130,6 +3147,7 @@ export class RuntimeSession {
     const state = new TensorState(this, identity, (state) => this.#resolveHistory(state));
     this.#retainIdentity(identity);
     identity.exposures += 1;
+    if (identity.exposures === 1 && identity.gradient !== null) identity.gradient.exposedGradientOwners += 1;
     this.#states.add(state);
     const handle = createTensorHandle(state);
     if (canonical) identity.canonical = new WeakRef(handle);
@@ -3146,7 +3164,16 @@ export class RuntimeSession {
     identity.incomingIdentity.owners -= 1;
     this.#identityReferences -= 1;
     if (identity.references < 0) throw new TabgradError("BACKEND_STATUS_ERROR", "A semantic tensor owner was released twice.");
-    if (identity.references !== 0) return;
+    if (identity.references !== 0) {
+      // A surviving public root, or its current gradient, has an independent
+      // path. Losing that path later goes through this same check.
+      if (this.#associationOwners !== 0 && identity.exposures === 0 && identity.exposedGradientOwners === 0) {
+        if (identity.gradient !== null || (identity.base !== null && identity.base.exposures === 0)) {
+          this.#traceRequired = true;
+        } else if (!identity.trueLeaf && identity.entry !== null) this.#historyLost = true;
+      }
+      return;
+    }
     this.#retirementQueue.push(identity);
     if (this.#retiring) return;
     this.#retiring = true;
@@ -3173,6 +3200,9 @@ export class RuntimeSession {
         }
         if (current.entry !== null && !current.trueLeaf) {
           this.#retainedEntries.delete(current.entry);
+          if (this.#associationOwners !== 0 && !this.#traceRequired && !this.#historyLost) {
+            this.#historyLost = !this.#canRetireHistory(current, current.entry);
+          }
           try { this.#history.release(current.entry); } catch (error) { (failures ??= []).push(error); }
         }
         current.entry = null;
@@ -3197,6 +3227,22 @@ export class RuntimeSession {
     throwCleanupFailures(failures, "Semantic tensor retirement failed.");
   }
 
+  // Inspect inputs only when destroying their unique recipe. Shared
+  // recipes can have many owners, so never rescan their inputs here.
+  #canRetireHistory(identity: TensorIdentity, node: DerivativeNode<TensorValue>): boolean {
+    if (node.references !== 1) return false;
+    for (const input of node.inputs) {
+      if (input === null) continue;
+      if (input.leafOwner instanceof TensorIdentity && input.leafOwner.exposures !== 0) continue;
+      if (input.recipe !== null && identity.base !== null) {
+        if (identity.base.exposures !== 0 && identity.base.entry === input) continue;
+        if (identity.familyBase.exposures !== 0 && identity.familyBase.entry === input) continue;
+      }
+      return false;
+    }
+    return true;
+  }
+
   #retainIdentity(identity: TensorIdentity): void {
     if (identity.references === 0 && identity.projectScalar !== undefined) identity.family.projectionIdentities += 1;
     identity.references += 1;
@@ -3218,6 +3264,14 @@ export class RuntimeSession {
     if (!this.#collectionScheduled && !this.#closed) return;
     this.#collectionScheduled = false;
     this.#collectorPasses += 1;
+    // Keep the notification in its original queue position. An observation
+    // during differentiation can preserve a root that disappears on exit.
+    const active = this.#gradientDepth !== 0;
+    const trace = this.#closed || this.#retiring || active || this.#traceRequired
+      || (this.#historyLost && this.#history.references !== 0);
+    this.#traceRequired = active;
+    this.#historyLost = false;
+    if (!trace) return;
     const live = new Set<TensorIdentity>();
     const histories = new Set<DerivativeNode<TensorValue>>();
     const pending: (TensorIdentity | DerivativeNode<TensorValue>)[] = [...this.#states].map(state => state.identity);

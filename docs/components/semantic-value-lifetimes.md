@@ -281,14 +281,37 @@ scheduled work at diagnostics and shutdown. It marks public exposure roots,
 strong base/gradient occurrences, nonleaf history owners, history input edges
 and strong leaf endpoints; weak nonleaf hooks and canonical lookups are excluded.
 It then scans identities and breaks unreachable associations before ordinary
-iterative retirement. A pass costs `O(I + H + E)` for the identity registry,
-reachable history and owning edges. Persistent associations can therefore add
-global traversal to repeated temporary retirement; coalescing is not a promise
-of constant work per backward call. Plain inference without associations has no
-scheduled pass. Request/effect pins remain independent until physical drain.
-The internal semantic diagnostic reconciles identity references with exposure,
-base, association and leaf-endpoint occurrences and reports cumulative collector
-work separately. It does not change historical public diagnostic fields.
+iterative retirement. A full trace costs `O(I + H + E)` for the identity
+registry, reachable history and owning edges. Plain inference without
+associations schedules no collection. Request and effect pins remain
+independent until physical drain.
+
+A queued collection keeps its place even when the first loss is harmless.
+Further losses can join it before the next observation. The runtime skips
+marking only when it can rule out a newly unreachable gradient owner.
+An exposed identity and its current gradient remain reachable. Each target
+counts the gradient slots pointing to it from directly exposed identities.
+Opening the first handle adds one, closing the last removes one, and replacing
+the slot transfers its contribution. Support never propagates through a
+second slot, so a hidden cycle cannot count itself as a public root.
+
+At zero references the runtime checks the children it already releases.
+It can inspect the inputs of a uniquely owned recipe once on retirement.
+For shared recipes it records uncertainty without scanning inputs on each
+loss. If history survives an unresolved loss, the runtime traces. Publishing
+a gradient on a hidden owner or losing support for a hidden gradient owner
+or view base can also require a full trace. Scheduled collections during
+retirement or differentiation always trace, as does shutdown. A trace during
+differentiation also requires the next scheduled collection to trace, since
+the calculation can lose its temporary roots during cleanup.
+
+Direct support needs constant space per identity and per session, and
+constant work per changed slot or exposure. Repeated losses behind a hidden
+intermediary can still cause repeated global traces. The internal semantic
+diagnostic reconciles identity references with owning occurrences and counts
+consumed notifications, including those that skip marking. Visited identities,
+recipes and edges measure marking work separately. These counters do not
+change public diagnostics.
 
 The rule follows ownership rather than an operation name or input shape. Other
 semantic owners, such as derivative history, must retain the values and facts

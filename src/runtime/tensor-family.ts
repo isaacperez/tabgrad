@@ -37,6 +37,8 @@ export class TensorIdentity {
   gradient: TensorIdentity | null = null;
   canonical: WeakRef<Tensor> | undefined;
   exposures = 0;
+  /** Only slots held by public roots count. This proof never propagates. */
+  exposedGradientOwners = 0;
   references = 0;
   retired = false;
   retained = false;

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { checkBackwardCase, isDirectBackwardCase } from "../../browser/helpers/backward-cases.mjs";
 import { RuntimeFixtureServer } from "../../fixtures/runtime-fixture-server.mjs";
 import { createTestRuntimeSession, getTestTensorVersion, getTestRuntimeSemanticOwnership, getTestRuntimeOwnership } from "../../../dist/testing.js";
+import { acquireGradientExposure } from "../../../dist/runtime/runtime.js";
 
 const fixtures = new RuntimeFixtureServer(fileURLToPath(new URL("../../../dist", import.meta.url)));
 let distributionUrl;
@@ -458,6 +459,136 @@ for (const forceVariant of ['scalar', 'simd128']) {
     for (const key of ['identities', 'identityReferences', 'gradientAssociations', 'viewBaseReferences', 'leafEndpointOwners', 'nonleafEntryOwners', 'publicExposures']) assert.equal(semantic[key], 0, key);
   });
 }
+
+test("cycle collection skips searches when exposed owners replace views and clear slots", async () => {
+  const session = createTestRuntimeSession({ forceVariant: "scalar" });
+  try {
+    const roots = Array.from({ length: 64 }, () => session.tensor([1], { requiresGrad: true }));
+    for (const root of roots) {
+      const view = root.view([1]);
+      root.grad = view;
+      view.close();
+    }
+    const before = getTestRuntimeSemanticOwnership(session);
+    for (const root of roots.slice(1)) {
+      root.grad = roots[0];
+      session.diagnostics();
+      root.grad = null;
+      await Promise.resolve();
+    }
+    const after = getTestRuntimeSemanticOwnership(session);
+    assert.equal(after.identities, roots.length + 1);
+    assert.equal(after.gradientAssociations, 1);
+    assert.equal(after.collectorPasses - before.collectorPasses, 2 * (roots.length - 1));
+    assert.equal(after.collectorVisitedIdentities, before.collectorVisitedIdentities);
+    assert.equal(after.collectorVisitedHistoryNodes, before.collectorVisitedHistoryNodes);
+    for (const root of roots) root.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).identities, 0);
+  } finally { await session.close(); }
+});
+
+for (const shape of ["view", "cycle"]) {
+  test(`cycle collection recognizes direct gradient owners through transfer and final loss (${shape})`, async () => {
+    const session = createTestRuntimeSession({ forceVariant: "scalar" });
+    try {
+      const first = session.tensor([1]), second = session.tensor([2]), base = session.tensor([3]);
+      const target = shape === "view" ? base.view([1]) : session.tensor([4]);
+      if (shape === "cycle") { target.grad = base; base.grad = target; }
+      first.grad = target;
+      target.close();
+      base.close();
+      const before = getTestRuntimeSemanticOwnership(session);
+      let owner = first;
+      for (let i = 0; i < 64; i++) {
+        const handle = owner.grad;
+        const next = owner === first ? second : first;
+        next.grad = handle;
+        owner.grad = null;
+        handle.close();
+        owner = next;
+        session.diagnostics();
+      }
+      const after = getTestRuntimeSemanticOwnership(session);
+      assert.equal(after.identities, 4);
+      assert.equal(after.collectorPasses - before.collectorPasses, 64);
+      assert.equal(after.collectorVisitedIdentities, before.collectorVisitedIdentities);
+      owner.grad = null;
+      const end = getTestRuntimeSemanticOwnership(session);
+      assert.equal(end.identities, 2);
+      assert.equal(end.gradientAssociations, 0);
+      first.close(); second.close();
+      assert.equal(session.diagnostics().liveTensorValues, 0);
+    } finally { await session.close(); }
+  });
+}
+
+test("cycle collection preserves the queue position of an initially harmless release", async () => {
+  for (const early of [false, true]) {
+    const session = createTestRuntimeSession({ forceVariant: "scalar", memoryLimits: { updateBackingBytes: 16 } });
+    try {
+      const a = session.tensor([1]), b = session.tensor([2]), p = session.tensor([3]), g = session.tensor([4]);
+      a.grad = b; b.grad = a;
+      if (early) { p.grad = g; p.grad = null; }
+      const attempt = Promise.resolve().then(() => { p.grad = g; });
+      a.close(); b.close();
+      const extra = session.tensor([5]);
+      if (early) await attempt;
+      else await assert.rejects(attempt, { code: "RESOURCE_EXHAUSTED" });
+      assert.equal(p.grad, early ? g : null);
+      p.close(); g.close(); extra.close();
+      assert.equal(session.diagnostics().liveTensorValues, 0);
+    } finally { await session.close(); }
+  }
+});
+
+test("cycle collection counts each exposed gradient owner once across independent handles", async () => {
+  const session = createTestRuntimeSession({ forceVariant: "scalar" });
+  try {
+    const a = session.tensor([1]), b = session.tensor([2]);
+    a.grad = b; b.grad = a;
+    const otherA = acquireGradientExposure(b), otherB = acquireGradientExposure(a);
+    assert.notEqual(otherA, a);
+    assert.notEqual(otherB, b);
+    a.close(); otherB.close(); otherA.close();
+    const kept = getTestRuntimeSemanticOwnership(session);
+    assert.equal(kept.gradientAssociations, 2);
+    assert.equal(kept.collectorVisitedIdentities, 0);
+    b.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).identities, 0);
+    assert.equal(session.diagnostics().liveTensorValues, 0);
+  } finally { await session.close(); }
+});
+
+test("cycle collection stops counting the last public owner even if the slot survives", async () => {
+  const session = createTestRuntimeSession({ forceVariant: "scalar" });
+  try {
+    const a = session.tensor([1]), b = session.tensor([2]), owner = session.tensor([3]);
+    a.grad = b; b.grad = a;
+    owner.grad = a;
+    a.close(); b.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).gradientAssociations, 3);
+    const handle = owner.grad;
+    owner.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).gradientAssociations, 2);
+    handle.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).identities, 0);
+    assert.equal(session.diagnostics().liveTensorValues, 0);
+  } finally { await session.close(); }
+});
+
+test("cycle collection follows the last history path to a hidden slot", async () => {
+  const session = createTestRuntimeSession({ forceVariant: "scalar" });
+  try {
+    const x = session.tensor([2], { requiresGrad: true }), y = x.mul(x), kept = y.add(y);
+    x.grad = y;
+    x.close(); y.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).gradientAssociations, 1);
+    kept.close();
+    assert.equal(getTestRuntimeSemanticOwnership(session).identities, 0);
+    assert.equal(session.diagnostics().liveDerivativeNodes, 0);
+    assert.equal(session.diagnostics().liveTensorValues, 0);
+  } finally { await session.close(); }
+});
 
 test('plain inference retirement has no persistent-owner collector traversal', async () => {
   const session = createTestRuntimeSession({ manifestUrl: new URL('manifest.json', distributionUrl), forceVariant: 'scalar' });
